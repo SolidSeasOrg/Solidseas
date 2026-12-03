@@ -5159,6 +5159,8 @@ st = vault.status(path=None, unchanged=False)     # Status: new, changed and gon
 r = vault.checkin(paths, note, revision=None, state=None, who=None, list_unchanged=False)  # CheckinResult
 r = vault.scan(path=None)                         # CheckinResult; r.checkin is None when nothing changed
 vault.checkins()                                  # every Checkin record, oldest first
+vault.damaged_checkins()                          # the records that do not hold up: path, reason
+vault.deleted(path=None)                          # DeletedFile list: files gone from disk that have versions
 vault.log(file)                                   # the log part of pdm_result
 vault.show(file, version, source="vault")         # the show part
 vault.diff(file, older=None, newer=None, source="vault", measure=True, max_seconds=60.0)  # version_diff data
@@ -5190,7 +5192,10 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   hidden attribute. A link is never followed: `status` lists it in `skipped` with
   reason `link`, and naming one is `link_refused`.
 - **Status.** A file whose size and modification time equal its newest version's is
-  unchanged and not read; any other is hashed (`hashed` counts them). A file gone since
+  unchanged and not read; any other is hashed (`hashed` counts them). A file hashed and
+  found to hold its newest version has its new time noted in `newest.json`, with no
+  new version and no record, so the next status takes it as unchanged without reading
+  it. A file gone since
   its newest version stays `gone` until a check-in that covers it records it removed.
   A folder that is gone may be named while the vault holds files below it; they are
   `gone`. The newest version of each file comes from `.solidseas/vault/newest.json`, a
@@ -5200,7 +5205,14 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   hold up, and may be deleted at any time.
 - **Records.** Check-ins are `.solidseas/vault/checkins/<yyyy>/<time>-<id>.json`,
   created with `O_EXCL` and never rewritten. Each is checked field by field when read,
-  and one that does not hold up (or sits in another year's folder) is skipped. A record
+  and one that does not hold up (or sits in another year's folder) is left out and
+  listed by `damaged_checkins()`, as `status` and `check` list it under
+  `damaged_checkins` (`path` below the library, `reason`: `invalid_record`, or the error
+  code it could not be read with). A copy of each record that holds up is kept in
+  `.solidseas/vault/checkin-index.json`, so `log`, `show` and a status read only the
+  records written since; an entry is used while its record keeps its size and is
+  checked field by field each time, and the index is made again when it is missing or
+  does not parse, so it may be deleted at any time. A record
   names the files the check-in stored (`new`) and the ones it recorded as `removed`;
   only with a revision or state does it also name the unchanged files under its paths,
   with the version they have. `checkin` writes nothing when nothing changed and no label
@@ -5219,6 +5231,13 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A folder deleted
   with the file is made again. A file that changes meanwhile is `busy`, rule
   `file_changing`. The restored file is checked in with a note naming the version.
+- **Deleted files.** `deleted(path)` lists the tracked files below a folder (which may
+  be deleted itself), or one file, that are gone from disk and have versions, by path:
+  each a `DeletedFile` with `path`, its newest version as `snapshot`, and `removed`, the
+  time a check-in recorded it as gone (None when none has since that version, which is
+  when `status` lists it as gone). `data()` gives `path`, `version`, `stored_utc`,
+  `size` and `removed_utc`. Only the newest-version cache and the check-in index are
+  read. `restore` puts any of them back.
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
   folder), with the library section as the library folder. A path in the library
@@ -6446,13 +6465,13 @@ description was last changed, or null). A version is `id`, `number`
 | Part | Fields |
 |---|---|
 | `init` | `created`, `settings` (`vault.json`), `sections` (`folder`, `depth`, `kind`: `projects`, `library` or `archive`) |
-| `status` | `library`, `scope` (the path below the library, empty for all of it), `counts` (`new`, `changed`, `gone`, `unchanged`), `hashed`, `files` (`path`, `state`, `size`, `modified_utc`, `sha256` when it was read, `version`: the newest version's id), `skipped` (`path`, `reason`) |
+| `status` | `library`, `scope` (the path below the library, empty for all of it), `counts` (`new`, `changed`, `gone`, `unchanged`), `hashed`, `files` (`path`, `state`, `size`, `modified_utc`, `sha256` when it was read, `version`: the newest version's id), `skipped` (`path`, `reason`), `damaged_checkins` (check-in records that do not hold up and were left out: `path` below the library, `reason`) |
 | `checkin` | `checkin` (`id`, `when_utc`, `note`, `who`, `revision`, `state`, `auto`; null when nothing was written), `record`, `scope`, `counts`, `stored`, `files` (the new, changed and gone files, and the unchanged ones only with `--list-unchanged`: `path`, `state` before the check-in, `sha256`, `size`, `version`, `stored`), `failed` (`path`, `code`, `message`), `skipped` |
 | `log` | `file`, `path`, `working` (as `file_history`'s), `git` (`work_tree`, `path`, `branch`, `head`, or null), `versions` newest first (`source`: `working`, `vault` or `git`; `number` for the vault's, `id`, `time_utc`, `author`, `subject`, `status`, `size`, `sha256`, `available`, `note` (the note of the check-in that stored it, else `subject`), `stored_by` (that check-in, or null), `labels` (`revision`, `state`, `when_utc`, `who`, `checkin`, newest first), and `checkins`: the one that stored it and those that gave it a label, newest first), `warnings` (`git_unreadable`) |
 | `show` | `file`, `source`, `version`, `note`, `stored_by`, `labels` and `checkins` (as `log` gives them; for a Git version, `note` is its subject and the rest empty), `document` (as `version_diff`'s), `properties`, `configurations` (names), `geometry` (`reason`, and per configuration its geometry summary), `warnings` |
 | `diff` | `version_diff` data (5.19) |
 | `restore` | `file` (the file written), `path`, `from`, `version`, `replaced`, `written` (false when the file already held it), `stored_first` (`version`, `new`, `sha256` of the current file stored first, or null), `checkin` (null when nothing was written) |
-| `check` | `scope` (the project, empty for every project), `copy_toolbox`, `plan`, `fix`, `self_contained` (how many projects are), `projects`: each `project`, `documents`, `counts` (per result: `ok`, `outside`, `needs_confirmation`, `toolbox`, `inside_parent`, `missing`, `different_document`, `ambiguous`; and `toolbox_not_found`, the `toolbox` findings found nowhere), `problems` (how many findings are problems), `self_contained`, `findings` (the problems only, each as in `pdm_check`, with absolute paths), `unreadable` (`path`, `exception`), `plan` (`rounds`, the rounds the plan took; `copies` and `present`: `source`, `destination`, `referenced_by`, `place`, `item`, `round`; `conflicts`: `source`, `destination`, `referenced_by`, `reason`, `round`; `unplaced`, references of planned copies no copy places: `document`, `source`, `name`, `reason` (`missing`, `different_document`, `ambiguous`, `unreadable` or `round_limit`), `round`, `found`, `error`; null unless asked), `fix` (`copied`: `source`, `destination`, `item`, `link`; `failed`: `source`, `destination`, `code`, `message`; `checkin`; null without `--fix`) |
+| `check` | `scope` (the project, empty for every project), `copy_toolbox`, `plan`, `fix`, `self_contained` (how many projects are), `damaged_checkins` (as `status` gives it), `projects`: each `project`, `documents`, `counts` (per result: `ok`, `outside`, `needs_confirmation`, `toolbox`, `inside_parent`, `missing`, `different_document`, `ambiguous`; and `toolbox_not_found`, the `toolbox` findings found nowhere), `problems` (how many findings are problems), `self_contained`, `findings` (the problems only, each as in `pdm_check`, with absolute paths), `unreadable` (`path`, `exception`), `plan` (`rounds`, the rounds the plan took; `copies` and `present`: `source`, `destination`, `referenced_by`, `place`, `item`, `round`; `conflicts`: `source`, `destination`, `referenced_by`, `reason`, `round`; `unplaced`, references of planned copies no copy places: `document`, `source`, `name`, `reason` (`missing`, `different_document`, `ambiguous`, `unreadable` or `round_limit`), `round`, `found`, `error`; null unless asked), `fix` (`copied`: `source`, `destination`, `item`, `link`; `failed`: `source`, `destination`, `code`, `message`; `checkin`; null without `--fix`) |
 | `projects` | `search` (the words searched for, or null), `total` (the library's projects), `projects`: best match first, or most recently worked on first without a search; each a project with `files`, `modified_utc` (the newest change to one of its files), `checked_in_utc` (its newest version), `last_activity_utc` (as `modified_utc`), `pending` (files new or changed since their newest version by size and time) and `score` (how well it matched, null without a search) |
 | `library_candidates` | `documents` (parts and assemblies looked at), `hashed`, `total`, `candidates` most widely shared first (`name`: the commonest, `names`, `sha256`, `size`, `projects`, `copies`: `path`, `project`), `skipped` |
 | `library_add` | `item`, `copied` (false for a file already in the library section), `version`, `checkin` |

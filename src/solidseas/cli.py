@@ -3445,6 +3445,23 @@ def _say_skipped(skipped: list[dict[str, Any]]) -> None:
         _say(f"skipped {s['path']}: {reason}")
 
 
+_DAMAGED_WORDS = {"invalid_record": "not a valid check-in record"}
+
+
+def _say_damaged(damaged: list[dict[str, Any]]) -> None:
+    """The check-in records that do not hold up, which were left out."""
+    for d in damaged:
+        reason = d["reason"].replace("_", " ")
+        _say(f"damaged   {d['path']}: {_DAMAGED_WORDS.get(d['reason'], reason)}")
+    if len(damaged) == 1:
+        _say("1 check-in record is damaged and was left out: its notes, labels and removals are not read")
+    elif damaged:
+        _say(
+            f"{len(damaged):,} check-in records are damaged and were left out: their notes, labels and "
+            "removals are not read"
+        )
+
+
 def _pdm_init(args: argparse.Namespace) -> int:
     from . import pdm
 
@@ -3475,6 +3492,7 @@ def _pdm_status(args: argparse.Namespace) -> int:
             _say(f"{_PDM_WORDS[f.state]:<10}{f.path}")
         _say_skipped(st.skipped)
         _say(_say_counts(st.counts))
+        _say_damaged(st.damaged_checkins)
     return _pdm_done(args, vault, st.data(), _pdm_partial({"failed": [], "skipped": st.skipped}))
 
 
@@ -3748,6 +3766,7 @@ def _pdm_check(args: argparse.Namespace) -> int:
                     _say(f"  not placed {u['name'] or u['source']} for {whose}: {what}")
         if len(data["projects"]) != 1:
             _say(f"{data['self_contained']:,} of {len(data['projects']):,} projects are self-contained")
+        _say_damaged(data["damaged_checkins"])
     return _pdm_done(args, vault, data, EXIT_PARTIAL if failed else EXIT_OK)
 
 
@@ -3976,6 +3995,25 @@ class _Parser(argparse.ArgumentParser):
 
     def print_help(self, file=None) -> None:  # what -h and --help call before exiting
         raise HelpRequested(self.format_help())
+
+
+class _IntermixedParser(_Parser):
+    """A :class:`_Parser` that takes its positional arguments before, between or after
+    its options. Plain argparse gives an optional positional (``PATH`` with
+    ``nargs="?"``) its default as soon as an option follows the required one before it,
+    and then refuses ``PATH`` itself as an unrecognized argument (``pdm library edit
+    ITEM -d X PATH``). For a parser with no subcommands of its own."""
+
+    _inside = False
+
+    def parse_known_args(self, args=None, namespace=None):  # type: ignore[override]
+        if self._inside:  # parse_known_intermixed_args calls this twice itself
+            return super().parse_known_args(args, namespace)
+        self._inside = True
+        try:
+            return self.parse_known_intermixed_args(args, namespace)
+        finally:
+            self._inside = False
 
 
 class _VersionAction(argparse.Action):
@@ -5109,7 +5147,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap = pdm_action(
         "library", "the library of common parts: candidates, add, list, use, updates, update, edit"
     )
-    library_actions = ap.add_subparsers(dest="library_action", required=True, metavar="action")
+    library_actions = ap.add_subparsers(
+        dest="library_action", required=True, metavar="action", parser_class=_IntermixedParser
+    )
 
     def library_action(name: str, help_: str) -> argparse.ArgumentParser:
         lp = library_actions.add_parser(name, help=help_, description=help_)

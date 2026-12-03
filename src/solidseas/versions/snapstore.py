@@ -29,8 +29,11 @@ record that names them, the records before the caller writes anything that names
 :meth:`~SnapshotStore.add_many` once they are a day old.
 
 **No shared file is rewritten**, so two processes, or two people sharing a project's
-store, never lose each other's snapshots, and no lock is needed: unlike the catalog's
-SQLite, the store may live on a network share when the project does.
+store, never lose each other's snapshots, and no lock is needed for that: unlike the
+catalog's SQLite, the store may live on a network share when the project does. A store
+may take a short lock per file while it records one (:meth:`SnapshotStore._record_lock`,
+the PDM vault's does), only so that two programs storing the same content at the same
+instant write one record.
 
 **Reading.** Every record is checked field by field and skipped when it does not hold
 up or names another file; every object is hashed again before it is used, and one
@@ -39,6 +42,7 @@ that does not match is ``damaged_file`` (rule ``snapshot_object``).
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import json
@@ -444,6 +448,13 @@ class SnapshotStore:
     def _records_added(self, snaps: list[Snapshot], marks: list[str]) -> None:
         """Called once :meth:`add_many` has written ``snaps``, under the marks ``marks``."""
 
+    def _record_lock(self, key: str) -> contextlib.AbstractContextManager[Any]:
+        """Held while the newest record of the file of ``key`` is read again and its new
+        record written, so that two programs storing the same content at the same instant
+        write one record (the PDM vault's store takes a lock). It may raise an
+        ``OSError`` or ``SolidSeasError``, which fails that file alone."""
+        return contextlib.nullcontext()
+
     def _add_batch(
         self,
         fulls: list[str],
@@ -566,27 +577,28 @@ class SnapshotStore:
             attempted = False  # whether a record was created, or tried
             for i in to_write:
                 c = copies[i]
-                try:  # another program may have stored the same content since step 2
-                    newest = self.newest_of(c.full)
-                except (OSError, SolidSeasError):
-                    newest = None
-                if newest is not None and newest.sha256 == c.sha:
-                    results[i] = (newest, False)
-                    continue
-                snap = Snapshot(
-                    secrets.token_hex(6),
-                    datetime.datetime.now(datetime.UTC),
-                    c.sha,
-                    c.size,
-                    c.recorded,
-                    c.mtime_ns,
-                    note,
-                    __version__,
-                    "",
-                )
-                attempted = True
                 try:
-                    snap = self._write_record(c.full, snap)
+                    with self._record_lock(self.key(c.full)):
+                        try:  # another program may have stored the same content since step 2
+                            newest = self.newest_of(c.full)
+                        except (OSError, SolidSeasError):
+                            newest = None
+                        if newest is not None and newest.sha256 == c.sha:
+                            results[i] = (newest, False)
+                            continue
+                        snap = Snapshot(
+                            secrets.token_hex(6),
+                            datetime.datetime.now(datetime.UTC),
+                            c.sha,
+                            c.size,
+                            c.recorded,
+                            c.mtime_ns,
+                            note,
+                            __version__,
+                            "",
+                        )
+                        attempted = True
+                        snap = self._write_record(c.full, snap)
                 except (OSError, SolidSeasError) as exc:
                     results[i] = exc
                     continue

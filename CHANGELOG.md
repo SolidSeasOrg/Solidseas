@@ -18,6 +18,7 @@ while the project takes shape.
 - A user guide page for extensions: what each one does, and installing, adding, updating and removing them.
 - Administrators can turn off the update check, the updater and package downloads with the machine policy value DisableUpdates.
 - AI Settings has a Runs section with the check box "Always confirm the plan before a run". Ticked, every Automatic run waits for you to press Run plan, and every plan a chat runs waits for your Yes, even one that only adds features. It was a setting in `AI.json` with no place on the page.
+- PDM > Deleted Files in SolidSeas Desktop lists the files deleted from the chosen folder that the library keeps versions of, whether or not a check-in has recorded them as deleted, and Restore puts the chosen one's newest version back after the same confirmation as Restore Version, making its folder again if it went too. A folder's right-click menu has the same entry. `vault.deleted()` gives the same list in Python.
 
 ### Changed
 
@@ -50,6 +51,11 @@ while the project takes shape.
   pattern's pitch arc now use the same rounded trigonometry as the mesh, so a
   last-bit difference between the two systems' math libraries can no longer
   move them.
+- A scan that runs while you check in the same files no longer stores them a second time: just before it records a version it looks again for one another program stored meanwhile, and names that one. Two runs that reach the same file at the very same moment record one version too: each holds a short lock of its part of the store while it looks and records, which Windows and Linux let go of when a program ends or crashes, so a library is never left locked. Storing a file now reads only its newest record, not its whole history.
+- A file whose modified time changed while its content did not, as after a copy or a Git checkout, is read once by `pdm status` or `pdm scan` and then skipped again. It used to be read in full on every status and scan, since its stored time never caught up. The new time is noted in `newest.json`, with no new version.
+- `pdm log`, `pdm status` and the History tab stay quick as check-ins pile up. They used to read every check-in record each time, and hourly scans write up to 8,760 a year: with 10,000 check-ins a log, or a status with a file gone, took about 1.5 seconds and now takes 0.13. A copy of each record is kept in `.solidseas/vault/checkin-index.json`, made again from the records whenever it is missing or does not hold up, so it may be deleted at any time.
+- A damaged check-in record is no longer skipped without a word. `pdm status` and `pdm check` list each one that cannot be read or is not a valid record, with its path in the vault and why, and say how many were left out; `--json` lists them under `damaged_checkins`. Everything else is read and reported as before.
+- `pdm library edit ITEM -d X PATH` works with the library's folder after the options. It used to stop with "unrecognized arguments" unless PATH came straight after ITEM. Every `pdm library` action now takes its arguments before, between or after the options.
 
 ### Security
 

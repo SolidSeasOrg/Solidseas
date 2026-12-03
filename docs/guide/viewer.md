@@ -306,6 +306,7 @@ When the folder you open lies in a library (a folder made one with
 | Check Project | Checks that the project holding the chosen folder holds every file its assemblies, parts and drawings reference. The findings are grouped (not found where SOLIDWORKS looks, another document of that name, found only outside the project, found only by a search SOLIDWORKS may not make, Toolbox hardware, stored inside its assembly, found in the project), and the summary says how many Toolbox parts were found nowhere, each with the document, the path stored in it and where the file was found. Make Copies lists the copies that would make the project self-contained (see below). |
 | Library of Common Parts... | Opens the library's common parts in a window of their own (see below). |
 | Restore Version... | Puts back the library version chosen on the History tab. The file as it is now is kept as a version in the library first, so nothing is lost. You can also restore it as a new file beside it, which never replaces another file and shows in the file list at once. |
+| Deleted Files... | Lists the files deleted from the chosen folder that the library keeps versions of, with the time of each one's newest version and whether a check-in has recorded it as deleted. Choose one and Restore to put its newest version back, after the same confirmation Restore Version shows; its folder is made again if it was deleted too, and the file shows in the file list at once. A folder's right-click menu has the same entry for that folder. |
 
 ### Projects
 

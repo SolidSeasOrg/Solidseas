@@ -486,6 +486,84 @@ def test_changes_lists_new_changed_and_gone_files(app, window, tmp_path):
     dialog.reject()
 
 
+@needs_qt
+def test_deleted_files_are_listed_and_put_back(app, window, tmp_path):
+    """PDM > Deleted Files lists the files gone from the chosen folder that the library
+    keeps versions of, checked in as gone or not, and Restore puts the newest version
+    back through the same confirmation and restore as the History tab's."""
+    import shutil
+
+    cad = library(tmp_path)
+    jobs = cad / "Jobs"
+    folder = jobs / "1042"
+    old = jobs / "1041"
+    old.mkdir()
+    base = part(2)  # a 3MF holds the time it was made: keep the bytes to compare
+    (old / "base.3mf").write_bytes(base)
+    vault = pdm.open(cad)
+    vault.checkin([jobs], "first")
+    lid = folder / "lid.3mf"
+    lid.write_bytes(part(6))
+    _later(lid)
+    vault.checkin([lid], "thicker lid")
+    kept = lid.read_bytes()
+    lid.unlink()
+    shutil.rmtree(old)
+    vault.checkin([old], "1041 dropped")  # recorded as gone, with its folder
+    w = window
+    _open(app, w, jobs)
+    _menu(app, w)
+    assert "&Deleted Files..." in _visible(w) and w.pdm.act_deleted.isEnabled()
+    assert "Deleted Files in 1042..." in _texts(w.folder_menu(w._folders["1042"]))
+
+    start = len(w.test_shown)
+    dialog = w.pdm.show_deleted(str(jobs))
+    got = _results(app, w, 1, start)
+    assert got[0]["ok"] and got[0]["kind"] == "deleted", got[0]
+    rows = [
+        [dialog.tree.topLevelItem(i).text(c) for c in range(3)]
+        for i in range(dialog.tree.topLevelItemCount())
+    ]
+    assert [r[0] for r in rows] == ["Jobs/1041/base.3mf", "Jobs/1042/lid.3mf"]
+    assert rows[0][2].startswith("Checked in as deleted, ") and rows[1][2] == "Not checked in"
+    assert dialog.line.text() == (
+        "2 files deleted from Jobs have versions in the library. Choose one and Restore to put back "
+        "its newest version."
+    )
+    assert not dialog.restore_button.isEnabled()
+    dialog.tree.setCurrentItem(dialog.tree.topLevelItem(1))
+    assert dialog.restore_button.isEnabled()
+
+    start = len(w.test_shown)
+    dialog.restore_button.click()
+    got = _results(app, w, 1, start)
+    confirm = got[0]["dialog"]
+    assert confirm.line.text().startswith("Put back v2 of lid.3mf, from ")
+    assert "(thicker lid)" in confirm.line.text() and "not in its folder any more" in confirm.line.text()
+    assert confirm.replace.text() == "Put it back as lid.3mf" and confirm.as_name is None
+    start = len(w.test_shown)
+    confirm.ok.click()
+    got = _results(app, w, 2, start)  # the restore, then the list read again
+    assert got[0]["kind"] == "restore" and got[0]["data"]["written"], got[0]
+    assert lid.read_bytes() == kept
+    assert w.statusBar().currentMessage() == "Put back v2 of lid.3mf, which had been deleted."
+    assert got[1]["kind"] == "deleted"
+    assert [dialog.tree.topLevelItem(i).text(0) for i in range(dialog.tree.topLevelItemCount())] == [
+        "Jobs/1041/base.3mf"
+    ]
+    _wait(app, lambda: w.model.find("1042/lid.3mf") is not None)  # the list was read again
+
+    dialog.tree.setCurrentItem(dialog.tree.topLevelItem(0))  # its folder was deleted too
+    start = len(w.test_shown)
+    dialog.restore_button.click()
+    confirm = _results(app, w, 1, start)[0]["dialog"]
+    confirm.ok.click()
+    _results(app, w, 2, start + 1)
+    assert (jobs / "1041" / "base.3mf").read_bytes() == base
+    assert dialog.line.text() == "No file deleted from Jobs has a version in the library."
+    dialog.reject()
+
+
 @pytest.fixture
 def fake_drive_q(monkeypatch):
     """Drive Q: does not exist, whatever this machine has: stored Q:\\ paths are never touched."""
@@ -530,15 +608,25 @@ def test_a_folder_s_menu_and_check_project(app, window, tmp_path, fake_drive_q):
     assert [a.text() for a in menu.actions()] == [
         "Check In A...",
         "Changes in A",
+        "Deleted Files in A...",
         "Check Project (looking for the project...)",
     ]
-    assert not menu.actions()[2].isEnabled()
+    assert not menu.actions()[3].isEnabled()
     _wait(app, lambda: w.pdm.idle)
     menu = w.folder_menu(w._folders["A"])
-    assert [a.text() for a in menu.actions()] == ["Check In A...", "Changes in A", "Check Project"]
-    assert menu.actions()[2].isEnabled()
+    assert [a.text() for a in menu.actions()] == [
+        "Check In A...",
+        "Changes in A",
+        "Deleted Files in A...",
+        "Check Project",
+    ]
+    assert menu.actions()[3].isEnabled()
     menu = w.folder_menu(w._folders[""])  # Jobs, a section: no project
-    assert [a.text() for a in menu.actions()] == ["Check In Jobs...", "Changes in Jobs"]
+    assert [a.text() for a in menu.actions()] == [
+        "Check In Jobs...",
+        "Changes in Jobs",
+        "Deleted Files in Jobs...",
+    ]
     w.tree.setCurrentItem(w._folders["A"])
     assert w.current_folder() == str(a)
     _menu(app, w)

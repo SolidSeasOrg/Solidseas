@@ -5,7 +5,9 @@ printing one strict JSON document per action."""
 import hashlib
 import json
 import os
+import pathlib
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -213,6 +215,41 @@ def test_status_reads_only_files_whose_size_or_time_changed(lib, monkeypatch):
     st = vault.status()
     assert len(calls) == 2 and st.hashed == 2
     assert [(f.path, f.state) for f in st.files] == [("Jobs/big/part008.sldprt", "changed")]
+
+
+def store_records(lib) -> list:
+    return sorted((lib / ".solidseas" / "vault" / "store" / "files").rglob("*.json"))
+
+
+def test_a_file_touched_but_not_changed_is_read_once(lib):
+    """A copy tool or a Git checkout gives a file a new modification time and the same
+    content. The status that reads it notes the new time, without a new version, so the
+    next status takes the file as unchanged without reading it."""
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    stored = store_records(lib)
+    bump(part)
+    st = vault.status()
+    assert st.hashed == 1 and st.counts["unchanged"] == 3 and st.files == []
+    st = vault.status()
+    assert st.hashed == 0 and st.counts["unchanged"] == 3
+    assert store_records(lib) == stored  # no new version
+    assert [a.pending for a in vault.project_activity()] == [0, 0]
+    bump(part)  # a scan notes it too
+    assert vault.scan().data()["stored"] == 0 and vault.status().hashed == 0
+    assert store_records(lib) == stored
+    newest_file(lib).unlink()  # the note goes with the cache: the file is read once more
+    assert vault.status().hashed == 1
+    assert vault.status().hashed == 0
+    seen_ns = part.stat().st_mtime_ns
+    write(part, "bracket two")  # a new version: the time noted for the old one no longer counts
+    bump(part, 5)
+    vault.checkin([part], "second")
+    write(part, "bracket one")
+    os.utime(part, ns=(part.stat().st_atime_ns, seen_ns))
+    st = vault.status()
+    assert st.hashed == 1 and [f.state for f in st.files] == ["changed"]
 
 
 def test_status_on_many_files_is_quick(lib, monkeypatch):
@@ -555,6 +592,141 @@ def test_content_another_program_stored_meanwhile_is_not_stored_again(lib, monke
     assert [(v["number"], v["note"]) for v in log["versions"]] == [(1, "the other program")]
 
 
+# A program that checks in one file once a gate file appears, slowed down between looking
+# for the file's newest version and writing its own record, so that runs started at the
+# same instant overlap there.
+RACER = """
+import os, sys, time
+from solidseas import pdm
+
+lib, part, gate, ready = sys.argv[1:5]
+real = pdm.VaultStore._write_record
+
+def slow(self, full, snap):
+    time.sleep(0.4)
+    return real(self, full, snap)
+
+pdm.VaultStore._write_record = slow
+vault = pdm.open(lib)
+open(ready, "w").close()
+while not os.path.exists(gate):
+    time.sleep(0.002)
+print(vault.checkin([part], "at once").data()["stored"])
+"""
+
+# A program that takes the lock of a file's store shard and holds it until it is killed.
+HOLDER = """
+import sys, time
+from solidseas import pdm
+
+lib, key, ready = sys.argv[1:4]
+with pdm.open(lib).store._record_lock(key):
+    open(ready, "w").close()
+    time.sleep(600)
+"""
+
+
+def python_child(code: str, *args) -> subprocess.Popen:
+    import solidseas
+
+    src = str(pathlib.Path(solidseas.__file__).resolve().parents[1])
+    env = dict(os.environ, PYTHONPATH=src)
+    return subprocess.Popen(
+        [sys.executable, "-c", code, *map(str, args)],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def wait_for(paths, timeout: float = 60.0) -> None:
+    end = time.monotonic() + timeout
+    while not all(p.exists() for p in paths):
+        assert time.monotonic() < end, "a child program did not start"
+        time.sleep(0.01)
+
+
+def test_check_ins_reaching_the_same_file_at_once_record_one_version(lib, tmp_path):
+    """Three programs check in the same changed file at the same instant. Each holds a
+    short lock of the file's store shard while it looks for the file's newest version and
+    writes its own, so one records the version and the others find it and name it."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    gate = tmp_path / "go"
+    ready = [tmp_path / f"ready{n}" for n in range(3)]
+    children = [python_child(RACER, lib, part, gate, r) for r in ready]
+    try:
+        wait_for(ready)
+        gate.touch()
+        outs = [c.communicate(timeout=120) for c in children]
+    finally:
+        for c in children:
+            c.kill()
+    assert [c.returncode for c in children] == [0, 0, 0], [err for _out, err in outs]
+    assert sorted(int(out) for out, _err in outs) == [0, 0, 1]
+    log = vault.log(part)
+    assert [v["number"] for v in log["versions"]] == [2, 1]
+    assert [c["note"] for c in log["versions"][0]["checkins"]] == ["at once"]
+    assert len(vault.checkins()) == 4  # every run wrote its check-in, naming the one version
+
+
+def test_check_ins_in_two_threads_record_one_version(lib, monkeypatch):
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    real = pdm.VaultStore._write_record
+    monkeypatch.setattr(
+        pdm.VaultStore, "_write_record", lambda self, full, snap: time.sleep(0.3) or real(self, full, snap)
+    )
+    results: list = []
+    start = threading.Barrier(2)
+
+    def run() -> None:
+        v = pdm.open(lib)
+        start.wait()
+        results.append(v.checkin([part], "at once").data()["stored"])
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert sorted(results) == [0, 1]
+    assert [v["number"] for v in vault.log(part)["versions"]] == [2, 1]
+
+
+def test_a_lock_held_too_long_fails_the_file_and_a_crash_releases_it(lib, tmp_path, monkeypatch):
+    from solidseas.pdm import vault as vault_mod
+
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    ready = tmp_path / "ready"
+    holder = python_child(HOLDER, lib, vault.store.key_of("Jobs/1042/bracket.sldprt"), ready)
+    try:
+        wait_for([ready])
+        monkeypatch.setattr(vault_mod, "LOCK_WAIT_SECONDS", 0.5)
+        data = vault.checkin([part], "while it is held").data()
+        assert data["stored"] == 0 and [(f["path"], f["code"]) for f in data["failed"]] == [
+            ("Jobs/1042/bracket.sldprt", "busy")
+        ]
+    finally:
+        holder.kill()  # a crash: the system lets go of its lock
+        holder.communicate(timeout=60)
+    t0 = time.perf_counter()
+    data = vault.checkin([part], "after the crash").data()
+    assert data["stored"] == 1 and data["failed"] == []
+    assert time.perf_counter() - t0 < 5
+
+
 def test_a_copy_that_cannot_be_flushed_is_not_stored(lib, monkeypatch):
     vault = pdm.init(lib)
 
@@ -718,6 +890,36 @@ def test_a_deleted_folder_s_files_keep_their_history(capsys, lib):
     assert vault.status(lib / "Jobs" / "1043").counts["gone"] == 1  # the bracket
     data = vault.checkin([lib / "Jobs" / "1043"], "the bracket went with the folder").data()
     assert data["counts"]["gone"] == 1 and vault.status().counts["gone"] == 0
+
+
+def test_deleted_files_are_listed_with_their_newest_version(lib):
+    """The files gone from disk that the vault keeps versions of, whether or not a
+    check-in has recorded them as gone (status lists only those it has not)."""
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    plate = lib / "Jobs" / "1042" / "plate.step"
+    write(plate, "plate two")
+    bump(plate)
+    vault.checkin([plate], "second")
+    newest = vault.log(plate)["versions"][0]["id"]
+    plate.unlink()
+    shutil.rmtree(lib / "Jobs" / "1043")
+    vault.checkin([lib / "Jobs" / "1043"], "1043 dropped")
+    gone = vault.deleted()
+    assert [(d.path, d.removed is not None) for d in gone] == [
+        ("Jobs/1042/plate.step", False),
+        ("Jobs/1043/bracket.sldprt", True),
+    ]
+    assert gone[0].snapshot.id == newest and gone[0].removed is None
+    row = gone[1].data()
+    assert set(row) == {"path", "version", "stored_utc", "size", "removed_utc"}
+    assert row["removed_utc"] is not None and row["version"] == gone[1].snapshot.id
+    assert vault.status().counts["gone"] == 1  # the one not checked in as gone
+    assert [d.path for d in vault.deleted(lib / "Jobs" / "1043")] == ["Jobs/1043/bracket.sldprt"]
+    assert [d.path for d in vault.deleted(plate)] == ["Jobs/1042/plate.step"]
+    assert vault.deleted(lib / "Jobs" / "1042" / "bracket.sldprt") == []
+    vault.restore(lib / "Jobs" / "1043" / "bracket.sldprt", gone[1].snapshot.id)
+    assert [d.path for d in vault.deleted()] == ["Jobs/1042/plate.step"]
 
 
 def test_restore_names_the_version_before_storing_the_current_file(lib):
@@ -976,7 +1178,7 @@ def test_status_reads_the_cache_not_every_record(lib, monkeypatch):
     assert bracket.snapshot.id == log["versions"][0]["id"]
 
 
-@pytest.mark.parametrize("damage", ["missing", "garbage", "other path", "another format"])
+@pytest.mark.parametrize("damage", ["missing", "garbage", "other path", "another format", "a time noted"])
 def test_a_cache_that_does_not_hold_up_is_rebuilt_from_the_records(lib, monkeypatch, damage):
     vault = pdm.init(lib)
     vault.checkin([lib], "first")
@@ -989,6 +1191,10 @@ def test_a_cache_that_does_not_hold_up_is_rebuilt_from_the_records(lib, monkeypa
     elif damage == "other path":
         key = next(iter(obj["files"]))
         obj["files"][key][1]["path"] = "Jobs/elsewhere.sldprt"
+        cache.write_text(json.dumps(obj))
+    elif damage == "a time noted":
+        key = next(iter(obj["files"]))
+        obj["seen"] = {key: [obj["files"][key][0], "not a time"]}
         cache.write_text(json.dumps(obj))
     else:
         obj["v"] = 99
@@ -1078,3 +1284,163 @@ def test_project_activity_tells_when_each_project_was_worked_on(lib, capsys):
     code, env = run(capsys, "pdm", "projects", str(lib), "--limit", "1")
     got = check(env, "pdm_result")["projects"]
     assert [p["path"] for p in got["projects"]] == ["Jobs/1042"] and got["projects"][0]["score"] is None
+
+
+# --------------------------------------------------------------------------- the check-in index
+def count_checkin_reads(monkeypatch) -> list[str]:
+    """The names of the check-in record files read from now on."""
+    from solidseas.pdm import vault as vault_mod
+
+    reads: list[str] = []
+    real = vault_mod.open_readonly
+
+    def counting(path, *args, **kwargs):
+        if f"{os.sep}checkins{os.sep}" in os.fspath(path):
+            reads.append(os.path.basename(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(vault_mod, "open_readonly", counting)
+    return reads
+
+
+def checkin_index(lib):
+    return lib / ".solidseas" / "vault" / "checkin-index.json"
+
+
+def test_log_and_the_gone_check_read_the_check_in_index(lib, monkeypatch):
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([lib], "first")
+    for k in range(3):
+        write(part, f"bracket {k + 2}")
+        bump(part, k + 1)
+        vault.checkin([part], f"change {k + 1}")
+    (lib / "Jobs" / "1042" / "plate.step").unlink()
+    reads = count_checkin_reads(monkeypatch)
+    notes = ["change 3", "change 2", "change 1", "first"]
+    assert [v["note"] for v in vault.log(part)["versions"]] == notes
+    assert len(reads) == 4 and checkin_index(lib).is_file()  # the first reading makes the index
+    reads.clear()
+    assert vault.status().counts["gone"] == 1 and reads == []
+    assert [v["note"] for v in vault.log(part)["versions"]] == notes and reads == []
+    vault.checkin([lib / "Jobs" / "1042"], "plate dropped")  # records plate.step as removed
+    reads.clear()
+    assert vault.status().counts["gone"] == 0
+    assert len(reads) == 1  # the new record alone
+    reads.clear()
+    assert vault.status().counts["gone"] == 0 and reads == []
+    assert [c.note for c in vault.checkins()][-1] == "plate dropped" and reads == []
+
+
+@pytest.mark.parametrize(
+    "damage", ["missing", "garbage", "another format", "an entry altered", "a record gone"]
+)
+def test_a_check_in_index_that_does_not_hold_up_is_made_again(lib, monkeypatch, damage):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    write(lib / "Jobs" / "1042" / "bracket.sldprt", "bracket two")
+    vault.checkin([lib], "second")
+    assert [c.note for c in vault.checkins()] == ["first", "second"]
+    index = checkin_index(lib)
+    obj = json.loads(index.read_text())
+    assert obj["v"] == 1 and len(obj["records"]) == 2
+    first, second = records(lib)
+    expected, reread = ["first", "second"], 2
+    if damage == "missing":
+        index.unlink()
+    elif damage == "garbage":
+        index.write_bytes(b"{not json")
+    elif damage == "another format":
+        index.write_text(json.dumps(dict(obj, v=99)))
+    elif damage == "an entry altered":
+        key = f"{first.parent.name}/{first.name}"
+        obj["records"][key][1]["note"] = 7  # does not hold up: the record's own file decides
+        index.write_text(json.dumps(obj))
+        reread = 1
+    else:
+        second.unlink()
+        expected, reread = ["first"], 0
+    reads = count_checkin_reads(monkeypatch)
+    assert [c.note for c in vault.checkins()] == expected
+    assert len(reads) == reread
+    reads.clear()
+    assert [c.note for c in vault.checkins()] == expected
+    assert reads == []
+
+
+def test_log_and_status_stay_quick_with_10000_check_ins(lib, monkeypatch):
+    """Hourly scans write up to 8,760 check-in records a year. Once the index holds them,
+    a status (which looks for gone files' removals) and a log read none of them."""
+    import datetime
+
+    from solidseas.pdm.checkins import Checkin, CheckinFile
+
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([lib], "first")
+    folder = lib / ".solidseas" / "vault" / "checkins" / "2025"
+    folder.mkdir()
+    start = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
+    for i in range(10_000):
+        sha = hashlib.sha256(str(i).encode()).hexdigest()
+        files = (CheckinFile(f"Jobs/{i % 50:04d}/p{i % 7}.sldprt", sha, 10, f"{i:012x}", True),)
+        if i % 1000 == 0:
+            files += (CheckinFile(f"Jobs/{i % 50:04d}/old{i}.sldprt", None, None, None, False, True),)
+        when = start + datetime.timedelta(minutes=50 * i)
+        c = Checkin(f"{i:012x}", when, None, "", None, None, True, "0", files)
+        (folder / c.name()).write_text(json.dumps(c.to_json()))
+    (lib / "Jobs" / "1042" / "plate.step").unlink()
+    reads = count_checkin_reads(monkeypatch)
+    t0 = time.perf_counter()
+    assert vault.status().counts["gone"] == 1
+    first = time.perf_counter() - t0
+    assert len(reads) == 10_001  # the first reading makes the index
+    reads.clear()
+    t0 = time.perf_counter()
+    st = vault.status()
+    log = vault.log(part)
+    again = time.perf_counter() - t0
+    assert reads == [] and st.counts["gone"] == 1 and st.damaged_checkins == []
+    assert [v["note"] for v in log["versions"]] == ["first"]
+    assert again < 10  # about 0.1 s on the development VM, against 1.6 s for each before the index
+    assert first < 60
+
+
+# --------------------------------------------------------------------------- damaged check-in records
+def test_damaged_check_in_records_are_reported(capsys, lib):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "good one")
+    (good,) = records(lib)
+    year = good.parent
+    (year / "20260101T000000000000Z-aaaaaaaaaaaa.json").write_bytes(b"not json")
+    (year / "readme.txt").write_bytes(b"not a record: not reported")
+    elsewhere = year.parent / "1999"
+    elsewhere.mkdir()
+    (elsewhere / good.name).write_bytes(good.read_bytes())  # in another year's folder
+    expected = [
+        {"path": f".solidseas/vault/checkins/1999/{good.name}", "reason": "invalid_record"},
+        {
+            "path": f".solidseas/vault/checkins/{year.name}/20260101T000000000000Z-aaaaaaaaaaaa.json",
+            "reason": "invalid_record",
+        },
+    ]
+    st = vault.status()
+    assert st.damaged_checkins == expected and st.data()["damaged_checkins"] == expected
+    assert st.counts["unchanged"] == 3  # the rest is read as before
+    assert [c.note for c in vault.checkins()] == ["good one"]
+    assert vault.damaged_checkins() == expected
+    code, env = run(capsys, "pdm", "status", str(lib))
+    assert code == 0 and check(env, "pdm_result")["status"]["damaged_checkins"] == expected
+    assert cli.main(["pdm", "status", str(lib)]) == 0
+    out = capsys.readouterr().out
+    assert f"damaged   .solidseas/vault/checkins/1999/{good.name}: not a valid check-in record" in out
+    assert "2 check-in records are damaged and were left out" in out
+    code, env = run(capsys, "pdm", "check", str(lib / "Jobs" / "1042"))
+    assert code == 0 and check(env, "pdm_result")["check"]["damaged_checkins"] == expected
+    assert cli.main(["pdm", "check", str(lib / "Jobs" / "1042")]) == 0
+    assert "2 check-in records are damaged and were left out" in capsys.readouterr().out
+    (elsewhere / good.name).unlink()
+    (year / "20260101T000000000000Z-aaaaaaaaaaaa.json").unlink()
+    assert vault.status().damaged_checkins == []
+    assert cli.main(["pdm", "status", str(lib)]) == 0
+    assert "damaged" not in capsys.readouterr().out

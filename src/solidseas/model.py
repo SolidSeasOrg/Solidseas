@@ -4114,6 +4114,13 @@ _DEFS["version_label"] = _obj(
 _PDM_STATE = {"type": "string", "enum": ["new", "changed", "gone", "unchanged"]}
 _PDM_COUNTS = _obj({k: _INT for k in ("new", "changed", "gone", "unchanged")})
 _PDM_SKIPPED = _arr(_obj({"path": _STR, "reason": _STR}))
+_PDM_DAMAGED = _arr(
+    _obj(
+        {"path": _STR, "reason": _STR},
+        description="A check-in record that does not hold up and was left out: its path below the "
+        "library, and invalid_record or the error code it could not be read with.",
+    )
+)
 _CHECK_RESULTS = (
     "ok",
     "outside",
@@ -4290,6 +4297,7 @@ _PDM_SCHEMA = _obj(
                     )
                 ),
                 "skipped": _PDM_SKIPPED,
+                "damaged_checkins": _PDM_DAMAGED,
             },
             nullable=True,
         ),
@@ -4436,6 +4444,7 @@ _PDM_SCHEMA = _obj(
                     )
                 ),
                 "self_contained": _INT,
+                "damaged_checkins": _PDM_DAMAGED,
             },
             nullable=True,
             description="What pdm check found, per project; plan and fix are null unless asked for.",

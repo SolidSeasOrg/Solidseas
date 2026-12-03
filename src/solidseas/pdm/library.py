@@ -1425,7 +1425,8 @@ def check(
     """``pdm check``: the self-contained check of one project (the one ``path`` is or
     lies in) or, when ``path`` is None or the library folder, of every project that is
     not archived. ``plan`` lists the copies that would make each self-contained; ``fix``
-    makes them (new files only) and checks the project again."""
+    makes them (new files only) and checks the project again. ``damaged_checkins`` lists
+    the vault's check-in records that do not hold up (``Vault.damaged_checkins``)."""
     lib = vault.library
     if path is None or os.path.normcase(os.path.abspath(os.fspath(path))) == os.path.normcase(vault.root):
         projects = [p for p in vault.projects() if not p.archived]
@@ -1454,6 +1455,7 @@ def check(
         "fix": fix,
         "projects": rows,
         "self_contained": sum(1 for r in rows if r["self_contained"]),
+        "damaged_checkins": vault.damaged_checkins(),
     }
 
 

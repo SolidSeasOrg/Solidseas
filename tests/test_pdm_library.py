@@ -478,3 +478,19 @@ def test_edit_on_the_command_line(capsys, lib):
     assert "library item B-1 is B-2 now (B-1 still finds it)" in capsys.readouterr().out
     code, env = run(capsys, "pdm", "library", "edit", "B-2", str(lib))
     assert code != 0 and check(env, "error")["code"] == "invalid_argument"
+
+
+def test_library_actions_take_their_path_after_the_options(capsys, lib, monkeypatch):
+    """PATH may come after the options, as it may before them."""
+    assert cli.main(["pdm", "library", "add", str(lib / "Jobs" / "1042" / "bolt.sldprt"), "-d", "M6"]) == 0
+    capsys.readouterr()
+    monkeypatch.chdir(lib.parent)  # the default PATH, ".", is not in the library
+    code, env = run(capsys, "pdm", "library", "edit", "SS-00001", "-d", "M6 bolt", str(lib))
+    assert code == 0 and check(env, "pdm_result")["library_edit"]["item"]["description"] == "M6 bolt"
+    code, env = run(capsys, "pdm", "library", "edit", "SS-00001", "--number", "B-1", str(lib), "-d", "M6")
+    edit = check(env, "pdm_result")["library_edit"]
+    assert code == 0 and (edit["item"]["item"], edit["item"]["description"]) == ("B-1", "M6")
+    code, env = run(capsys, "pdm", "library", "updates", "--all", str(lib))
+    assert code == 0 and check(env, "pdm_result")["action"] == "library_updates"
+    code, env = run(capsys, "pdm", "library", "edit", "B-1", "-d", "x", str(lib), "extra")
+    assert code == 2 and check(env, "error")["reader_message"] == "unrecognized arguments: extra"
