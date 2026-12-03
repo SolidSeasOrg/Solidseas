@@ -127,6 +127,10 @@ mesh children are Python worker processes of another kind and keep their own run
 - Started suspended and placed in a Job Object (kill on close, a memory cap, die on an
   unhandled exception, so no error report or crash dump keeps a copy of a file) before it runs
   at all, so it runs no code outside the job and ends with the app however the app ends.
+- Started from the packaged viewer as 3D Print starts a slicer: without PyInstaller's
+  variables, without the viewer's unpacked folder on its `PATH` or as its Qt plugin path, and
+  with Windows' default DLL search order, so it never loads the viewer's own Python or Qt
+  libraries in place of its own.
 - JSON lines on standard input and output, the bridge's framing: a first line naming the
   helper, its version, its protocol and its operations; then requests and replies by id, with
   a time limit on every request and cancellation. Every reply is data.

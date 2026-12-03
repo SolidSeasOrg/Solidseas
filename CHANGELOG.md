@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Security
+
+- Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

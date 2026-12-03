@@ -261,6 +261,116 @@ def test_a_packaged_extension_s_helper_runs_only_while_on_and_unchanged(tmp_path
         X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch)
 
 
+ENV_STANDIN = b"""import json, os, sys
+print(json.dumps({"event": "ready", "protocol": 1, "helper": "video"}), flush=True)
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": msg["id"], "ok": True, "result": {"env": dict(os.environ)}}), flush=True)
+    if msg["op"] == "shutdown":
+        break
+"""
+
+
+def _env_helper(tmp_path):
+    m = _manifest()
+    m["helper"]["files"] = {"solidseas-video.exe": hashlib.sha256(ENV_STANDIN).hexdigest()}
+    pkg = _package(tmp_path, m, helper=ENV_STANDIN)
+    root = str(tmp_path / "extensions")
+    X.add_package(X.check_package(str(pkg), accepted=_accept(pkg)), root=root)
+    return root
+
+
+def test_a_helper_from_the_packaged_viewer_leaves_the_viewer_s_packaging_behind(tmp_path, monkeypatch):
+    """A helper started from the packaged viewer gets what 3D Print gives a slicer
+    (finding 64): no PyInstaller variables, no PATH entry or Qt plugin path into the
+    viewer's unpacked folder, and the default DLL search order for the start alone, put
+    back before the helper's first line is waited for."""
+    import sys
+
+    from solidseas import helpers
+    from solidseas_app.viewer import printing
+
+    root = _env_helper(tmp_path)
+    bundle, elsewhere = str(tmp_path / "_MEI4321"), str(tmp_path / "bin")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", bundle, raising=False)
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", bundle)
+    monkeypatch.setenv("QT_PLUGIN_PATH", os.path.join(bundle, "PySide6", "plugins"))
+    monkeypatch.setenv("PATH", os.pathsep.join([bundle, elsewhere, os.environ.get("PATH", "")]))
+    seen: list = []
+
+    class Recording:
+        def __init__(self, frozen):
+            self.frozen = frozen
+
+        def __enter__(self):
+            seen.append(("default DLL search", self.frozen))
+            return self
+
+        def __exit__(self, *exc):
+            seen.append("put back")
+
+    class Started(helpers.subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            seen.append("started")
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(printing, "_DefaultDllDirectory", Recording)
+    monkeypatch.setattr(helpers.subprocess, "Popen", Started)
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+    helper = X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch)
+    try:
+        env = helper.request("env")["env"]
+    finally:
+        helper.close(timeout=10)
+    assert seen == [("default DLL search", True), "started", "put back"]
+    assert not any(k.upper().startswith("_PYI_") for k in env) and "QT_PLUGIN_PATH" not in env
+    path = env["PATH"].split(os.pathsep)
+    assert bundle not in path and elsewhere in path
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the DLL directory is Windows'")
+def test_a_helper_from_the_packaged_viewer_starts_with_the_default_dll_search(tmp_path, monkeypatch):
+    """PyInstaller sets the packaged viewer's DLL directory to its unpacked folder, and a
+    program started inherits it: start_helper clears it for the start and puts it back."""
+    import ctypes
+    import sys
+
+    from solidseas import helpers
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetDllDirectoryW.argtypes = (ctypes.c_uint32, ctypes.c_wchar_p)
+    k32.SetDllDirectoryW.argtypes = (ctypes.c_wchar_p,)
+
+    def current() -> str:
+        buf = ctypes.create_unicode_buffer(32768)
+        return buf.value if k32.GetDllDirectoryW(32768, buf) else ""
+
+    root = _env_helper(tmp_path)
+    seen = []
+
+    class Started(helpers.subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            seen.append(current())
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(helpers.subprocess, "Popen", Started)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+    before = current()
+    assert k32.SetDllDirectoryW(str(tmp_path))
+    try:
+        X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch).close(timeout=10)
+        after = current()
+    finally:
+        k32.SetDllDirectoryW(before or None)
+    assert seen == [""] and after == str(tmp_path)
+
+
 def test_a_package_built_from_a_folder_is_the_same_bytes_and_the_core_accepts_it(tmp_path):
     from solidseas_app.extensions import package
 
