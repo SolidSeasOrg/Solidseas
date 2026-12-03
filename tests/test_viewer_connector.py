@@ -2,9 +2,10 @@
 ``python -m solidseas_app --cli``, which the Connector and MCP apps start.
 
 Most tests start the local API through a launcher of their own, a fake process that says
-it is ready, ends when signalled or killed and records which. One test starts the real
-service on port 0 against a temporary folder, calls ``/v1/roots`` with the token from its
-file and turns it off again, leaving no process behind.
+it is ready, ends when its standard input is closed, signalled or killed and records which.
+One test starts the real service on port 0 against a temporary folder, calls ``/v1/roots``
+with the token from its file and turns it off again, as a viewer with no console does,
+leaving no process behind.
 """
 
 import json
@@ -49,12 +50,27 @@ def _ready_line(port: int = 8765) -> str:
     return json.dumps({"ok": True, "kind": "serve_started", "data": data}) + "\n"
 
 
-class FakeProc:
-    """A service process: ``out`` and ``err`` are its lines; it runs until signalled or
-    killed (unless ``obeys`` is false), or until ``end`` is called, or at once with
-    ``exit_code``."""
+class FakeInput:
+    """A service's standard input: closing it ends the service, as ``--stop-on-stdin-close``
+    does, unless it does not ``obey``."""
 
-    def __init__(self, argv, out=None, err=(), *, exit_code=None, obeys=True):
+    def __init__(self, proc, obeys):
+        self.proc = proc
+        self.obeys = obeys
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+        if self.obeys:
+            self.proc.end(0)
+
+
+class FakeProc:
+    """A service process: ``out`` and ``err`` are its lines; it runs until its standard
+    input is closed (unless ``reads_input`` is false), signalled (unless ``obeys`` is false)
+    or killed, or until ``end`` is called, or at once with ``exit_code``."""
+
+    def __init__(self, argv, out=None, err=(), *, exit_code=None, obeys=True, reads_input=True):
         self.argv = argv
         self.pid = 4242
         self.obeys = obeys
@@ -62,6 +78,7 @@ class FakeProc:
         self.killed = False
         self.returncode = None
         self._done = threading.Event()
+        self.stdin = FakeInput(self, reads_input)
         self.stdout = self._lines([_ready_line()] if out is None else list(out))
         self.stderr = self._lines(list(err))
         if exit_code is not None:
@@ -178,6 +195,7 @@ def test_turning_it_on_starts_the_service_and_off_stops_it(app, tmp_path):
             "--token-file",
             str(tmp_path / "c" / "t"),
             "--json",
+            "--stop-on-stdin-close",
         ]
         assert (tmp_path / "c").is_dir(), "the token file's folder is made; the service makes the file"
         assert service.state == svc.STARTING and page.status.text() == "Starting..."
@@ -191,7 +209,7 @@ def test_turning_it_on_starts_the_service_and_off_stops_it(app, tmp_path):
 
         page.share.setChecked(False)
         assert page.save()
-        assert proc.signals == [STOP_SIGNAL] and not proc.killed and proc.poll() == 0
+        assert proc.stdin.closed and proc.signals == [] and not proc.killed and proc.poll() == 0
         assert service.state == svc.OFF and page.status.text() == "Stopped."
         assert len(service.launcher.procs) == 1
     finally:
@@ -223,7 +241,7 @@ def test_another_folder_restarts_it_and_no_folder_waits(app, tmp_path):
     assert len(service.launcher.procs) == 1, "the same folder again changes nothing"
     service.folder_opened(str(b))
     first, second = service.launcher.procs
-    assert first.poll() == 0 and first.signals == [STOP_SIGNAL]
+    assert first.poll() == 0 and first.stdin.closed and first.signals == []
     assert second.argv[second.argv.index("--root") + 1] == f"folder={b}"
     _wait(app, lambda: service.state == svc.RUNNING)
     service.folder_opened(None)
@@ -249,7 +267,7 @@ def test_closing_the_window_stops_the_service(app, tmp_path):
     _wait(app, lambda: w.connector.state == svc.RUNNING)
     (proc,) = launcher.procs
     w.close()
-    assert proc.poll() == 0 and proc.signals == [STOP_SIGNAL]
+    assert proc.poll() == 0 and proc.stdin.closed and proc.signals == []
     assert launcher.procs == [proc], "it does not start again once the window closes"
 
 
@@ -262,12 +280,38 @@ def test_the_token_file_sits_beside_the_settings_file(tmp_path):
 
 
 @needs_qt  # connectorsvc imports PySide6
-def test_a_service_that_ignores_the_signal_is_killed(tmp_path):
+def test_closing_its_input_stops_the_service_with_no_signal_or_kill():
+    """The windowed viewer on Windows has no console, so Ctrl+Break cannot be sent: closing
+    the service's standard input is what stops it."""
     from solidseas_app.viewer import connectorsvc as svc
 
-    proc = FakeProc(["serve"], obeys=False)
-    svc.stop_process(proc, 0.1)
-    assert proc.signals == [STOP_SIGNAL] and proc.killed and proc.poll() == -9
+    proc = FakeProc(["serve"])
+
+    def no_console(sig):
+        proc.signals.append(sig)
+        raise OSError(6, "The handle is invalid")
+
+    proc.send_signal = no_console
+    svc.stop_process(proc)
+    assert proc.stdin.closed and proc.signals == [] and not proc.killed and proc.poll() == 0
+
+
+@needs_qt  # connectorsvc imports PySide6
+def test_a_service_that_reads_no_input_is_signalled_then():
+    from solidseas_app.viewer import connectorsvc as svc
+
+    proc = FakeProc(["serve"], reads_input=False)
+    svc.stop_process(proc, 5.0, 0.05)
+    assert proc.stdin.closed and proc.signals == [STOP_SIGNAL] and not proc.killed and proc.poll() == 0
+
+
+@needs_qt  # connectorsvc imports PySide6
+def test_a_service_that_ignores_its_input_and_the_signal_is_killed():
+    from solidseas_app.viewer import connectorsvc as svc
+
+    proc = FakeProc(["serve"], obeys=False, reads_input=False)
+    svc.stop_process(proc, 0.1, 0.05)
+    assert proc.stdin.closed and proc.signals == [STOP_SIGNAL] and proc.killed and proc.poll() == -9
 
 
 # --------------------------------------------------------------------------- the status line
@@ -495,6 +539,13 @@ def test_a_real_service_answers_with_the_token_from_its_file_and_stops(app, tmp_
     service.folder_opened(str(folder))
     service.apply(svc.ConnectorSettings(share=True, port=0))
     proc = service._proc
+    signals = []
+
+    def no_console(sig):  # as the windowed viewer on Windows, which cannot send Ctrl+Break
+        signals.append(sig)
+        raise OSError(6, "The handle is invalid")
+
+    proc.send_signal = no_console
     try:
         _wait(app, lambda: service.state in (svc.RUNNING, svc.FAILED), timeout=120)
         assert service.state == svc.RUNNING, (service.error, service.details)
@@ -507,7 +558,7 @@ def test_a_real_service_answers_with_the_token_from_its_file_and_stops(app, tmp_
             with urllib.request.urlopen(request, timeout=30) as reply:
                 env = json.loads(reply.read())
             roots = env["data"]["roots"]
-            if roots[0].get("ready") or time.monotonic() > deadline:
+            if roots[0].get("state") != "building" or time.monotonic() > deadline:
                 break
             time.sleep(0.2)
         assert env["ok"] and env["kind"] == "roots"
@@ -519,6 +570,7 @@ def test_a_real_service_answers_with_the_token_from_its_file_and_stops(app, tmp_
     assert proc.poll() is not None
     assert service.state == svc.OFF and service._proc is None
     assert proc.returncode == 0, "it stopped the way it expects, not killed"
+    assert signals == [], f"closing its standard input stopped it within {svc.INPUT_WAIT_S} s"
     assert not _alive(proc.pid)
     end = time.monotonic() + 15
     while any(_alive(p) for p in workers) and time.monotonic() < end:

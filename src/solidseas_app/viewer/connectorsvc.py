@@ -11,10 +11,14 @@ open folder as its one root (id ``folder``), and with ``--json`` so the ready li
 the port it bound. The token file sits in the ``Connector`` folder beside the viewer's
 settings file; the service creates it, and nothing here reads it. The service follows the
 open folder (it starts again when another folder is opened) and stops when the option is
-turned off or the window closes: SIGTERM, or Ctrl+Break on Windows, as the service
-expects, and a kill only when it has not ended after :data:`STOP_WAIT_S` seconds. On
-Linux it also dies with the viewer (``PR_SET_PDEATHSIG``), and on Windows it is held in a
-Job Object that ends it when the viewer's process ends, so no service outlives the viewer.
+turned off or the window closes. It runs with ``--stop-on-stdin-close`` and a pipe on its
+standard input, and closing that pipe ends it as Ctrl+C would, within about a second: the
+windowed viewer has no console, so on Windows it cannot send Ctrl+Break. Should the service
+still run after :data:`INPUT_WAIT_S` seconds, SIGTERM follows (or Ctrl+Break, where the
+viewer has a console), and a kill only when it has not ended after :data:`STOP_WAIT_S`
+seconds. On Linux it also dies with the viewer (``PR_SET_PDEATHSIG``), and on Windows it is
+held in a Job Object that ends it when the viewer's process ends, so no service outlives
+the viewer.
 
 **AI apps.** :func:`mcp_config` is the block an MCP client such as Claude Desktop needs to
 start ``solidseas mcp`` over the open folder itself (``docs/MCP.md``). SolidSeas writes it
@@ -28,12 +32,14 @@ from __future__ import annotations
 
 import atexit
 import collections
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -52,6 +58,9 @@ MCP_NAME = "solidseas-files"
 # The service waits up to 5 s for requests in flight, then ends itself; the viewer waits longer
 # than that before it kills the service, so a slow machine still sees it end on its own.
 STOP_WAIT_S = 10.0
+# Closing its standard input ends an idle service within about a second; after this long the
+# viewer sends the signal as well, which changes nothing once the service is stopping.
+INPUT_WAIT_S = 3.0
 STDERR_LINES = 20  # of the service's standard error, kept for the details box
 MAX_OUTPUT_CHARS = 64 * 1024  # of its standard output after the ready line
 
@@ -110,6 +119,7 @@ def service_command(folder: str, port: int, token_file: str, *, base: list[str] 
         "--token-file",
         token_file,
         "--json",
+        "--stop-on-stdin-close",
     ]
 
 
@@ -174,10 +184,11 @@ def _has_console() -> bool:  # pragma: no cover - Windows
 
 
 def launch(argv: list[str]) -> Any:
-    """Start the service: a ``subprocess.Popen`` with text pipes for its standard output
-    and error, in a process group of its own so Ctrl+Break reaches it alone."""
+    """Start the service: a ``subprocess.Popen`` with text pipes for its standard input,
+    output and error, in a process group of its own so Ctrl+Break reaches it alone. Nothing
+    is written to its standard input: closing it stops the service."""
     kwargs: dict[str, Any] = {
-        "stdin": subprocess.DEVNULL,
+        "stdin": subprocess.PIPE,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -206,19 +217,29 @@ def launch(argv: list[str]) -> Any:
     return proc
 
 
-def stop_process(proc: Any, wait_s: float = STOP_WAIT_S) -> None:
-    """End ``proc`` the way the service expects (Ctrl+Break on Windows, SIGTERM elsewhere),
-    and kill it only when it has not ended after ``wait_s`` seconds."""
+def stop_process(proc: Any, wait_s: float = STOP_WAIT_S, input_wait_s: float = INPUT_WAIT_S) -> None:
+    """End ``proc`` the way the service expects: close its standard input, which ends it as
+    Ctrl+C would (``--stop-on-stdin-close``); should it still run after ``input_wait_s``
+    seconds, send SIGTERM, or Ctrl+Break on Windows; and kill it only when it has not ended
+    after ``wait_s`` seconds in all."""
+    stdin = getattr(proc, "stdin", None)
+    if stdin is not None:
+        with contextlib.suppress(OSError, ValueError):
+            stdin.close()
     if proc.poll() is None:
+        end = time.monotonic() + wait_s
         try:
-            proc.send_signal(signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGTERM)
-        except (OSError, ValueError):
-            pass  # a viewer with no console cannot send Ctrl+Break: the kill below ends it
-        try:
-            proc.wait(wait_s)
+            proc.wait(min(input_wait_s, wait_s))
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(wait_s)
+            try:
+                proc.send_signal(signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGTERM)
+            except (OSError, ValueError):
+                pass  # a viewer with no console cannot send Ctrl+Break: the kill below ends it
+            try:
+                proc.wait(max(0.0, end - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(wait_s)
     job = getattr(proc, "_solidseas_job", None)
     if job is not None:  # pragma: no cover - Windows
         job.close()

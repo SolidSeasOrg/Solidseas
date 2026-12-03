@@ -127,7 +127,9 @@ anything outside the folder.
 ## Turning it all off
 
 - Clear **Let other apps on this PC read the open folder** and click OK. The
-  local API stops at once, and does not start again when you open the viewer.
+  local API stops within about a second, and does not start again when you open
+  the viewer. A request it is still answering gets up to five seconds to finish
+  first.
 - Remove the `solidseas-files` entry from the AI app's configuration and restart
   the app.
 - To stop every program that had the token from using it again, delete the
