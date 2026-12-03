@@ -370,6 +370,63 @@ def test_build_installer_runs_on_windows_powershell_5():
     assert not re.search(r"\s\?\s[^:]+\s:\s", code)
 
 
+def test_build_installer_refuses_a_python_without_libffi_s_terms_before_making_the_environment():
+    """uv's own Python 3.12 has a shorter LICENSE.txt with no terms for libffi, which the
+    viewer carries, so the spec stops the build late. The installer script checks the -Python
+    it is given first, and says which Python to use."""
+    script = BUILD_INSTALLER.read_text(encoding="utf-8")
+    check = script.index("Select-String -LiteralPath $pythonLicence -Pattern 'libffi' -SimpleMatch -Quiet")
+    assert script.index("-c 'import sys; print(sys.base_prefix)'") < check < script.index("-m venv $venvPath")
+    refusal = script[check : script.index("}", check)]
+    for words in ("python.org", "nuget install python", "-Version 3.12.10", "py -3.12", "uv"):
+        assert words in refusal, words
+
+
+def _stand_in_venv(tmp_path: Path, licence: str | None) -> tuple[Path, Path]:
+    """A build environment whose python.exe is a stand-in: asked for sys.base_prefix it names a
+    folder holding ``licence`` as LICENSE.txt (none when None); asked to run pip it writes its
+    arguments down and fails, so the build stops there."""
+    base = tmp_path / "base"
+    base.mkdir(exist_ok=True)
+    (base / "LICENSE.txt").unlink(missing_ok=True)
+    if licence is not None:
+        (base / "LICENSE.txt").write_text(licence, encoding="utf-8")
+    said = tmp_path / "pip-args.txt"
+    said.unlink(missing_ok=True)
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True, exist_ok=True)
+    body = (
+        "import sys\n"
+        f"if sys.argv[1:2] == ['-c']:\n    print({str(base)!r})\n    sys.exit(0)\n"
+        f"open({str(said)!r}, 'w').write(' '.join(sys.argv[1:]))\nsys.exit(1)\n"
+    )
+    python.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    python.chmod(0o755)
+    return tmp_path / "venv", said
+
+
+@pytest.mark.skipif(PWSH is None or os.name == "nt", reason="needs pwsh and a stand-in python here")
+def test_build_viewer_says_which_python_to_use_when_libffi_s_terms_are_missing(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(BUILD_VIEWER, tmp_path / "scripts" / "build-viewer.ps1")
+
+    def build(licence: str | None) -> tuple[str, str]:
+        venv, said = _stand_in_venv(tmp_path, licence)
+        script = str(tmp_path / "scripts" / "build-viewer.ps1")
+        command = [PWSH, "-NoProfile", "-NonInteractive", "-File", script, "-Venv", str(venv)]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+        assert done.returncode != 0
+        return " ".join((done.stdout + done.stderr).split()), (said.read_text() if said.exists() else "")
+
+    for licence in ("PSF LICENSE AGREEMENT FOR PYTHON\nOpenSSL\n", None):  # uv's, or none at all
+        out, pip = build(licence)
+        assert pip == "", "nothing is installed"
+        assert "has no terms for libffi" in out and "python.org" in out and "3.12.10" in out
+    out, pip = build("Python's LICENSE.txt\n\nLIBFFI\nlibffi - Copyright (c) 1996-2022\n")
+    assert pip.startswith("-m pip install") and "--require-hashes" in pip
+    assert "has no terms for libffi" not in out and "pip could not install the locked requirements" in out
+
+
 # -- the release workflow -------------------------------------------------------------------
 
 

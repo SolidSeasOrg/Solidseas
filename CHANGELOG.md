@@ -23,6 +23,7 @@ while the project takes shape.
 
 - Every release carries the source of the Qt and Qt for Python that SolidSeas bundles and, with the video export package, of its FFmpeg, as their LGPL licence asks. The release build now stops before building anything when one of those archives is not attached, and `scripts/check-release-assets.py` checks a release's files before it is published.
 - The OCCT backend package is built with Open CASCADE Technology 8.0.1, through OCP 8.0.1.1 from the `cadquery-ocp-novtk` 8.0.1.1.0 wheel, instead of 7.9.3. It carries `OCCT-8.0.1-build.patch` with its licences: that wheel's build changed two of Open CASCADE's build files, and the LGPL asks for those changes with the program. No release offers the package yet.
+- `scripts/build-viewer.ps1` and `scripts/build-installer.ps1` check the build Python's licence file before they install or make anything. When it has no terms for libffi, which the executable carries, as with the Python 3.12 that uv installs, they stop and name a Python that has them: python.org's 64-bit Python 3.12, from its installer or its NuGet package. The build used to stop only at the end of PyInstaller's analysis. The building guide shows the NuGet route.
 
 ### Fixed
 

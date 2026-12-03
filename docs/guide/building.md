@@ -70,10 +70,26 @@ from PowerShell:
 scripts\build-viewer.ps1 -Venv .venv
 ```
 
-Make that environment from a Python installed from python.org (or by
-`actions/setup-python`). A Python installed by uv carries a licence file without
-the terms of libffi, which the executable bundles, and the build stops with "Not
-built: it carries libffi-8.dll but ... has no terms for libffi".
+Make that environment from a 64-bit Python 3.12 installed from python.org (or by
+`actions/setup-python`). The executable bundles Python's libffi, and libffi's
+terms are in python.org's `LICENSE.txt`. A Python installed by uv
+(python-build-standalone) carries a shorter `LICENSE.txt` without them, so
+`build-viewer.ps1` and `build-installer.ps1` stop before installing anything and
+say which Python to use; the spec itself would stop with "Not built: it carries
+libffi-8.dll but ... has no terms for libffi".
+
+Where neither the python.org installer nor `actions/setup-python` is at hand, for
+example on a test machine, python.org's NuGet package works. Python 3.12.10 is
+the one checked:
+
+```powershell
+nuget install python -Version 3.12.10 -OutputDirectory C:\build\python
+C:\build\python\python.3.12.10\tools\python.exe -m venv .venv
+scripts\build-viewer.ps1 -Venv .venv
+```
+
+For the installer, give the same Python as `-Python`
+(`scripts\build-installer.ps1 -Python C:\build\python\python.3.12.10\tools\python.exe`).
 
 The script installs the library's dependencies and the `build` extra
 (PySide6-Essentials, PyInstaller and truststore) into that environment, then
