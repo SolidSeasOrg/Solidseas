@@ -865,7 +865,11 @@ def test_the_self_test_exports_step_into_a_temporary_folder_and_checks_it(app, t
     assert asm["questions"] == [
         "Nothing was written: some of the assembly's components cannot be written as STEP."
     ]
-    assert len(made) == 2 and not any(map(os.path.exists, made))  # a folder each, removed once checked
+    # A folder for each document's STEP, removed once checked. The listing workers' shared
+    # folder index makes a temporary folder of its own (listingpool.INDEX_PREFIX), removed
+    # when the window shuts down, through the same tempfile.mkdtemp this test records.
+    exports = [p for p in made if not os.path.basename(p).startswith("solidseas-index-")]
+    assert len(exports) == 2 and not any(map(os.path.exists, made))
     assert not [n for n in os.listdir(models) if n.endswith(".step") and n not in os.listdir(FIXTURES)]
 
 
