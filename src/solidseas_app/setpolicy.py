@@ -15,7 +15,7 @@ SolidSeas that writes the key::
   never runs elevated: this path imports no Qt, opens no document and reads no settings file.
 * **Elevation is asked, never tried.** ``IsUserAnAdmin`` must say this process is elevated;
   a check that cannot say counts as no. Off Windows there is no key to write.
-* **Every argument is checked before anything is written.** Only the six policy values, a
+* **Every argument is checked before anything is written.** Only the seven policy values, a
   DWORD as 0 or 1, and hosts and extension ids as the reader takes them, no more of either
   than it uses. A mistake anywhere writes nothing. Values not named stay as they are.
 * **Who and when.** Each change also writes ``SetBy`` (the account, ``DOMAIN\\name``) and
@@ -52,6 +52,7 @@ from solidseas.policy import (
     DISABLE_AUTOMATIC,
     DISABLE_EXTENSIONS,
     DISABLE_IMAGES,
+    DISABLE_UPDATES,
     KEY_DISPLAY,
     KEY_PATH,
     LOCAL_ONLY,
@@ -72,8 +73,16 @@ REG_SZ = 1
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_REFUSED = 0, 1, 2, 3
 MAX_ACCOUNT = 256
 
-NAMES = (DISABLE_AUTOMATIC, LOCAL_ONLY, ALLOWED_HOSTS, DISABLE_IMAGES, DISABLE_EXTENSIONS, ALLOWED_EXTENSIONS)
-DWORDS = (DISABLE_AUTOMATIC, LOCAL_ONLY, DISABLE_IMAGES, DISABLE_EXTENSIONS)
+NAMES = (
+    DISABLE_AUTOMATIC,
+    LOCAL_ONLY,
+    ALLOWED_HOSTS,
+    DISABLE_IMAGES,
+    DISABLE_EXTENSIONS,
+    ALLOWED_EXTENSIONS,
+    DISABLE_UPDATES,
+)
+DWORDS = (DISABLE_AUTOMATIC, LOCAL_ONLY, DISABLE_IMAGES, DISABLE_EXTENSIONS, DISABLE_UPDATES)
 FIELDS = {  # each value: the field of :class:`solidseas.policy.Policy` it is read into
     DISABLE_AUTOMATIC: "automatic_disabled",
     LOCAL_ONLY: "local_only",
@@ -81,6 +90,7 @@ FIELDS = {  # each value: the field of :class:`solidseas.policy.Policy` it is re
     DISABLE_IMAGES: "images_disabled",
     DISABLE_EXTENSIONS: "extensions_disabled",
     ALLOWED_EXTENSIONS: "allowed_extensions",
+    DISABLE_UPDATES: "updates_disabled",
 }
 
 USAGE = f"""usage: SolidSeasViewer.exe {FLAG} NAME=VALUE ... [{REMOVE} NAME] ...
@@ -95,6 +105,7 @@ Values not named stay as they are.
   DisableImages=0|1              1 stops pictures of a part going to any model
   DisableExtensions=0|1          1 switches every extension off
   AllowedExtensions=ID,...       the only extensions that may be on, at most {MAX_ALLOWED_EXTENSIONS}
+  DisableUpdates=0|1             1 turns off the update check, the updater and package downloads
   {REMOVE} NAME                  removes that value, which is then not set
   {REMOVE_ALL}                   removes the key: SolidSeas is not restricted
 
@@ -389,6 +400,7 @@ def describe(pol: Policy) -> list[str]:
         flag(DISABLE_IMAGES, pol.images_disabled, "no picture of a part goes to a model"),
         flag(DISABLE_EXTENSIONS, pol.extensions_disabled, "every extension is off"),
         f"  {ALLOWED_EXTENSIONS} = {extensions}",
+        flag(DISABLE_UPDATES, pol.updates_disabled, "no update check, update or package download"),
     ]
     if pol.error:
         lines.append(f"  Problem: {pol.error}")

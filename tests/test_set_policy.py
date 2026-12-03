@@ -158,6 +158,19 @@ def test_values_are_written_as_the_reader_takes_them_with_who_and_when():
         assert line in out
 
 
+def test_updates_are_turned_off_and_on_again_as_the_reader_takes_them():
+    key = FakeKey(None)
+    code, out = run(["disableupdates=1"], key)
+    assert code == EXIT_OK, out
+    assert key.values["DisableUpdates"] == (1, REG_DWORD) and read_policy(key).updates_disabled
+    assert "DisableUpdates = 1  (no update check, update or package download)" in out
+    code, out = run(["DisableUpdates=0"], key)
+    assert code == EXIT_OK and not read_policy(key).updates_disabled and "DisableUpdates = 0" in out
+    code, out = run(["DisableUpdates=2"], key)
+    assert code == EXIT_USAGE and "DisableUpdates is 0 or 1" in out
+    assert "DisableUpdates=0|1" in setpolicy.USAGE
+
+
 def test_restrictions_are_written_first_and_what_relaxes_one_last():
     key = FakeKey({"DisableExtensions": (1, REG_DWORD)})
     code, _ = run(

@@ -626,7 +626,7 @@ the chat's confirmation box; and on Linux `prctl` in libc. No `pickle`,
 | API keys | Windows Credential Manager, `SolidSeas/<provider>` | The key | The user's credential store, local to the PC (`CRED_PERSIST_LOCAL_MACHINE`), shown nowhere (`test_the_key_field_never_shows_a_stored_key`); finding 38 |
 | Gridfinity bins | the bins folder, `Documents\Gridfinity bins` unless set | The STL, 3MF and zip files made | Never written over (finding 46); kept until the person deletes them |
 | Tracefinity's library | `%LOCALAPPDATA%\SolidSeas\tracefinity\storage`, or the server's | Each photo traced, and the tools and bins made | Tracefinity's own; SolidSeas never clears it |
-| Machine policy | `HKLM\SOFTWARE\Policies\SolidSeas`, 64-bit view | The six values, `SetBy` and `SetAt` | Read only, except through `--set-policy` (2.7) |
+| Machine policy | `HKLM\SOFTWARE\Policies\SolidSeas`, 64-bit view | The seven values, `SetBy` and `SetAt` | Read only, except through `--set-policy` (2.7) |
 | SOLIDWORKS' own settings | `HKCU\Software\SolidWorks\SOLIDWORKS <year>\User Interface` and `General\Last Splash Id` | Values SolidSeas' own SOLIDWORKS changed, put back | Batch conversion from the command line only, and only when no other SOLIDWORKS ran meanwhile and the value is still what that instance left (finding 58); never any other key (`WinRegistry` refuses it) |
 | Batch outputs | the folder the person names, with `report.tsv` | Exported files, whose STEP and Parasolid headers carry the Windows user name and a machine id SOLIDWORKS writes | Never over an existing file, never into a folder holding a source document |
 

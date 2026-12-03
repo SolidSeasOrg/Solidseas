@@ -166,6 +166,7 @@ SolidSeas reads again each time it checks them, so a change needs no restart.
 | `DisableImages` | 1 stops pictures of a part going to any model |
 | `DisableExtensions` | 1 switches every extension off |
 | `AllowedExtensions` | the only extensions that may be switched on |
+| `DisableUpdates` | 1 turns off Check for Updates, the daily check, the updater and downloading extension packages |
 
 Group Policy or Intune deploys them to many PCs. On one PC, run SolidSeas as
 administrator with `--set-policy` and the values to set, from a prompt started
