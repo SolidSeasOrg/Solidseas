@@ -4989,7 +4989,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help="words of a project's name, its customer or its section, in any order; letters may be left out",
     )
-    ap.add_argument("--limit", type=int, default=None, metavar="N", help="list at most N projects")
+    ap.add_argument("--limit", type=_positive_int, default=None, metavar="N", help="list at most N projects")
     ap = pdm_action("checkin", "store a version of each changed file under PATH, with a note")
     ap.add_argument("paths", nargs="+", metavar="PATH", help="files or folders in one library")
     ap.add_argument("-m", "--note", required=True, metavar="NOTE", help="what changed and why")

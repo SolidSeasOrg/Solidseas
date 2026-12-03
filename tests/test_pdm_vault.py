@@ -795,6 +795,16 @@ def test_a_file_left_out_ends_with_exit_code_4(capsys, lib, monkeypatch):
     assert code == 4 and data["skipped"] == [{"path": "Jobs/1043", "reason": "permission_denied"}]
 
 
+def test_projects_limit_is_a_positive_number(capsys, lib):
+    pdm.init(lib)
+    for bad in ("0", "-1"):
+        code, env = run(capsys, "pdm", "projects", str(lib), "--limit", bad)
+        assert code == 2 and check(env, "error")["code"] == "invalid_argument"
+    code, env = run(capsys, "pdm", "projects", str(lib), "--limit", "1")
+    data = check(env, "pdm_result")["projects"]
+    assert code == 0 and len(data["projects"]) == 1 and data["total"] == 2
+
+
 def test_an_unknown_action_is_a_usage_error(capsys):
     code, env = run(capsys, "pdm", "nope")
     assert code == 2 and check(env, "error")["code"] == "invalid_argument"
