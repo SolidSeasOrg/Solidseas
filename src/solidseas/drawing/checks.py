@@ -1701,6 +1701,7 @@ def _r8_sheet(s: _In, out: _Out) -> None:
     if sheet is None:
         out.add("R8.sheet", "the drawing has no laid-out sheet", "sheet", ("Lay Out Again",))
         return
+    _r8_larger(s, out)
     std = standards.SHEETS.get(sheet.name)
     if std is None:
         out.add("R8.sheet", f"{sheet.name} is not one of the sheet sizes A to E", "sheet", ("Set Sheet",))
@@ -1781,6 +1782,18 @@ def _r8_sheet(s: _In, out: _Out) -> None:
                     owner or "sheet",
                     ("Move",),
                 )
+
+
+def _r8_larger(s: _In, out: _Out) -> None:
+    """Why the drawing is on a larger sheet than the first its views fit, as the drawing
+    keeps it (``larger_sheet``), while the sheet is that one: what the layout said when it
+    took the sheet, which a relayout on the sheet frozen from it does not say again."""
+    larger = s.drawing.larger_sheet
+    if larger is None or s.sheet.name != larger.sheet:
+        return
+    if s.layout is not None and any(c.code == "L.sheet" for c in s.layout.checks):
+        return  # the layout says it itself
+    out.add("R8.sheet", larger.words(), "", _LAYOUT_FIXES["L.sheet"], level=_LAYOUT_LEVELS["L.sheet"])
 
 
 def _r8_numbered(s: _In, out: _Out) -> None:

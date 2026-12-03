@@ -69,10 +69,29 @@ class LogCapture(logging.Handler):
     def __init__(self) -> None:
         super().__init__(logging.DEBUG)
         self.lines: list[str] = []
+        self.logged = threading.Condition()
         self.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.lines.append(self.format(record))
+        line = self.format(record)
+        with self.logged:
+            self.lines.append(line)
+            self.logged.notify_all()
+
+    def line_for(self, response: "Response", timeout: float = 30.0) -> str:
+        """The line the service logged for ``response``, found by its X-Request-Id. The
+        service logs a request once its answer is written, so a client can read the
+        answer before the line is there: this waits for it."""
+        rid = response.headers.get("x-request-id")
+        mark = f"rid={rid} "
+
+        def found():
+            return next((line for line in reversed(self.lines) if mark in line), None)
+
+        with self.logged:
+            line = self.logged.wait_for(found, timeout)
+        assert line is not None, f"the service logged no line for request {rid}"
+        return line
 
     @property
     def text(self) -> str:

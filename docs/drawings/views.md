@@ -59,6 +59,15 @@ views. Draft quality samples half as often.
   each triangle's corner normals, then chain the pieces by mesh edge.
   Refinement on the exact surface is not done yet; these silhouettes are
   within the chord.
+- **The same on every platform.** The silhouettes, the centre marks' cover
+  and the ends of an arc pattern's pitch arc take their sine, cosine, tangent,
+  arccosine and arctangent from the mesher's `tessellate._vec`, which rounds
+  each result to 40 bits of mantissa. The C libraries of Windows and Linux
+  round a result the opposite way in its last bit now and then; rounded, the
+  two answers are one number unless the exact value lies within that bit of a
+  40-bit boundary. The exact entities (`views/curves.py`) keep Python's own:
+  their angles go to the DXF to a tenth of a nanodegree, finer than that
+  rounding, which would move a half turn's 180.0 there to 180.0000000001.
 
 ## Tangent edges
 

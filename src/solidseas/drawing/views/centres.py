@@ -8,13 +8,15 @@ part, gets neither. Layout adds the
 overshoot (a setting, about 3 mm on paper), since only it knows the scale.
 Circular patterns add their pitch circle as a centre-line circle, and an arc pattern
 the part of it from one end hole to the other, carried a little past each. The
-isometric gets none.
+isometric gets none. Angles come from the mesher's arctangent (``tessellate._vec``),
+rounded so that Windows and Linux give the same cover and the same arc ends.
 """
 
 from __future__ import annotations
 
 import math
 
+from ...tessellate._vec import atan2
 from ..display import Arc
 from ..facegraph import BrepModel, Cone, Cylinder, Torus
 from ..types import FeatureSet, Pattern
@@ -39,7 +41,7 @@ def _cover(model: BrepModel, faces, point, axis) -> float:
     for f in faces:
         for v in range(f.vertices[0], f.vertices[1]):
             q = tuple(model.points[v][k] - point[k] for k in range(3))
-            angles.append(math.degrees(math.atan2(dot(q, ya), dot(q, xa))) % 360.0)
+            angles.append(math.degrees(atan2(dot(q, ya), dot(q, xa))) % 360.0)
     if not angles:
         return 0.0
     angles.sort()
@@ -62,7 +64,7 @@ def _arc_ends(c, points) -> tuple[float, float]:
     """(start, end) in degrees, counter-clockwise on the sheet, of the arc from one end
     of ``points`` (in order along the arc) to the other about ``c``. A view seen from
     behind turns the arc the other way, so the end it starts from is read off the sheet."""
-    a = [math.degrees(math.atan2(p[1] - c[1], p[0] - c[0])) % 360.0 for p in points]
+    a = [math.degrees(atan2(p[1] - c[1], p[0] - c[0])) % 360.0 for p in points]
     if (a[1] - a[0]) % 360.0 > 180.0:
         a.reverse()
     return a[0], a[0] + (a[-1] - a[0]) % 360.0

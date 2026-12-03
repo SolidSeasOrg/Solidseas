@@ -76,8 +76,11 @@ SAMPLES = _samples()
 
 
 def _exercise(data: bytes, name: str, limits=None) -> None:
-    """Open, summarise and read a file the way every surface does; SolidSeas errors only."""
-    t0 = time.perf_counter()
+    """Open, summarise and read a file the way every surface does; SolidSeas errors only.
+    What a file costs is the processor time its read takes (the readers start no thread
+    or process): these reads take milliseconds, and a loaded machine that keeps the
+    process waiting for seconds says nothing about the file."""
+    t0 = time.process_time()
     try:
         with open_model(data, name=name, limits=limits) as doc:
             doc.summary(include=("properties", "tree", "references"))
@@ -85,7 +88,7 @@ def _exercise(data: bytes, name: str, limits=None) -> None:
             doc.preview()
     except SolidSeasError:
         pass
-    assert time.perf_counter() - t0 < SECONDS + within(1.0), name
+    assert time.process_time() - t0 < SECONDS + within(1.0), name
 
 
 @pytest.mark.parametrize("name", sorted(SAMPLES))
@@ -240,12 +243,12 @@ def test_a_zip_bomb_stops_after_a_few_chunks():
     parts["3D/3dmodel.model"] = model.replace(b"<resources>", padding + b"<resources>", 1)
     bomb = mw._zip(parts)
     assert len(bomb) < 200_000
-    t0 = time.perf_counter()
+    t0 = time.process_time()  # the inflating done, as _exercise measures it
     with pytest.raises(SldLimitError) as exc:
         with open_model(bomb, name="b.3mf") as doc:
             doc.scene()
     assert exc.value.detail["limit"] == "zip_ratio"
-    assert time.perf_counter() - t0 < within(2.0)
+    assert time.process_time() - t0 < within(2.0)
     with pytest.raises(SldLimitError) as exc:
         with open_model(pkg, name="b.3mf", limits=Limits(zip_total_bytes=500)) as doc:
             doc.scene()

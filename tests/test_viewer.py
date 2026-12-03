@@ -1532,12 +1532,14 @@ def test_a_remembered_folder_on_a_dead_server_holds_up_no_other_folder(app, monk
     from solidseas_app.viewer.window import MainWindow
 
     gone = r"\\gone.invalid\share\parts"  # a reserved name: never a real server
-    release = threading.Event()
+    asking, release, answered = threading.Event(), threading.Event(), threading.Event()
     real = window_module.folder_exists
 
     def slow(path):
         if path == gone:
-            release.wait(30)
+            asking.set()
+            release.wait(300)  # the network's time-out: longer than any listing here takes
+            answered.set()
             return True  # it came back, too late
         return real(path)
 
@@ -1546,10 +1548,10 @@ def test_a_remembered_folder_on_a_dead_server_holds_up_no_other_folder(app, monk
     try:
         w.show()
         w.reopen(gone)
-        t = time.monotonic()
+        _wait(app, asking.is_set)  # the check is waiting for the server
         w.open_folder(str(FIXTURES))
-        _wait(app, lambda: w.listing_info is not None, 20)
-        assert time.monotonic() - t < 10 and not release.is_set()  # listed while the check still waits
+        _wait(app, lambda: w.listing_info is not None, 120)
+        assert not answered.is_set()  # listed while the check still waits, however long listing took
         release.set()
         _wait(app, lambda: w.check_pool.activeThreadCount() == 0, 10)
         app.processEvents()

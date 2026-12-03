@@ -12,12 +12,17 @@
 
 Refinement on the exact surface (8.5's Newton steps from the stored (u, v)) is
 for output only and is not done yet: mesh silhouettes are within the chord.
+
+The trigonometry is the mesher's (``tessellate._vec``), rounded so that the C
+libraries of Windows and Linux, which round a last bit differently now and then,
+give the same generator on the sheet.
 """
 
 from __future__ import annotations
 
 import math
 
+from ...tessellate._vec import acos, atan2, cos, sin, tan
 from ..facegraph import BrepModel, Cone, Cylinder, Face
 from .hlr import dot
 
@@ -65,9 +70,9 @@ def _clip(tri_uv, u_line: float) -> list[tuple[float, float]]:
 
 
 def _point(s, u: float, v: float) -> Vec3:
-    c, sn = math.cos(u), math.sin(u)
+    c, sn = cos(u), sin(u)
     if isinstance(s, Cone):
-        rho = s.radius + v * math.tan(s.half_angle)
+        rho = s.radius + v * tan(s.half_angle)
     else:
         rho = s.radius
     return tuple(s.point[k] + s.axis[k] * v + rho * (c * s.x[k] + sn * s.y[k]) for k in range(3))
@@ -78,15 +83,15 @@ def generator_angles(s, d: Vec3) -> list[float]:
     a, b = dot(s.x, d), dot(s.y, d)
     radial = math.hypot(a, b)
     if isinstance(s, Cone):
-        c = math.tan(s.half_angle) * dot(s.axis, d)
+        c = tan(s.half_angle) * dot(s.axis, d)
         if radial < 1e-12 or abs(c) > radial:
             return []
-        base = math.atan2(b, a)
-        off = math.acos(max(-1.0, min(1.0, c / radial)))
+        base = atan2(b, a)
+        off = acos(max(-1.0, min(1.0, c / radial)))
         return [base + off, base - off] if off > 1e-12 else [base]
     if radial < 1e-9:
         return []  # seen along its axis
-    base = math.atan2(-a, b)
+    base = atan2(-a, b)
     return [base, base + math.pi]
 
 

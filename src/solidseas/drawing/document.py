@@ -83,8 +83,10 @@ PRELIMINARY_SUFFIX = " PRELIMINARY"
 FIRST_DESCRIPTION = "INITIAL RELEASE"
 BOM = b"\xef\xbb\xbf"
 
-# Members in the order of DRAWINGS.md 13.1. ``datums`` (C28) follows the features and
-# ``accepted`` (what Release accepted, with the typed reasons) follows the signatures.
+# Members in the order of DRAWINGS.md 13.1. ``datums`` (C28) follows the features,
+# ``accepted`` (what Release accepted, with the typed reasons) follows the signatures and
+# ``larger_sheet`` (why layout took a larger automatic sheet) comes before the sheet, written
+# only when the drawing has one.
 MEMBERS = (
     "schema",
     "id",
@@ -105,8 +107,10 @@ MEMBERS = (
     "revisions",
     "outputs",
     "next_id",
+    "larger_sheet",
     "sheet",
 )
+LARGER_SHEET_KEYS = ("sheet", "conflicts", "first", "first_conflicts")
 MODEL_KEYS = (
     "name",
     "relative",
@@ -530,8 +534,15 @@ def member_values(drawing: types.Drawing) -> dict[str, Any]:
             for o in drawing.outputs
         ],
         "next_id": {k: n for k, n in drawing.next_id},
-        "sheet": None if sheet is None else display.to_compact(sheet),
     }
+    larger = drawing.larger_sheet
+    if larger is not None:  # written only when set, so other drawings' files stay as they were
+        if not isinstance(larger, types.LargerSheet):
+            raise InvalidArgumentError(
+                "a drawing's larger_sheet must be a LargerSheet", detail={"parameter": "larger_sheet"}
+            )
+        out["larger_sheet"] = {k: getattr(larger, k) for k in LARGER_SHEET_KEYS}
+    out["sheet"] = None if sheet is None else display.to_compact(sheet)
     return {k: _jsonable(v, k) for k, v in out.items()}
 
 
@@ -581,6 +592,7 @@ def _put_back(members: dict[str, Any], nested: Mapping[str, dict]) -> None:
         extra(rec, _pointer("outputs", rec["name"]))
     extra(members["model"].get("units"), "/model/units")
     extra(members["options"].get("front"), "/options/front")
+    extra(members.get("larger_sheet"), "/larger_sheet")
 
 
 def _encode(value: Any, compact: bool = False) -> str:
@@ -1530,6 +1542,23 @@ class _Reader:
         order = [p for p in ("f", "d", "n", "v")] + [p for p in out if p not in ("f", "d", "n", "v")]
         return tuple((p, out[p]) for p in order)
 
+    def larger_sheet(self, raw: Any) -> types.LargerSheet | None:
+        if raw is None:
+            return None
+        try:
+            if not isinstance(raw, dict):
+                raise _Bad("it is not an object")
+            self.extras(raw, LARGER_SHEET_KEYS, "/larger_sheet")
+            return types.LargerSheet(
+                _one_of(raw.get("sheet"), types.SHEET_CHOICES[1:]),
+                _whole(raw.get("conflicts"), 0, types.MAX_CONFLICTS),
+                _one_of(raw.get("first"), types.SHEET_CHOICES[1:]),
+                _whole(raw.get("first_conflicts"), 0, types.MAX_CONFLICTS),
+            )
+        except (_Bad, InvalidArgumentError) as exc:
+            self.problem("larger_sheet", exc, "the drawing does not say why its sheet is larger")
+            return None
+
     def sheet(self, raw: Any) -> Any:
         if raw is None:
             return None
@@ -1642,6 +1671,7 @@ def loads(
     accepted = r.accepted(raw.get("accepted"))
     revisions = r.revisions(raw.get("revisions"))
     outputs = r.outputs(raw.get("outputs"))
+    larger_sheet = r.larger_sheet(raw.get("larger_sheet"))
     sheet = r.sheet(raw.get("sheet"))
     next_id = r.next_id(raw.get("next_id"), _used(features, dimensions, notes, sheet))
     drawing = DrawingDocument(
@@ -1659,6 +1689,7 @@ def loads(
         revisions=revisions,
         outputs=outputs,
         next_id=next_id,
+        larger_sheet=larger_sheet,
         sheet=sheet,
         unknown=tuple(r.unknown),
         created=created,

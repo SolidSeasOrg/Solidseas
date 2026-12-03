@@ -241,7 +241,7 @@ def test_the_file_is_utf8_json_in_the_fixed_order():
     data = doc.dumps(hand_drawing())
     assert not data.startswith(doc.BOM) and data.endswith(b"}\n")
     obj = json.loads(data.decode("utf-8"))
-    assert list(obj) == list(doc.MEMBERS)
+    assert list(obj) == [m for m in doc.MEMBERS if m != "larger_sheet"]  # written only when set
     assert obj["schema"] == "solidseas.drawing/1"
     assert obj["generator"]["name"] == "SolidSeas"
     assert list(obj["model"])[:11] == list(doc.MODEL_KEYS)[:11]
@@ -296,6 +296,42 @@ def test_a_plain_drawing_and_planned_dimensions_are_written_too():
     assert isinstance(again, doc.DrawingDocument) and again.created is None
     assert again.dimensions[0] == doc.as_record(plain.dimensions[0])
     assert again.next_id == (("f", 1), ("d", 2), ("n", 1), ("v", 2))  # past the ids used
+
+
+def test_why_the_sheet_is_larger_is_written_before_the_sheet_only_when_said():
+    """A drawing that says why layout took a larger sheet writes it before the sheet; one
+    that does not writes no such member, so other drawings' files are as they were. A bad
+    one is left out and listed, and members a newer SolidSeas added to it are kept."""
+    larger = T.LargerSheet("C", 0, "B", 2)
+    d = hand_drawing(larger_sheet=larger)
+    data = doc.dumps(d)
+    obj = json.loads(data)
+    assert list(obj) == list(doc.MEMBERS)
+    assert obj["larger_sheet"] == {"sheet": "C", "conflicts": 0, "first": "B", "first_conflicts": 2}
+    again, problems = doc.loads(data)
+    assert problems == [] and again == d and doc.dumps(again) == data
+    assert release.content_digest(again) == release.content_digest(hand_drawing())  # not signed over
+    obj["larger_sheet"]["measured"] = [4, 0]
+    again, problems = doc.loads(as_bytes(obj))
+    assert problems == [] and again.larger_sheet == larger
+    assert json.loads(doc.dumps(again))["larger_sheet"]["measured"] == [4, 0]
+    for bad in (
+        "C",
+        {"sheet": "C", "conflicts": 0, "first": "B"},
+        {"sheet": "C", "conflicts": 2, "first": "B", "first_conflicts": 2},
+        {"sheet": "B", "conflicts": 0, "first": "C", "first_conflicts": 2},
+        {"sheet": "auto", "conflicts": 0, "first": "B", "first_conflicts": 2},
+        {"sheet": "C", "conflicts": True, "first": "B", "first_conflicts": 2},
+        {"sheet": "C", "conflicts": 0, "first": "B", "first_conflicts": 10**7},
+    ):
+        obj["larger_sheet"] = bad
+        again, problems = doc.loads(as_bytes(obj))
+        assert again.larger_sheet is None and [p for p in problems if p.startswith("larger_sheet:")], bad
+        assert "larger_sheet" not in json.loads(doc.dumps(again))
+    with pytest.raises(InvalidArgumentError):
+        doc.dumps(hand_drawing(larger_sheet=("C", 0, "B", 2)))
+    with pytest.raises(InvalidArgumentError):
+        T.LargerSheet("C", 1, "B", 1)  # taken only with fewer conflicts
 
 
 def test_unknown_members_are_kept_and_written_back_unread():

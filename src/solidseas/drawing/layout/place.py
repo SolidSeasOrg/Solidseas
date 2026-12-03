@@ -35,7 +35,7 @@ from ..plan import Planned
 from ..plan.gdt import frame_item
 from ..plan.notes import upper
 from ..plan.values import dim_text
-from ..types import Hole, Pattern
+from ..types import Hole, LargerSheet, Pattern
 from . import arrange as A
 from . import checks as C
 from . import dimension as DM
@@ -86,6 +86,8 @@ class LayoutResult:
     # by dimension id, the view and sheet axis of a datum symbol the layout drew in
     # another view the plan offered, its own having no clear place (``orchestrate`` records it)
     views: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # why a larger automatic sheet was taken (its ``L.sheet`` check), which the drawing keeps
+    larger: LargerSheet | None = None
 
 
 def _score(costs: list[float]) -> tuple[int, float]:
@@ -1810,8 +1812,8 @@ def hard_conflicts(checks) -> int:
 
 
 def _larger_sheets(result: LayoutResult, run, options, settings, t0: float, seconds) -> LayoutResult:
-    """``result``, or the layout on a larger automatic sheet with fewer hard conflicts
-    and an ``L.sheet`` check saying so (:func:`layout`)."""
+    """``result``, or the layout on a larger automatic sheet with fewer hard conflicts,
+    an ``L.sheet`` check saying so and its record in ``larger`` (:func:`layout`)."""
     if options.sheet != "auto" or settings.sheets.size != "auto":
         return result
     order = sheet.sheet_order(options, settings)
@@ -1830,17 +1832,9 @@ def _larger_sheets(result: LayoutResult, run, options, settings, t0: float, seco
             best, fewest = again, n
     if best is result:
         return result
-    before = hard_conflicts(result.checks)
-    word = "conflict" if before == 1 else "conflicts"
-    note = C.LayoutCheck(
-        "L.sheet",
-        f"laid out on the {best.frame.name} sheet rather than the {first} sheet: on {first} it had "
-        f"{before} hard {word} (text over text, or with no clear place), on {best.frame.name} "
-        f"{fewest or 'none'}",
-        "",
-        "information",
-    )
-    return replace(best, checks=[*best.checks, note])
+    larger = LargerSheet(best.frame.name, fewest, first, hard_conflicts(result.checks))
+    note = C.LayoutCheck("L.sheet", larger.words(), "", "information")
+    return replace(best, checks=[*best.checks, note], larger=larger)
 
 
 def _collisions(result: LayoutResult) -> int:

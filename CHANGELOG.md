@@ -40,6 +40,16 @@ while the project takes shape.
 - `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
 - The MCP guide said the CAD Bridge program had to sit beside the viewer. It now comes as the CAD Bridge extension package.
 - Turning off Settings > Index Opened Folders now lasts. The viewer saved the choice but never read it back, so indexing was on again the next time it started.
+- **A drawing keeps saying why its sheet is larger.** When SolidSeas moves a
+  drawing to a larger sheet to clear text over text, the drawing's checks say so,
+  and now they keep saying so after the drawing is edited, saved and opened
+  again, instead of only until the first edit. The note goes away once you
+  choose another sheet size yourself.
+- **The same drawing views on Windows and Linux.** The silhouette lines of
+  cylinders and cones, the centre marks of holes and the ends of an arc
+  pattern's pitch arc now use the same rounded trigonometry as the mesh, so a
+  last-bit difference between the two systems' math libraries can no longer
+  move them.
 
 ### Security
 

@@ -40,6 +40,7 @@ the sheet is compact on a line of its own.
 | `notes` | id, origin (`template` or `user`), text and inline frames |
 | `status`, `signatures`, `accepted`, `revisions`, `outputs` | see [release.md](release.md); `accepted` lists what Release accepted with the typed reasons (an addition to 13.1's example) |
 | `next_id` | the next free number of feature, dimension, note and view ids |
+| `larger_sheet` | written only when layout took a larger automatic sheet than the first the views fit (DRAWINGS.md 11.1): the sheet taken and its hard conflicts, the first sheet and its (`{"sheet": "C", "conflicts": 0, "first": "B", "first_conflicts": 4}`). The drawing's R8.sheet information check says it while the sheet is that one; a value that fails its check is left out and listed |
 | `sheet` | the laid-out display list, so the drawing reopens view-only and exports without the model. A drawing of several sheets (an assembly's long parts list, DRAWINGS.md 11.7) keeps them all here: the first sheet's item has a ninth value listing the sheets after it, written only when there are any, so a drawing of one sheet writes what it always did. More sheets than `DrawingLimits.sheets` (16) leave the drawing without its sheet, written back as it came |
 
 A removed generated dimension stays in `dimensions` with state `removed`, so the

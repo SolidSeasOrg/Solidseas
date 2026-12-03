@@ -478,6 +478,50 @@ def test_a_drawing_with_hard_conflicts_is_laid_out_again_on_a_larger_sheet(monke
     assert [a for a in seen if a] == ["B"]  # the same sheet every time
 
 
+def _sheet_notes(checks) -> list:
+    return [c for c in checks if c.code == "R8.sheet" and "rather than" in c.message]
+
+
+def test_why_the_sheet_is_larger_stays_with_the_drawing_through_edits_and_its_file(monkeypatch):
+    """The plate taken to C keeps why on the drawing. An edit lays it out again on its
+    frozen C sheet and still says it, as does the drawing saved, read back and edited
+    again, and the drawing's checks without its model. With its sheet and scale on
+    automatic again, the layout says it once more, once; a sheet the person chooses drops
+    it for good."""
+    import json
+
+    from solidseas.drawing import document, edit
+
+    monkeypatch.setattr(place._Run, "roomier", lambda self, name, sc: None)
+    made = _datum_run(7, 28, "auto").drawing
+    larger = made.larger_sheet
+    assert (made.options.sheet, larger.sheet, larger.first, larger.conflicts) == ("C", "C", "B", 0)
+    (note,) = _sheet_notes(made.checks)
+    assert note.message == larger.words() and note.level == "information"
+    ident = next(d.id for d in made.dimensions if d.state == "shown")
+    edited, checks = edit.remove(made, ident)
+    assert edited.sheet.name == "C" and edited.larger_sheet == larger
+    assert _sheet_notes(checks) == [note]
+    data = document.dumps(edited)
+    said = {"sheet": "C", "conflicts": 0, "first": "B", "first_conflicts": larger.first_conflicts}
+    assert json.loads(data)["larger_sheet"] == said and larger.first_conflicts > 0
+    again, problems = document.loads(data)
+    assert problems == [] and again.larger_sheet == larger and document.dumps(again) == data
+    restored, checks = edit.restore(again, ident)
+    assert restored.larger_sheet == larger and _sheet_notes(checks) == [note]
+    scaled, checks = edit.set_scale(restored, "auto")
+    assert scaled.larger_sheet == larger and _sheet_notes(checks) == [note]
+    auto, checks = edit.set_sheet(scaled, "auto")
+    assert auto.sheet.name == "C" and auto.larger_sheet == larger and _sheet_notes(checks) == [note]
+    chosen, checks = edit.set_sheet(restored, "D")
+    assert chosen.larger_sheet is None and not _sheet_notes(checks)
+    back, checks = edit.set_sheet(chosen, "C")
+    assert back.larger_sheet is None and not _sheet_notes(checks)
+    assert "larger_sheet" not in json.loads(document.dumps(back))
+    edit.forget(restored)
+    assert _sheet_notes(edit.checks(restored)) == [note]  # what the file answers
+
+
 def test_a_sheet_the_user_fixed_is_never_laid_out_again(monkeypatch):
     """The same plate on a B sheet chosen in the drawing, or in Drawing Settings, keeps B
     with its conflicts reported: no larger sheet is tried."""

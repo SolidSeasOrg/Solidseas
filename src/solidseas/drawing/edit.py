@@ -164,11 +164,15 @@ def adopt(
     pipeline calls this after its assemble stage: the plan stage lays the sheet out
     before the drawing's records exist, so the revision row and DRAWN's date are filled
     here, from the same plan, within the run's ``limits``. The sheet is the drawing's
-    own from then on, so the plan stage's word on why it took a larger sheet is kept."""
+    own from then on, so the plan stage's word on why it took a larger sheet is kept on
+    the drawing (``larger_sheet``)."""
     live = Live(source, model, features, tuple(done.views), _view_key(drawing.options))
     live.planned, live.key = done.raw or done.planned, _plan_key(drawing)
     _keep(drawing.id, live)
-    return relayout(drawing, limits=limits, chosen=done.result)[0]
+    larger = getattr(done.result, "larger", None)
+    if larger is not None and drawing.options.sheet == larger.sheet:
+        drawing = replace(drawing, larger_sheet=larger)
+    return relayout(drawing, limits=limits)[0]
 
 
 def attach(
@@ -497,13 +501,13 @@ def _apply(drawing: types.Drawing, planned: Any) -> tuple[Any, list[DimensionRec
 
 
 def relayout(
-    drawing: types.Drawing, *, limits: DrawingLimits = DEFAULT_LIMITS, chosen: Any = None
+    drawing: types.Drawing, *, limits: DrawingLimits = DEFAULT_LIMITS
 ) -> tuple[types.Drawing, tuple]:
     """``drawing`` laid out again from its model with its records applied (see the
     module notes), its invalidated signatures cleared, and its checks. Every operation
-    ends here; the viewer calls it after Use Current Drawing Settings. ``chosen`` is the
-    layout that chose the drawing's sheet (:func:`adopt`): its word on why a larger sheet
-    was taken (``L.sheet``) is kept among the checks while the sheet is that one."""
+    ends here; the viewer calls it after Use Current Drawing Settings. Why a larger
+    sheet was taken (the drawing's ``larger_sheet``) is the layout's word on an automatic
+    sheet, and is kept while the drawing's sheet stays the one it was said of."""
     from . import orchestrate
     from .pipeline import STAGES, resolve
 
@@ -558,20 +562,30 @@ def relayout(
     out = replace(
         drawing,
         dimensions=tuple(records),
+        larger_sheet=_larger_sheet(drawing, done.result),
         sheet=done.result.sheet,
         next_id=tuple(next_id.items()),
         coverage=done.planned.plan.coverage,
     )
     if out.status != release.RELEASED:
         out, _cleared = release.invalidate(out)
-    result = done.result
-    if chosen is not None and getattr(out.sheet, "name", None) == chosen.sheet.name:
-        said = [c for c in chosen.checks if c.code == "L.sheet"]
-        if said and not any(c.code == "L.sheet" for c in result.checks):
-            result = replace(result, checks=[*result.checks, *said])
-    checks = _run_checks(out, done.planned, result)
+    checks = _run_checks(out, done.planned, done.result)
     out = replace(out, checks=checks)
     return out, checks
+
+
+def _larger_sheet(drawing: types.Drawing, result: Any) -> types.LargerSheet | None:
+    """Why the sheet ``result`` laid ``drawing`` out on is larger than the first that fit:
+    the layout's own word when it took a larger automatic sheet, else the drawing's while
+    its sheet is still fixed on the one that word was said of (none once the person
+    chooses another, or automatic again)."""
+    larger = getattr(result, "larger", None)
+    if larger is not None:
+        return larger
+    kept = drawing.larger_sheet
+    if kept is not None and drawing.options.sheet == kept.sheet == getattr(result.sheet, "name", None):
+        return kept
+    return None
 
 
 def checks(drawing: types.Drawing, *, at_release: bool = False) -> tuple:

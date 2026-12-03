@@ -18,6 +18,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from ...tessellate._vec import cos
 from ..numbers import plain_sum
 
 SHORT_FRACTION = 2e-4
@@ -68,7 +69,7 @@ def rank(piece: Piece) -> tuple:
 
 def cleanup(pieces: list[Piece], diagonal: float, *, under: Sequence[Piece] = ()) -> list[Piece]:
     eps = SHORT_FRACTION * diagonal
-    cos_p = math.cos(math.radians(PARALLEL_DEG))
+    cos_p = cos(math.radians(PARALLEL_DEG))
     cell = max(eps * CELL_FACTOR, 1e-12)
     grid: dict[tuple[int, int], list] = {}
 

@@ -32,6 +32,15 @@ clean layout is never repeated, a sheet the drawing or Drawing Settings fix is
 never retried, and a retry starts only while the time spent so far and that of
 the last layout stay within the layout's bound.
 
+The same words are kept on the result as a `LargerSheet` (`larger`), which
+`edit.adopt` stores on the new drawing (`Drawing.larger_sheet`, written to the
+file). The drawing's first relayout runs on its frozen sheet and does not say it
+again, so `edit.relayout` keeps the drawing's record while the frozen sheet is
+the one it names, takes the layout's own when the sheet is automatic again, and
+drops it once the user chooses another sheet. The R8.sheet check reads it from
+the drawing, so it is there after every edit, after the file is read back, and
+in the checks a drawing opened without its model can answer.
+
 ## Bands and arrangement
 
 `layout.arrange` (11.1):
