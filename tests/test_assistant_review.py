@@ -138,6 +138,88 @@ def test_a_script_over_its_memory_cap_is_stopped_by_the_cap():
     assert result.status == "memory"
 
 
+def test_a_script_child_starts_suspended_and_runs_once_it_is_in_its_job(monkeypatch):
+    """Finding 49: on Windows the child is created suspended, put in its Job Object, checked
+    to be there and only then let run, so not one instruction of it runs outside the job;
+    and the job caps the child and all it starts together at the script's memory cap. Here
+    with stand-ins for Windows' calls; the two tests below run the real ones on Windows."""
+    seen: list = []
+
+    class Child:
+        pid = 4242
+
+        def kill(self):
+            seen.append("kill")
+
+    class Job:
+        inside = True
+
+        def __init__(self, memory_bytes):
+            seen.append(("job", memory_bytes))
+
+        def assign(self, pid):
+            seen.append(("assign", pid))
+
+        def contains(self, pid):
+            seen.append(("contains", pid))
+            return self.inside
+
+        def close(self):
+            seen.append("close")
+
+    def popen(command, **kwargs):
+        seen.append(("popen", kwargs["creationflags"]))
+        return Child()
+
+    monkeypatch.setattr(runner_mod, "_WINDOWS", True)
+    monkeypatch.setattr(runner_mod.subprocess, "Popen", popen)
+    monkeypatch.setattr(runner_mod, "_script_job", Job)
+    monkeypatch.setattr(runner_mod, "_resume", lambda proc: seen.append(("resume", proc.pid)))
+    r = Runner(memory_mb=256)
+    assert r._start().pid == 4242
+    (_, flags), *rest = seen
+    assert flags & 0x4, "CREATE_SUSPENDED"
+    assert flags & 0x08000000 and flags & 0x200, "no window, and a process group of its own"
+    assert rest == [("job", 256 << 20), ("assign", 4242), ("contains", 4242), ("resume", 4242)]
+    seen.clear()
+    Job.inside = False  # a child the job did not take is ended without ever running
+    with pytest.raises(OSError, match="not in its Job Object"):
+        r._start()
+    assert ("resume", 4242) not in seen and seen[-2:] == ["close", "kill"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Job Object is Windows'")
+def test_a_script_child_is_created_suspended_and_still_runs(monkeypatch):
+    flags = []
+    popen = runner_mod.subprocess.Popen
+
+    class Recording(popen):
+        def __init__(self, *args, **kwargs):
+            flags.append(kwargs.get("creationflags", 0))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(runner_mod.subprocess, "Popen", Recording)
+    result, out = _run(Runner(), "print('ran')\n")
+    assert flags and flags[0] & 0x4, "CREATE_SUSPENDED"
+    assert result.ok and out == [("out", "ran\n")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Job Object is Windows'")
+def test_a_script_and_what_it_starts_share_one_memory_cap():
+    """Each process alone stays under the 256 MB cap, but the script holding 150 MB cannot
+    start a process that takes 150 MB more: the cap is on the job as a whole."""
+    code = (
+        "import subprocess, sys\n"
+        "held = bytearray(150 * 1024 * 1024)\n"
+        "child = subprocess.run([sys.executable, '-c', 'x = bytearray(150 * 1024 * 1024)'])\n"
+        "print('child', child.returncode)\n"
+    )
+    result, out = _run(Runner(memory_mb=256), code)
+    assert result.ok, result
+    said = "".join(t for k, t in out if k == "out")
+    assert said.startswith("child ") and said.strip() != "child 0", said
+
+
 def test_a_script_over_its_time_is_ended_and_the_next_runs():
     r = Runner(seconds=1.0)
     t0 = time.monotonic()

@@ -3,12 +3,13 @@ scripts (and, later, the CadQuery workspace's).
 
 The script runs in a child Python process (:mod:`.child`), never in the app:
 
-* **Contained.** On Windows the child is put in a Job Object with kill-on-close, a
-  process memory cap and a bound on the processes it may start, before it is sent
-  the code; closing the job ends it and anything it started, and the job closes by
-  itself if the app dies. On Linux and macOS it has its own process group, which is
-  killed, and ``RLIMIT_AS`` caps its memory. An allocation over the cap is a
-  ``MemoryError`` in the script, reported as such.
+* **Contained.** On Windows the child is started suspended and put in a Job Object
+  with kill-on-close, a bound on the processes it may start and a memory cap on each
+  process and on all of them together, and is let run only once it is there, as the
+  helpers are (:mod:`solidseas.helpers`); closing the job ends it and anything it
+  started, and the job closes by itself if the app dies. On Linux and macOS it has its
+  own process group, which is killed, and ``RLIMIT_AS`` caps its memory. An allocation
+  over the cap is a ``MemoryError`` in the script, reported as such.
 * **Bounded in time.** A script still running when its time is up is killed, and so
   is one the person stops. Either way the app carries on, and the next script gets a
   new child.
@@ -45,6 +46,10 @@ MAX_CALLS = 10_000
 CHILD_PROCESSES = 16  # a script may start a helper or two, never a fork bomb
 CHILD_FLAG = "--assistant-child"
 READY_SECONDS = 30.0
+_WINDOWS = sys.platform == "win32"
+_CREATE_SUSPENDED = 0x00000004
+_CREATE_NEW_PROCESS_GROUP = 0x00000200
+_CREATE_NO_WINDOW = 0x08000000
 
 
 @dataclass(frozen=True)
@@ -102,6 +107,22 @@ def _posix_limits(memory_bytes: int):  # pragma: no cover - runs in the child be
                 pass
 
     return limit
+
+
+def _script_job(memory_bytes: int) -> Any:  # pragma: no cover - Windows; tests stand in for it
+    """The child's Job Object: kill on close, at most :data:`CHILD_PROCESSES` processes, and
+    ``memory_bytes`` for each of them and for all of them together, so a script cannot get
+    past its cap by starting more processes."""
+    from solidseas.workers import _JobObject  # type: ignore[attr-defined]
+
+    return _JobObject(CHILD_PROCESSES, memory_bytes, job_memory_bytes=memory_bytes)
+
+
+def _resume(proc: subprocess.Popen) -> None:  # pragma: no cover - Windows; tests stand in for it
+    """Let the child, started suspended, run: all its threads, as Popen keeps no thread handle."""
+    from solidseas.helpers import _resume as resume  # type: ignore[attr-defined]
+
+    resume(int(proc._handle))  # type: ignore[attr-defined]
 
 
 class Runner:
@@ -209,18 +230,25 @@ class Runner:
             "errors": "replace",
             "close_fds": True,
         }
-        if sys.platform == "win32":  # pragma: no cover - Windows
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        if _WINDOWS:
+            # Suspended: not one instruction of the child runs before it is in its job, so it
+            # cannot start a process outside it or get past the memory cap meanwhile.
+            kwargs["creationflags"] = _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP | _CREATE_SUSPENDED
         else:
             kwargs["start_new_session"] = True
             kwargs["preexec_fn"] = _posix_limits(self.memory_bytes)
         proc = subprocess.Popen(child_command(self.python), **kwargs)
-        if sys.platform == "win32":  # pragma: no cover - Windows
-            from solidseas.workers import _JobObject  # type: ignore[attr-defined]
-
-            job = _JobObject(CHILD_PROCESSES, self.memory_bytes)
+        if _WINDOWS:
+            try:
+                job = _script_job(self.memory_bytes)
+            except OSError:
+                proc.kill()  # still suspended: it never ran
+                raise
             try:
                 job.assign(proc.pid)
+                if not job.contains(proc.pid):
+                    raise OSError("the script's process is not in its Job Object")
+                _resume(proc)
             except OSError:
                 job.close()
                 proc.kill()

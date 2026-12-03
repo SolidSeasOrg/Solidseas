@@ -216,6 +216,7 @@ if _WINDOWS:
     _KILL_ON_JOB_CLOSE = 0x2000
     _ACTIVE_PROCESS = 0x8
     _PROCESS_MEMORY = 0x100
+    _JOB_MEMORY = 0x200
     _DIE_ON_UNHANDLED_EXCEPTION = 0x400
     _PRIORITY_CLASS = 0x20
     _BELOW_NORMAL_PRIORITY_CLASS = 0x4000
@@ -229,10 +230,16 @@ if _WINDOWS:
         return OSError(err, f"{what} failed: {ctypes.FormatError(err).strip()}")
 
     class _JobObject:
-        """One Job Object for every worker of a pool."""
+        """One Job Object for every worker of a pool (or for the assistant's script child):
+        ``memory_bytes`` caps each process in it, ``job_memory_bytes`` all of them together."""
 
         def __init__(
-            self, active_processes: int, memory_bytes: int | None, *, below_normal: bool = False
+            self,
+            active_processes: int,
+            memory_bytes: int | None,
+            *,
+            below_normal: bool = False,
+            job_memory_bytes: int | None = None,
         ) -> None:
             handle = _k32.CreateJobObjectW(None, None)
             if not handle:
@@ -244,6 +251,9 @@ if _WINDOWS:
             if memory_bytes:
                 flags |= _PROCESS_MEMORY
                 info.ProcessMemoryLimit = memory_bytes
+            if job_memory_bytes:
+                flags |= _JOB_MEMORY
+                info.JobMemoryLimit = job_memory_bytes
             if below_normal:
                 flags |= _PRIORITY_CLASS
                 info.BasicLimitInformation.PriorityClass = _BELOW_NORMAL_PRIORITY_CLASS

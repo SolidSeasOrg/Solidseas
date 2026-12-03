@@ -12,6 +12,7 @@ while the project takes shape.
 - The video export package runs only the ffmpeg it carries, whose checksum SolidSeas checks before each start. It used to run whatever program the `SOLIDSEAS_FFMPEG` environment variable named, which any program on the PC could set; that variable now works only from a source checkout.
 - The installed viewer runs only the SOLIDWORKS bridge from the CAD Bridge package you added, checked against the hashes it was added with. It no longer falls back to a `SolidSeas.SwBridge.exe` lying beside `SolidSeasViewer.exe` or named by `SOLIDSEAS_SWBRIDGE`, so a viewer run from a Downloads folder never starts a program that was saved next to it. If you still keep the bridge beside the viewer from an older release, add the CAD Bridge package in Tools > Extensions instead.
 - The chat no longer sees the path of SolidCraft's folder, which holds your Windows user name. It writes paths there as `%SOLIDCRAFT%/name.step`, SolidSeas fills in the folder, and SolidCraft's tools and answers name the folder as `%SOLIDCRAFT%` and anything else under your profile as `%USERPROFILE%`. When SolidCraft fails or will not start, the chat is told so in plain fixed words instead of SolidCraft's own error output.
+- A script you run in the assistant's Review mode starts only once it is inside its Job Object, and its memory cap (2 GB by default) now holds the script and every program it starts together, where before each of up to 16 processes could take that much.
 
 ## [0.2.611] - 2026-11-17
 
