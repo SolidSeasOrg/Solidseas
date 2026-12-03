@@ -271,7 +271,7 @@ drawing (the traced outlines, or the bin from above), made from outlines, never 
   have (a dimension, which features are suppressed, a custom property) waits for you:
   SolidSeas asks in a box of its own on your PC, on top of every window, No by default,
   which the chat cannot answer. With the AI setting "Always confirm the plan before a run"
-  on, every plan asks. Plans that add (bosses, cuts, fillets, chamfers) start by themselves,
+  on (Settings > AI Settings, under Runs), every plan asks. Plans that add (bosses, cuts, fillets, chamfers) start by themselves,
   as in Automatic mode, because each step is checked and comes off again.
 - **Nothing is saved.** A run leaves the part modified and unsaved; saving stays yours, in
   SOLIDWORKS. A run stays open for `keep_run` or `revert_run` until the next plan, which

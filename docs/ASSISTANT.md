@@ -331,8 +331,8 @@ overwrite:
 - Any `suppress`, `unsuppress` or `set_property` step, and any `set_dimension`
   whose value came from the model, makes the run wait for one press of Run.
   That is the only point where Automatic mode stops to ask.
-- The setting "Always confirm the plan before a run" makes every run wait. It
-  is off by default.
+- The setting "Always confirm the plan before a run", a check box on the AI
+  settings page, makes every run wait. It is off by default.
 
 Automatic mode is a deliberate, bounded exception to the
 `untrusted-input-defaults` rule that a model never triggers a side effect
@@ -1195,6 +1195,10 @@ window's AI Settings button. It holds:
 - **The monthly budget**: tokens, and optionally dollars with the model's
   prices per million input and output tokens, with this month's use read from
   the usage file on a worker thread.
+- **Runs**: "Always confirm the plan before a run", off until ticked, saved as
+  `always_confirm`. Every Automatic run then waits for Run plan, and every plan
+  the chat server runs for Yes in its confirmation box. The assistant window
+  and the chat server read the saved value again before each run.
 - **The machine policy**, read when the page opens. Under `LocalProviderOnly`
   the cloud providers and the key field stay visible, greyed, with "Set by
   your administrator", and an Ollama address that is not local or approved is

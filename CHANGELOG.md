@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- AI Settings has a Runs section with the check box "Always confirm the plan before a run". Ticked, every Automatic run waits for you to press Run plan, and every plan a chat runs waits for your Yes, even one that only adds features. It was a setting in `AI.json` with no place on the page.
+
 ### Changed
 
 - Opening a folder of thousands of documents shows every file's name, size and date at once, each document's Status saying Reading, and fills in the details and thumbnails as each document is read. The window stays responsive while it does: documents are read several at a time in worker processes below normal priority, and their thumbnails are drawn there. On a test folder of 3,000 documents the first rows came in 0.1 to 0.3 s instead of 0.3 to 1 s, the whole folder in 6 to 8 s instead of 16 to 22 s, and the window no longer stopped answering for 3 to 5 s at a time. A cancelled listing marks the documents it had not read "Not read, listing stopped"; select one to read it.
