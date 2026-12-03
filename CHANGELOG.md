@@ -22,6 +22,7 @@ while the project takes shape.
 
 - `solidseas mcp` keeps standard output for the protocol alone. Its worker processes used to inherit the pipe to the app as their standard output, so anything one of them, a program it started or a native library printed could land among the protocol's lines and break the conversation. The server now writes the protocol through a private copy of the pipe and points standard output at standard error, where the log is, before any worker starts.
 - A file's Git history no longer hangs on a crafted repository. A pack of a few kilobytes could make SolidSeas copy for hours to rebuild one version from a long chain of deltas; rebuilding one version now stops after 30 seconds with `limit_exceeded`. Histories Git wrote take a few seconds at most.
+- The Windows build installs setuptools 84.2.1 instead of 84.0.0 (requirements/build-windows.txt), past GHSA-xmj3-9gf7-h52w: a crafted wheel could make older releases write a file outside the folder it installs into on Windows.
 
 ## [0.2.611] - 2026-11-17
 
