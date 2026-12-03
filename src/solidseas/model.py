@@ -800,8 +800,12 @@ def build_configurations(doc) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- model files
-MODEL_SUMMARY_PARTS = ("properties", "tree", "references")
+MODEL_SUMMARY_PARTS = ("properties", "tree", "references", "measures")
 MODEL_SUMMARY_DEFAULT = ("properties", "tree")
+# How much of a mesh ``measures`` reads by default (the service's /v1/document has 15 s
+# in all); the command line's info passes export's own bounds instead.
+MEASURE_MAX_TRIANGLES = 1_000_000
+MEASURE_SECONDS = 8.0
 
 
 def _model_check(doc, nested: str | None) -> None:
@@ -950,11 +954,77 @@ def model_preview_data(doc, warn: _Warnings) -> dict[str, Any]:
     }
 
 
-def build_model_summary(doc, *, include: Collection[str] = MODEL_SUMMARY_DEFAULT) -> dict[str, Any]:
+def _not_measured(reason: str) -> dict[str, Any]:
+    return {
+        "measured": False,
+        "reason": reason,
+        "box_mm": None,
+        "volume_mm3": None,
+        "closed": None,
+        "complete": False,
+    }
+
+
+def model_measures_data(
+    doc, warn: _Warnings, *, max_triangles: int = MEASURE_MAX_TRIANGLES, max_seconds: float = MEASURE_SECONDS
+) -> dict[str, Any] | None:
+    """``measures`` of a mesh file (``kind`` ``mesh``): the box of everything it places
+    and the volume it encloses, in millimetres (:func:`solidseas.export.scene_measures`),
+    reading at most ``max_triangles`` triangles in ``max_seconds``. Null for a file
+    holding B-rep geometry, which would have to be tessellated first. ``measured`` is
+    false, with a ``reason``, when a bound stopped the read (``max_triangles``,
+    ``seconds`` or another limit's name), when the mesh could not be read, or a file
+    it names could not be (``unreadable``, with the warning ``mesh_unreadable``), or
+    when it places no triangle (``no_triangles``)."""
+    if doc.kind != "mesh":
+        return None
+    import time
+
+    from .errors import SldLimitError
+    from .export import scene_measures
+
+    deadline = time.perf_counter() + max_seconds
+    try:
+        scene = doc.scene(max_triangles=max_triangles, max_seconds=max_seconds)
+        if "max_triangles" in scene.truncated:
+            return _not_measured("max_triangles")
+        m = scene_measures(scene, deadline=deadline)
+    except SldLimitError as exc:
+        return _not_measured(str(exc.detail.get("limit") or "limit_exceeded"))
+    except (SolidSeasError, OSError) as exc:  # a damaged mesh, a buffer file refused or missing...
+        # an OSError names its path, which the service never sends: only what went wrong
+        why = str(exc) if isinstance(exc, SldFormatError) else getattr(exc, "code", None)
+        why = why or getattr(exc, "strerror", None) or type(exc).__name__
+        warn.add("mesh_unreadable", f"the mesh could not be read to measure it: {why}")
+        return _not_measured("unreadable")
+    if m["box"] is None:
+        return _not_measured("no_triangles")
+    low = [v * 1000.0 for v in m["box"][0]]
+    high = [v * 1000.0 for v in m["box"][1]]
+    complete = not scene.skipped
+    return {
+        "measured": True,
+        "reason": None if complete else "incomplete",
+        "box_mm": {"min": low, "max": high, "size": [h - lo for lo, h in zip(low, high, strict=True)]},
+        "volume_mm3": m["volume_m3"] * 1e9,
+        "closed": m["closed"],
+        "complete": complete,
+    }
+
+
+def build_model_summary(
+    doc,
+    *,
+    include: Collection[str] = MODEL_SUMMARY_DEFAULT,
+    measure_triangles: int = MEASURE_MAX_TRIANGLES,
+    measure_seconds: float = MEASURE_SECONDS,
+) -> dict[str, Any]:
     """``model_summary`` data (v1, provisional; ``docs/API.md`` 5.16): one model file's
     format, variant, document type, units, application, fields, properties, header
-    counts, tree, references and stored preview. ``include`` names the optional
-    parts (``properties``, ``tree``, ``references``); a part left out is null."""
+    counts, tree, references, stored preview and, for a mesh, its size and volume.
+    ``include`` names the optional parts (``properties``, ``tree``, ``references``,
+    ``measures``); a part left out is null. ``measure_triangles`` and
+    ``measure_seconds`` bound the read ``measures`` makes (:func:`model_measures_data`)."""
     if isinstance(include, str):
         include = (include,)
     unknown = [p for p in include if p not in MODEL_SUMMARY_PARTS]
@@ -986,7 +1056,12 @@ def build_model_summary(doc, *, include: Collection[str] = MODEL_SUMMARY_DEFAULT
         else {"nodes": [model_node_data(n, warn) for n in tree.nodes], "truncated": bool(tree.truncated)},
         "references": None if refs is None else [model_reference_data(r) for r in refs],
         "preview": model_preview_data(doc, warn),
+        "measures": None,
     }
+    if "measures" in include:
+        data["measures"] = model_measures_data(
+            doc, warn, max_triangles=measure_triangles, max_seconds=measure_seconds
+        )
     reader = _Warnings()
     reader.extend_reader(doc.warnings)
     data["warnings"] = reader.items + warn.items
@@ -2794,6 +2869,26 @@ _MODEL_SUMMARY_SCHEMA = _obj(
         "tree": _obj({"nodes": _arr(_ref("model_node")), "truncated": _BOOL}, nullable=True),
         "references": _arr(_ref("model_reference"), nullable=True),
         "preview": _ref("model_preview"),
+        "measures": _obj(
+            {
+                "measured": _BOOL,
+                "reason": {
+                    "type": ["string", "null"],
+                    "description": "why it was not measured (max_triangles, seconds, unreadable, "
+                    "no_triangles...) or incomplete; null when measured in full",
+                },
+                "box_mm": _obj({"min": _arr(_NUM), "max": _arr(_NUM), "size": _arr(_NUM)}, nullable=True),
+                "volume_mm3": {
+                    "type": ["number", "null"],
+                    "description": "each object's signed tetrahedron sum, taken positive; "
+                    "the volume enclosed only when closed",
+                },
+                "closed": _BOOL_N,
+                "complete": _BOOL,
+            },
+            nullable=True,
+            description="a mesh file's box and volume; null unless included, and for B-rep geometry",
+        ),
         "warnings": _arr(_ref("warning")),
     }
 )

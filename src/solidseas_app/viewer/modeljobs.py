@@ -43,7 +43,8 @@ def details(params: dict[str, Any]) -> dict[str, Any]:
     folder = _param(params, "folder", (str,), required=True)
     path = _param(params, "path", (str,), required=True)
     with _open_model(params) as doc:
-        summary = model.build_model_summary(doc, include=model.MODEL_SUMMARY_PARTS)
+        # not measures: the view job reads the geometry, and these details come back first
+        summary = model.build_model_summary(doc, include=("properties", "tree", "references"))
     components = modelview.components_data(summary) if summary.get("doc_type") == "assembly" else None
     refs = summary.get("references") or []
     references = modelview.references_data(summary, path, folder) if refs else None

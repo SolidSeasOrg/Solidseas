@@ -591,6 +591,7 @@ subsection of 3.20:
 | `colors_ignored` | Colours the file stores were not kept: too many for one object, or a convention SolidSeas does not read |
 | `text_truncated` | A name, property or metadata value was longer than `text_bytes` and was cut |
 | `component_not_found` | A component the document places could not be found or read; it is left out of the scene |
+| `mesh_unreadable` | The mesh could not be read to measure it, so `model_summary.measures` says `unreadable` (5.16); the rest of the summary stands |
 
 A file's versions (3.26, provisional) add these:
 
@@ -3566,7 +3567,7 @@ open_any(src, *, ...the same...) -> Document | ModelDocument
 | `references()` | list of `ExternalReference` | `key`, `kind` (`component`, `buffer`, `material_library`), `stored` (the text the file stores, which can be a path from another machine), `name` and `resolution` (`status`, `path`, `found_by`, `version`) when it was looked for; `path` is relative to the document's folder (`/`-separated), absolute only for an Alibre component found under one of `scene(roots=...)` |
 | `refuse_hard_links`, `max_file_bytes`, `subfolders` | `bool`, int or None, `bool` | those it was opened with, which the files it names are opened under |
 | `warnings` | list of `ReaderWarning` | coded (3.5) |
-| `summary(include=("properties", "tree"))` | dict | `model_summary` data; `include` takes `properties`, `tree` and `references` |
+| `summary(include=("properties", "tree"))` | dict | `model_summary` data; `include` takes `properties`, `tree`, `references` and `measures` (a mesh's box and volume, which reads the whole mesh) |
 | `close()`, `with` | | closes a held handle |
 
 `AnyDocument` is a `typing.Protocol` of what both classes offer: `path`,
@@ -6198,6 +6199,9 @@ file that is not a SOLIDWORKS document, and `ModelDocument.summary()` returns.
  "references": [],
  "preview": {"available": false, "reason": "not_stored", "source": null, "mime": null, "width": null,
              "height": null, "bytes": null, "stream": null, "sha256": null, "renderable": true},
+ "measures": {"measured": true, "reason": null,
+              "box_mm": {"min": [0.0, 0.0, 0.0], "max": [10.0, 20.0, 30.0], "size": [10.0, 20.0, 30.0]},
+              "volume_mm3": 6000.0, "closed": true, "complete": true},
  "warnings": [{"code": "units_assumed", "stream": null,
                "message": "an STL file states no unit of length; millimetres were assumed"}]}
 ```
@@ -6209,9 +6213,9 @@ file that is not a SOLIDWORKS document, and `ModelDocument.summary()` returns.
 - `counts` always has every key; a count the file's head does not give is null
   (a tessellation's count, an ASCII file's). With `references` included,
   `counts.references` is their number.
-- `tree` and `references` are null unless included: `info` and `/v1/document`
-  include `properties`, `tree` and `references`; `ModelDocument.summary()`
-  `properties` and `tree` by default. A tree node is `{"id", "parent", "name",
+- `tree`, `references` and `measures` are null unless included: `info` and
+  `/v1/document` include `properties`, `tree`, `references` and `measures`;
+  `ModelDocument.summary()` `properties` and `tree` by default. A tree node is `{"id", "parent", "name",
   "kind", "object", "file", "placement", "color"}`; a reference
   `{"key", "kind", "name", "stored", "resolution"}`, where `stored` is the text
   the file stores (it can be an absolute path from another machine) and
@@ -6224,6 +6228,24 @@ file that is not a SOLIDWORKS document, and `ModelDocument.summary()` returns.
   `stored`), or `available: false` with `reason` `not_stored` (or
   `undecodable`, with `preview_undecodable`); `renderable` says a preview can
   be drawn from the model (3.21).
+- `measures` is a mesh file's size and volume (`kind` `mesh`: STL, 3MF, OBJ,
+  PLY, OFF, AMF, glTF, a STEP file holding only meshes), in millimetres
+  whatever unit the file uses; null for a file holding B-rep geometry. The
+  whole mesh is read and each object welded by exact coordinates. `box_mm` is
+  the box around every vertex the file places, `min`, `max` and `size` as x, y
+  and z. `volume_mm3` is each object's signed tetrahedron sum (the divergence
+  theorem), taken positive so that a mesh facing inward still gives its
+  volume, times how much its placement scales, once for each item that places
+  it. `closed` says every object placed uses each of its edges twice, once
+  each way: only then is `volume_mm3` the volume of a solid; an open mesh
+  still gets the sum, with `closed` false. `complete` is false, with `reason`
+  `incomplete`, when the file places items that were left out (a placement
+  that is not finite, for example). `measured` is false, with the other
+  members null, when `reason` is `max_triangles` or `seconds` (the read's
+  bounds: 1,000,000 triangles and 8 s on `/v1/document` and in Python, as
+  `build_model_summary(measure_triangles=, measure_seconds=)` set them;
+  `export`'s 20,000,000 triangles and 300 s for `info`), another limit's name,
+  `unreadable` (with the warning `mesh_unreadable`) or `no_triangles`.
 
 ### 5.17 `drawing_result` (v1, provisional)
 
@@ -6657,7 +6679,8 @@ the whole value of a filter (`solidseas search "desc:steel bracket" type:part`).
 **Other 3D files** (3.20, provisional). `info`, `props`, `configurations`,
 `preview` and `export` read any 3D file SolidSeas reads, with no option: a
 file whose name is not a SOLIDWORKS document's is opened with `open_any`.
-`info` prints `model_summary` (5.16) with its properties, tree and references;
+`info` prints `model_summary` (5.16) with its properties, tree, references and,
+for a mesh, its size and volume (`measures`);
 `props` the file-scope properties (an unknown `--configuration` exits 1);
 `configurations` an empty list; `export` writes its scene (3.17), refusing to
 replace the file it reads; and `preview` writes the image the file stores, or
@@ -7212,7 +7235,7 @@ as HTTP/1.1 with every header of 8.11, and the connection is closed.
   `serve --formats` (`ServeConfig.formats`; default `solidworks`, the service
   exactly as before): a document route takes their extensions, and every
   model file is read in a worker. `/v1/document` answers `model_summary`
-  (5.16, with its properties, tree and references), `/v1/properties` the
+  (5.16, with its properties, tree, references and measures), `/v1/properties` the
   file-scope properties (job `model_properties`), and `/v1/preview` the image
   the file stores as a PNG the worker wrote itself, else one rendered from the
   model (`render=auto`, the default; `never`: the stored image or 404;

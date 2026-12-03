@@ -385,7 +385,14 @@ def _model_info(args: argparse.Namespace, doc: ModelDocument) -> int:
         raise InvalidArgumentError(
             "--nested applies to SOLIDWORKS assemblies", detail={"parameter": "nested"}
         )
-    data = model.build_model_summary(doc, include=model.MODEL_SUMMARY_PARTS)
+    from .export import DEFAULT_MAX_SECONDS, DEFAULT_MAX_TRIANGLES
+
+    data = model.build_model_summary(
+        doc,
+        include=model.MODEL_SUMMARY_PARTS,
+        measure_triangles=DEFAULT_MAX_TRIANGLES,
+        measure_seconds=DEFAULT_MAX_SECONDS,
+    )
     if args.json:
         return _emit(args, "model_summary", data)
     variant = f" ({data['variant']})" if data["variant"] else ""
@@ -410,9 +417,33 @@ def _model_info(args: argparse.Namespace, doc: ModelDocument) -> int:
     else:
         can = ", can be rendered" if pv["renderable"] else ""
         _say(f"preview:         none stored{can}")
+    _say_measures(data["measures"])
     for w in data["warnings"]:
         _say(f"warning: {w['code']}: {w['message']}")
     return EXIT_OK
+
+
+def _say_measures(m: dict[str, Any] | None) -> None:
+    """A mesh file's size and volume, as ``info`` prints them."""
+    if m is None:
+        return
+    if not m["measured"]:
+        _say(f"size:            not measured ({m['reason']})")
+        return
+    box = m["box_mm"]
+    _say(f"size:            {' x '.join(f'{v:,.3f}' for v in box['size'])} mm")
+    _say(
+        "bounds:          from ("
+        + ", ".join(f"{v:,.3f}" for v in box["min"])
+        + ") to ("
+        + ", ".join(f"{v:,.3f}" for v in box["max"])
+        + ") mm"
+    )
+    volume = m["volume_mm3"]
+    note = "" if m["closed"] else " (the mesh is not closed, so this is not the volume of a solid)"
+    _say(f"volume:          {volume:,.3f} mm3, {volume / 1000:,.3f} cm3{note}")
+    if not m["complete"]:
+        _say("measures:        some items the file places were left out")
 
 
 def cmd_info(args: argparse.Namespace, doc: Document) -> int:

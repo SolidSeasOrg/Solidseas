@@ -233,6 +233,23 @@ solidseas list FOLDER --formats all         # every 3D file, the ones not read y
 SolidSeas cannot read yet as `unsupported`. [Every 3D format](formats.md) lists
 what is read from each.
 
+For a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF), `info` also gives the
+overall size and the volume, in millimetres whatever unit the file uses, which
+is what packing and a weight estimate need:
+
+```text
+size:            10.000 x 20.000 x 30.000 mm
+bounds:          from (0.000, 0.000, 0.000) to (10.000, 20.000, 30.000) mm
+volume:          6,000.000 mm3, 6.000 cm3
+```
+
+The size covers everything the file places, such as every object on a 3MF build
+plate. The volume is that of a solid only when the mesh is closed, with no holes
+or loose edges; for an open mesh `info` still gives the sum and says it is not
+closed. An STL states no unit, so millimetres are assumed: if the file was
+written in inches, the numbers are 25.4 times too small. With `--json` the same
+numbers are in `measures` (API.md section 5.16).
+
 ### IGES and BREP
 
 IGES and BREP files are read, and written, through the OCCT backend extension

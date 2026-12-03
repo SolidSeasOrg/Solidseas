@@ -417,6 +417,7 @@ WARNING_CODES.update(
         "colors_ignored": "colours the file stores were not kept (too many, or a convention not read)",
         "text_truncated": "a name, property or metadata value was longer than its limit and was cut",
         "component_not_found": "a component the document places could not be found or read; it is left out",
+        "mesh_unreadable": "the mesh could not be read to measure its size and volume",
     }
 )
 
