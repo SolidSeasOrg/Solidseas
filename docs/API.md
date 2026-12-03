@@ -5144,6 +5144,7 @@ r = vault.checkin(paths, note, revision=None, state=None, who=None, list_unchang
 r = vault.scan(path=None)                         # CheckinResult; r.checkin is None when nothing changed
 vault.checkins()                                  # every Checkin record, oldest first
 vault.damaged_checkins()                          # the records that do not hold up: path, reason
+vault.deleted(path=None)                          # DeletedFile list: files gone from disk that have versions
 vault.log(file)                                   # the log part of pdm_result
 vault.show(file, version, source="vault")         # the show part
 vault.diff(file, older=None, newer=None, source="vault", measure=True, max_seconds=60.0)  # version_diff data
@@ -5214,6 +5215,13 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A folder deleted
   with the file is made again. A file that changes meanwhile is `busy`, rule
   `file_changing`. The restored file is checked in with a note naming the version.
+- **Deleted files.** `deleted(path)` lists the tracked files below a folder (which may
+  be deleted itself), or one file, that are gone from disk and have versions, by path:
+  each a `DeletedFile` with `path`, its newest version as `snapshot`, and `removed`, the
+  time a check-in recorded it as gone (None when none has since that version, which is
+  when `status` lists it as gone). `data()` gives `path`, `version`, `stored_utc`,
+  `size` and `removed_utc`. Only the newest-version cache and the check-in index are
+  read. `restore` puts any of them back.
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
   folder), with the library section as the library folder. A path in the library

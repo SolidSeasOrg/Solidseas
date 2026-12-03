@@ -18,6 +18,10 @@ PDM menu, between Tools and Settings, offers:
 * **Restore Version...**: the version chosen in the History tab put back, after a
   confirmation that says the file as it is now is kept as a version first, either over
   the file or as a new file beside it (``Vault.restore``); a new file joins the file list.
+* **Deleted Files...**: the files gone from the chosen folder that the library keeps
+  versions of (``Vault.deleted``), whether a check-in recorded them as gone or not. Its
+  Restore reads the chosen file's history as the History tab does and puts its newest
+  version back through the same confirmation and restore, making a deleted folder again.
 
 Outside a library the menu holds only **Make This Folder a Library...**, which says
 what it creates and asks before calling ``pdm.init`` on the opened folder. The file
@@ -77,6 +81,7 @@ CHECKIN_TEXT = "Check &In..."
 CHANGES_TEXT = "&Changes"
 CHECK_TEXT = "Check &Project"
 RESTORE_TEXT = "&Restore Version..."
+DELETED_TEXT = "&Deleted Files..."
 MAKE_TEXT = "&Make This Folder a Library..."
 LOOKING_TEXT = " (looking for the project...)"
 CHECKIN_TIP = "Keep a version of each changed file with a note, in the library's history"
@@ -84,6 +89,9 @@ CHANGES_TIP = "List the files that are new, changed or gone since their newest v
 CHECK_TIP = "Check that the project holds every file its assemblies, parts and drawings reference"
 RESTORE_TIP = (
     "Put back the version chosen in the History tab. The file as it is now is kept as a version first"
+)
+DELETED_TIP = (
+    "List the files deleted from the chosen folder that the library keeps versions of, and put one back"
 )
 MAKE_TIP = "Keep the history of the CAD files in the opened folder, with a note for each check-in"
 MAKE_QUESTION = (
@@ -260,6 +268,39 @@ def check_work(path: str):
     return work
 
 
+def deleted_work(path: str):
+    """A Job's work: the files deleted below the folder ``path`` that the library keeps
+    versions of (``Vault.deleted``)."""
+
+    def work(_emit, _cancelled) -> dict[str, Any]:
+        from solidseas import pdm
+
+        vault = pdm.open(path)
+        return {
+            "ok": True,
+            "kind": "deleted",
+            "library": vault.root,
+            "path": path,
+            "files": vault.deleted(path),
+        }
+
+    return work
+
+
+def newest_version_work(path: str):
+    """A Job's work: the newest library version of the file at ``path``, as the History
+    tab lists it (:func:`.history.library_history`), None when none can be read."""
+
+    def work(_emit, _cancelled) -> dict[str, Any]:
+        from .history import library_history
+
+        rows = library_history(path).rows
+        row = next((r for r in rows if r.kind == "vault" and r.readable), None)
+        return {"ok": True, "kind": "deleted_version", "path": path, "row": row}
+
+    return work
+
+
 def restore_work(path: str, version: str, as_name: str | None):
     """A Job's work: a version of the file at ``path`` put back."""
 
@@ -313,6 +354,8 @@ def restore_summary(data: dict[str, Any]) -> str:
     version = f"v{data['version']['number']}"
     if not data["written"]:
         return f"{name} already is {version}: nothing was written."
+    if not data["replaced"] and data["path"] == data["from"]:  # the file was gone
+        return f"Put back {version} of {name}, which had been deleted."
     text = f"Put back {version} as {name}." if not data["replaced"] else f"Put back {version} of {name}."
     first = data.get("stored_first")
     if data["replaced"] and first:  # stored before, or already a version
@@ -612,10 +655,73 @@ class CheckDialog(QDialog):
             self.tree.resizeColumnToContents(c)
 
 
-class RestoreDialog(QDialog):
-    """PDM > Restore Version: says what happens, and offers to restore as a new file."""
+class DeletedDialog(QDialog):
+    """PDM > Deleted Files: the files deleted below a folder that the library keeps
+    versions of, read in a worker thread. Restore puts the chosen one back."""
 
-    def __init__(self, parent: QWidget, path: str, row) -> None:
+    def __init__(self, parent: QWidget, scope: str) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Deleted Files")
+        self.scope = scope
+        self.library: str | None = None
+        self.line = _label("Looking for deleted files...")
+        self.tree = _tree(["File", "Newest version", "Deleted"])
+        self.tree.setRootIsDecorated(False)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.restore_button = self.buttons.addButton("Restore...", QDialogButtonBox.ButtonRole.ActionRole)
+        self.restore_button.setEnabled(False)
+        self.restore_button.setToolTip(
+            tip("Put back the chosen file's newest version. Its folder is made again if it was deleted too")
+        )
+        self.buttons.rejected.connect(self.reject)
+        self.tree.currentItemChanged.connect(
+            lambda *_: self.restore_button.setEnabled(self.chosen() is not None)
+        )
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.line)
+        layout.addWidget(self.tree, 1)
+        layout.addWidget(self.buttons)
+        self.resize(720, 420)
+
+    def chosen(self) -> str | None:
+        """The chosen file's full path, None when no file is chosen."""
+        item = self.tree.currentItem()
+        if item is None or self.library is None:
+            return None
+        return os.path.join(self.library, *item.text(0).split("/"))
+
+    def show_result(self, result: dict[str, Any]) -> None:
+        self.tree.clear()
+        if not result.get("ok"):
+            self.line.setText("The deleted files could not be read. " + error_message(result.get("error")))
+            return
+        self.library = result["library"]
+        files = result["files"]
+        scope = os.path.basename(self.scope) or self.scope
+        for f in files:
+            d = f.data()
+            gone = f"Checked in as deleted, {time_text(d['removed_utc'])}" if f.removed else "Not checked in"
+            item = QTreeWidgetItem([f.path, time_text(d["stored_utc"]), gone])
+            item.setToolTip(0, tip(os.path.join(self.library, *f.path.split("/"))))
+            self.tree.addTopLevelItem(item)
+        if files:
+            verb = "has" if len(files) == 1 else "have"
+            self.line.setText(
+                f"{plural(len(files), 'file')} deleted from {scope} {verb} versions in the library. "
+                "Choose one and Restore to put back its newest version."
+            )
+        else:
+            self.line.setText(f"No file deleted from {scope} has a version in the library.")
+        for c in range(3):
+            self.tree.resizeColumnToContents(c)
+        self.restore_button.setEnabled(self.chosen() is not None)
+
+
+class RestoreDialog(QDialog):
+    """PDM > Restore Version: says what happens, and offers to restore as a new file.
+    ``gone`` for a file that is not on disk (Deleted Files), which nothing replaces."""
+
+    def __init__(self, parent: QWidget, path: str, row, *, gone: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle("Restore Version")
         name = os.path.basename(path)
@@ -623,11 +729,17 @@ class RestoreDialog(QDialog):
         what = f"{row.label} of {name}" + (f", from {when}" if when else "")
         if row.note:
             what += f" ({row.note})"
-        self.line = _label(
-            f"Put back {what}.\n\nBefore anything is written, the file as it is now is kept as a "
-            "version in the library, so nothing is lost."
-        )
-        self.replace = QRadioButton(f"Replace {name}")
+        if gone:
+            self.line = _label(
+                f"Put back {what}.\n\nThe file is not in its folder any more, so nothing is replaced: it "
+                "is written there again, and its folder is made again if it was deleted too."
+            )
+        else:
+            self.line = _label(
+                f"Put back {what}.\n\nBefore anything is written, the file as it is now is kept as a "
+                "version in the library, so nothing is lost."
+            )
+        self.replace = QRadioButton(f"Put it back as {name}" if gone else f"Replace {name}")
         self.as_new = QRadioButton("Restore as a new file named")
         stem, ext = os.path.splitext(name)
         self.name = QLineEdit(f"{stem} {row.label}{ext}")
@@ -695,6 +807,7 @@ class PdmController(QObject):
         self.act_check = action(CHECK_TEXT, CHECK_TIP, self.check_project)
         self.act_library = action(pdmlibrary.LIBRARY_TEXT, pdmlibrary.LIBRARY_TIP, self.open_library)
         self.act_restore = action(RESTORE_TEXT, RESTORE_TIP, self.restore_version)
+        self.act_deleted = action(DELETED_TEXT, DELETED_TIP, self.show_deleted)
         self.act_make = action(MAKE_TEXT, MAKE_TIP, self.make_library)
         menu = QMenu(MENU_TEXT, window)
         menu.setToolTipsVisible(True)
@@ -702,6 +815,7 @@ class PdmController(QObject):
             menu.addAction(a)
         menu.addSeparator()
         menu.addAction(self.act_restore)
+        menu.addAction(self.act_deleted)
         menu.addAction(self.act_make)
         menu.aboutToShow.connect(self.update_actions)
         window.menuBar().insertMenu(window.settings_menu.menuAction(), menu)
@@ -818,7 +932,14 @@ class PdmController(QObject):
     def update_actions(self) -> None:
         inside = self.library is not None
         opened = self.w.folder is not None
-        for a in (self.act_checkin, self.act_changes, self.act_check, self.act_library, self.act_restore):
+        for a in (
+            self.act_checkin,
+            self.act_changes,
+            self.act_check,
+            self.act_library,
+            self.act_restore,
+            self.act_deleted,
+        ):
             a.setVisible(inside)
         self.act_make.setVisible(not inside and self.answered)  # only once the lookup says so
         self.act_make.setEnabled(opened)
@@ -827,6 +948,7 @@ class PdmController(QObject):
         folder = self.w.current_folder() or self.library
         self.act_checkin.setEnabled(True)
         self.act_changes.setEnabled(True)
+        self.act_deleted.setEnabled(True)
         key = self._project_key(folder)
         if key not in self.projects:
             self.look_up_project(folder)
@@ -866,6 +988,10 @@ class PdmController(QObject):
         a = menu.addAction("Changes" + (f" in {name}" if folder else ""))
         a.setToolTip(tip(CHANGES_TIP))
         a.triggered.connect(lambda _on=False: self.show_changes(path))
+        if folder:
+            a = menu.addAction(f"Deleted Files in {name}...")
+            a.setToolTip(tip(DELETED_TIP))
+            a.triggered.connect(lambda _on=False: self.show_deleted(path))
         if folder and not self.project_known(path):
             self.look_up_project(path)
             a = menu.addAction(CHECK_TEXT.replace("&", "") + LOOKING_TEXT)
@@ -1500,9 +1626,9 @@ class PdmController(QObject):
         self._open(dialog)
         return dialog
 
-    def restore_now(self, path: str, version: str, as_name: str | None = None) -> None:
+    def restore_now(self, path: str, version: str, as_name: str | None = None, after=None) -> None:
         """Put ``version`` of the file back, in a worker thread (the current file is kept
-        as a version first, by the vault)."""
+        as a version first, by the vault). ``after`` is called once it is done."""
         self._message("Putting the version back...", 0)
 
         def done(result: dict[str, Any]) -> None:
@@ -1513,11 +1639,72 @@ class PdmController(QObject):
             result["text"] = text
             self._message(text)
             self.w.file_history.refresh([path])
-            if result.get("ok") and as_name and self.w.folder is not None and _inside(path, self.w.folder):
-                self.w.reload()  # the new file joins the list
+            data = result.get("data") or {}
+            new_file = result.get("ok") and data.get("written") and not data.get("replaced")
+            if new_file and self.w.folder is not None and _inside(path, self.w.folder):
+                self.w.reload()  # the new file, or the deleted one put back, joins the list
+            if after is not None:
+                after()
             self.shown.emit(result)
 
         self._start(restore_work(path, version, as_name), done)
+
+    # -- Deleted Files --------------------------------------------------------------------
+    def show_deleted(self, path: str | None = None) -> QDialog | None:
+        """The files deleted below ``path`` (default: the chosen folder) that the library
+        keeps versions of, each of which Restore puts back."""
+        if self.library is None:
+            return None
+        path = path or self.w.current_folder() or self.library
+        dialog = DeletedDialog(self.w, path)
+        dialog.restore_button.clicked.connect(lambda: self.restore_deleted(dialog))
+        self._open(dialog)
+        self._read_deleted(dialog)
+        return dialog
+
+    def _read_deleted(self, dialog: DeletedDialog) -> None:
+        def done(result: dict[str, Any]) -> None:
+            if dialog in self.dialogs:
+                dialog.show_result(result)
+            self.shown.emit(result)
+
+        self._start(deleted_work(dialog.scope), done)
+
+    def restore_deleted(self, dialog: DeletedDialog) -> None:
+        """Restore in Deleted Files: the chosen file's history is read in a worker thread,
+        as the History tab reads it, and its newest version is offered in the same
+        confirmation as Restore Version; once put back, the list is read again."""
+        path = dialog.chosen()
+        if path is None:
+            return
+        dialog.restore_button.setEnabled(False)
+
+        def again() -> None:
+            if dialog in self.dialogs:
+                self._read_deleted(dialog)
+
+        def done(result: dict[str, Any]) -> None:
+            if dialog in self.dialogs:
+                dialog.restore_button.setEnabled(dialog.chosen() is not None)
+            row = result.get("row") if result.get("ok") else None
+            if row is None:
+                if result.get("ok"):
+                    text = "The library holds no version of the file that can be put back."
+                else:
+                    text = "The file's versions could not be read. " + error_message(
+                        result.get("error"), path=path
+                    )
+                result["text"] = text
+                self._message(text)
+                self.shown.emit(result)
+                return
+            confirm = RestoreDialog(self.w, path, row, gone=True)
+            confirm.accepted.connect(lambda: self.restore_now(path, row.ref, confirm.as_name, after=again))
+            self._open(confirm)
+            result["dialog"] = confirm
+            self.shown.emit(result)
+
+        self._start(newest_version_work(path), done)
 
     def stop(self) -> None:
         """The window is closing: queued work is dropped and the lookups cancelled. The

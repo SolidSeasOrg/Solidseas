@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- PDM > Deleted Files in SolidSeas Desktop lists the files deleted from the chosen folder that the library keeps versions of, whether or not a check-in has recorded them as deleted, and Restore puts the chosen one's newest version back after the same confirmation as Restore Version, making its folder again if it went too. A folder's right-click menu has the same entry. `vault.deleted()` gives the same list in Python.
+
 ### Changed
 
 - Every release carries the source of the Qt and Qt for Python that SolidSeas bundles and, with the video export package, of its FFmpeg, as their LGPL licence asks. The release build now stops before building anything when one of those archives is not attached, and `scripts/check-release-assets.py` checks a release's files before it is published.

@@ -832,6 +832,26 @@ class FileState:
         }
 
 
+@dataclass(frozen=True)
+class DeletedFile:
+    """A file gone from the library that the vault keeps versions of (:meth:`Vault.deleted`):
+    ``path`` below the library, its newest version, and when a check-in recorded it as
+    gone (None when none has since that version, so a status lists it as gone)."""
+
+    path: str
+    snapshot: snapstore.Snapshot = field(repr=False)
+    removed: datetime.datetime | None = None
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "version": self.snapshot.id,
+            "stored_utc": _iso(self.snapshot.taken),
+            "size": self.snapshot.size,
+            "removed_utc": _iso(self.removed),
+        }
+
+
 @dataclass
 class Status:
     """What :meth:`Vault.status` found. ``files`` holds the new, changed and gone files
@@ -1333,6 +1353,35 @@ class Vault:
         files.sort(key=lambda f: (f.path.casefold(), f.path))
         skipped.sort(key=lambda s: s["path"])
         return Status(self.root, rel, files, counts, skipped, hashed)
+
+    def deleted(self, path: str | os.PathLike | None = None) -> list[DeletedFile]:
+        """The tracked files below ``path`` (a folder, which may be deleted itself, or one
+        file; the library when None) that are gone from disk and have versions in the
+        vault, each with its newest version and when a check-in recorded it as gone, by
+        path. Whether a check-in has recorded it or not, :meth:`restore` puts it back.
+        Only the vault's indexes are read; the files are looked for with ``lstat``."""
+        index = self.store.newest_all()
+        rel, is_file = self._scope(path, index)
+        prefix = _folded(rel + "/") if rel else ""
+        removed: dict[str, datetime.datetime] | None = None
+        out = []
+        for key, snap in index.items():
+            if is_file and key != _folded(rel):
+                continue
+            if not is_file and prefix and not key.startswith(prefix):
+                continue
+            if not self._tracked_rel(snap.path) or os.path.lexists(self.absolute(snap.path)):
+                continue
+            if removed is None:
+                removed = self._removed()
+            gone_at = removed.get(key)
+            out.append(
+                DeletedFile(
+                    snap.path, snap, gone_at if gone_at is not None and gone_at >= snap.taken else None
+                )
+            )
+        out.sort(key=lambda d: (d.path.casefold(), d.path))
+        return out
 
     # ------------------------------------------------------------------ check-ins
     def checkins(self) -> list[Checkin]:
@@ -2092,6 +2141,7 @@ def init(folder: str | os.PathLike, *, settings: Settings | None = None) -> Vaul
 
 __all__ = [
     "CheckinResult",
+    "DeletedFile",
     "FileState",
     "Project",
     "SectionInfo",

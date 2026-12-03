@@ -10,6 +10,7 @@ st = vault.status()                          # new, changed and gone files
 vault.checkin(["D:/CAD/Jobs/1042"], "sent for quote", revision="A")
 vault.scan()                                 # store every changed file, no note
 vault.log("D:/CAD/Jobs/1042/bracket.sldprt") # versions newest first, with check-in notes
+vault.deleted("D:/CAD/Jobs/1042")            # files gone from disk that have versions
 vault.restore("D:/CAD/Jobs/1042/bracket.sldprt", "v2", as_name="bracket v2.sldprt")
 vault.library.add("D:/CAD/Jobs/1042/bolt.sldprt", description="M6 bolt")  # item SS-00001
 vault.library.use("SS-00001", "D:/CAD/Jobs/1043")  # a copy in the project, and a link record
@@ -30,6 +31,7 @@ from .search import search_projects
 from .settings import Section, Settings
 from .vault import (
     CheckinResult,
+    DeletedFile,
     FileState,
     Project,
     ProjectActivity,
@@ -48,6 +50,7 @@ __all__ = [
     "Checkin",
     "CheckinFile",
     "CheckinResult",
+    "DeletedFile",
     "FileState",
     "Item",
     "ItemEdit",

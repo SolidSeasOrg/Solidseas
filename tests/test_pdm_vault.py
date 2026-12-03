@@ -892,6 +892,36 @@ def test_a_deleted_folder_s_files_keep_their_history(capsys, lib):
     assert data["counts"]["gone"] == 1 and vault.status().counts["gone"] == 0
 
 
+def test_deleted_files_are_listed_with_their_newest_version(lib):
+    """The files gone from disk that the vault keeps versions of, whether or not a
+    check-in has recorded them as gone (status lists only those it has not)."""
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    plate = lib / "Jobs" / "1042" / "plate.step"
+    write(plate, "plate two")
+    bump(plate)
+    vault.checkin([plate], "second")
+    newest = vault.log(plate)["versions"][0]["id"]
+    plate.unlink()
+    shutil.rmtree(lib / "Jobs" / "1043")
+    vault.checkin([lib / "Jobs" / "1043"], "1043 dropped")
+    gone = vault.deleted()
+    assert [(d.path, d.removed is not None) for d in gone] == [
+        ("Jobs/1042/plate.step", False),
+        ("Jobs/1043/bracket.sldprt", True),
+    ]
+    assert gone[0].snapshot.id == newest and gone[0].removed is None
+    row = gone[1].data()
+    assert set(row) == {"path", "version", "stored_utc", "size", "removed_utc"}
+    assert row["removed_utc"] is not None and row["version"] == gone[1].snapshot.id
+    assert vault.status().counts["gone"] == 1  # the one not checked in as gone
+    assert [d.path for d in vault.deleted(lib / "Jobs" / "1043")] == ["Jobs/1043/bracket.sldprt"]
+    assert [d.path for d in vault.deleted(plate)] == ["Jobs/1042/plate.step"]
+    assert vault.deleted(lib / "Jobs" / "1042" / "bracket.sldprt") == []
+    vault.restore(lib / "Jobs" / "1043" / "bracket.sldprt", gone[1].snapshot.id)
+    assert [d.path for d in vault.deleted()] == ["Jobs/1042/plate.step"]
+
+
 def test_restore_names_the_version_before_storing_the_current_file(lib):
     vault = pdm.init(lib)
     part = lib / "Jobs" / "1042" / "bracket.sldprt"

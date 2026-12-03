@@ -160,7 +160,9 @@ checked in with a note that says which version it came from.
 
 A file you deleted keeps its history, even when its whole folder went with it: `log`
 lists its versions, and `restore` puts it back, making the folder again when it is
-gone.
+gone. In SolidSeas Desktop, PDM > Deleted Files lists the deleted files of the chosen
+folder that have versions, including those a check-in has already recorded as
+deleted, and puts the one you choose back.
 
 ## Check that a project holds everything it uses
 
@@ -299,8 +301,9 @@ box, and a click opens the project. See [Projects](viewer.md#projects).
 
 SolidSeas Desktop has a PDM menu while the opened folder lies in a library: Check
 In (with the note, revision and state, after listing what changed), Changes,
-Check Project, Library of Common Parts and Restore Version, which puts back the
-version chosen on the History tab. The History tab lists a library file's
+Check Project, Library of Common Parts, Restore Version, which puts back the
+version chosen on the History tab, and Deleted Files, which lists the files deleted
+from the chosen folder that have versions and puts one back. The History tab lists a library file's
 versions, each with the note of the check-in that stored it and its newest revision
 and state; the tip on a version lists every label with its time. Outside a library the menu offers Make This
 Folder a Library, which does what `pdm init` does.
