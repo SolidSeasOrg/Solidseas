@@ -269,6 +269,29 @@ def test_dot_named_folders_follow_the_vault_s_rule(lib):
     assert not (lib / "Library" / "cap.sldprt").exists() and not (lib / "Jobs" / "1043" / ".old").exists()
 
 
+def test_updates_read_each_item_s_versions_once(lib, used, monkeypatch):
+    """Listing the copies numbers each item's versions once, not once per copy, so the
+    Library window opens as quickly with a thousand copies as with ten."""
+    vault, _r = used
+    for job in ("1043", "1044", "1045"):
+        vault.library.use("SS-00001", lib / "Jobs" / job, to="parts")
+    write(lib / "Library" / "bolt.sldprt", "bolt two")
+    bump(lib / "Library" / "bolt.sldprt")
+    vault.checkin([lib / "Library"], "bolt two")
+    reads: list[str] = []
+    real = pdm.VaultStore.snapshots
+    monkeypatch.setattr(
+        pdm.VaultStore, "snapshots", lambda self, path: reads.append(path) or real(self, path)
+    )
+    up = vault.library.updates(all_links=True)
+    assert len(up["links"]) == 4 and {(r["number"], r["newest_number"]) for r in up["links"]} == {(1, 2)}
+    assert len(reads) == 1
+    reads.clear()
+    listed = vault.library.list()["items"]
+    assert [(i["copies"], i["projects"], i["version"]["number"]) for i in listed] == [(4, 4, 2)]
+    assert len(reads) == 1
+
+
 def test_update_never_touches_a_file_it_did_not_copy(lib, used):
     vault, _r = used
     write(lib / "Library" / "bolt.sldprt", "bolt two")

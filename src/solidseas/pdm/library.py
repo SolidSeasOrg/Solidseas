@@ -667,11 +667,12 @@ class Library:
         sha, snap = self._hash_of(item.path, st)
         return _ItemState(full, sha, snap)
 
+    def _numbers(self, rel: str) -> dict[str, int]:
+        """Each version of the file at ``rel`` by its id: its number, as ``pdm log`` gives it."""
+        return {s.id: n for n, s in enumerate(self.vault.store.snapshots(self.vault.absolute(rel)), start=1)}
+
     def _version_number(self, rel: str, snap_id: str) -> int | None:
-        for n, s in enumerate(self.vault.store.snapshots(self.vault.absolute(rel)), start=1):
-            if s.id == snap_id:
-                return n
-        return None
+        return self._numbers(rel).get(snap_id)
 
     def _project(self, path: str | os.PathLike):
         """The project that ``path`` is or lies in; ``invalid_argument`` (rule
@@ -999,12 +1000,13 @@ class Library:
 
     def list(self) -> dict[str, Any]:
         """Every item with its current version and the number of projects using it."""
-        current = self.current_links()
+        by_number: dict[str, list[Link]] = {}
+        for link in self.current_links().values():
+            by_number.setdefault(fold(link.item), []).append(link)
         rows = []
         for item in self.items():
             state = self._item_state(item)
-            numbers = {fold(n) for n in item.numbers}
-            links = [link for link in current.values() if fold(link.item) in numbers]
+            links = [link for n in {fold(n) for n in item.numbers} for link in by_number.get(n, ())]
             snap = state.snapshot
             rows.append(
                 {
@@ -1098,6 +1100,7 @@ class Library:
         proj = None if project is None else self._project(project)
         items = self._by_number(self.items())
         states: dict[str, _ItemState] = {}
+        numbers: dict[str, dict[str, int]] = {}  # each item's version numbers, read once
         rows = []
         counts = {"current": 0, "behind": 0, "edited": 0, "gone": 0, "unknown_item": 0}
         for link in sorted(self.current_links().values(), key=lambda link: (link.path.casefold(), link.path)):
@@ -1125,6 +1128,9 @@ class Library:
                 if not all_links:
                     continue
             newest = state.snapshot
+            if item.path not in numbers:
+                numbers[item.path] = self._numbers(item.path)
+            number = numbers[item.path].get
             rows.append(
                 {
                     "item": item.id,
@@ -1133,11 +1139,9 @@ class Library:
                     "path": link.path,
                     "copied_utc": _brief_time(link.when),
                     "version": link.item_snapshot,
-                    "number": self._version_number(item.path, link.item_snapshot),
+                    "number": number(link.item_snapshot),
                     "newest": None if newest is None or not state.stored else newest.id,
-                    "newest_number": None
-                    if newest is None or not state.stored
-                    else self._version_number(item.path, newest.id),
+                    "newest_number": None if newest is None or not state.stored else number(newest.id),
                     "item_changed": state.sha256 is not None and not state.stored,
                     "behind": behind,
                     "copy": copy,
