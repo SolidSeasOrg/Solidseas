@@ -38,7 +38,11 @@ people: a fixed set of spawn worker processes, each with its own pipe, as the
   lets each worker start that many, such as the OCCT backend's helper, which
   stays inside this Job Object and is capped like a worker), ``PROCESS_MEMORY`` and
   ``DIE_ON_UNHANDLED_EXCEPTION``, and the worker calls ``SetErrorMode`` so a
-  crash never opens a dialog. On Linux the worker sets ``RLIMIT_AS`` and asks
+  crash never opens a dialog. With ``helpers_per_worker``, each worker is then put
+  in a Job Object of its own, nested in the pool's, whose ``ACTIVE_PROCESS`` is
+  one more than that number: a worker can start its own share of processes and
+  never the other workers' share. It is closed, with kill on close, when the
+  worker is killed. On Linux the worker sets ``RLIMIT_AS`` and asks
   for ``SIGKILL`` when its parent dies (``prctl(PR_SET_PDEATHSIG)``). An
   allocation over the cap fails inside the worker with ``MemoryError``, which
   comes back as the error code ``limit_exceeded``.
@@ -458,10 +462,12 @@ class _Spawner:
 
 
 class _Worker:
-    def __init__(self, proc, conn) -> None:
+    def __init__(self, proc, conn, job: Any = None) -> None:
         self.proc = proc
         self.conn = conn
         self.pid: int = proc.pid
+        # Its own Job Object, nested in the pool's, when it may start helpers (Windows).
+        self.job = job
         self.limits: dict[str, Any] = {}
         # A call is using the pipe: only that call's thread may close it. Closing a pipe
         # under another thread's poll leaves an overlapped read in flight on Windows.
@@ -627,9 +633,19 @@ class WorkerPool:
         )
         proc.start()
         child.close()
+        own = None
         if self._job is not None:
             try:
                 self._job.assign(proc.pid)
+                if self.helpers_per_worker:
+                    # Then a job of its own, which nests in the pool's (Windows 8 and later
+                    # nest an empty job a process in a job is put in): the worker and its
+                    # helpers alone, so one worker cannot take the others' share of the
+                    # pool's process limit to start programs of its own.
+                    own = _JobObject(
+                        1 + self.helpers_per_worker, None, below_normal=self.priority == "below_normal"
+                    )
+                    own.assign(proc.pid)
             except OSError:
                 # Over the active-process limit (a replacement started before the worker it
                 # replaces had ended) or a refused handle: the process cannot stay.
@@ -637,8 +653,10 @@ class WorkerPool:
                 proc.kill()  # a worker outside the job has no memory cap and outlives the pool
                 proc.join(JOIN_TIMEOUT_S)
                 parent.close()
+                if own is not None:
+                    own.close()
                 raise
-        w = _Worker(proc, parent)
+        w = _Worker(proc, parent, own)
         w.busy = True  # until it is ready: the thread starting it owns the pipe
         with self._lock:
             self._all.add(w)
@@ -701,6 +719,8 @@ class WorkerPool:
                 pass
         with self._lock:
             self._all.discard(w)
+        if w.job is not None:
+            w.job.close()  # kill on close: a helper it started ends with it
         self._event("joined", w.pid, w.proc.exitcode, w.proc.is_alive())
 
     def _replace_later(self, old: _Worker) -> None:
@@ -898,14 +918,16 @@ class WorkerPool:
         return sum(1 for w in workers if w.proc.is_alive())
 
     def worker_info(self) -> list[dict[str, Any]]:
-        """Each live worker's pid, whether it is in the Job Object (Windows; None
-        elsewhere) and the limits it reported setting on itself."""
+        """Each live worker's pid, whether it is in the pool's Job Object (Windows; None
+        elsewhere) and in one of its own (``in_own_job``: with ``helpers_per_worker`` on
+        Windows; None otherwise), and the limits it reported setting on itself."""
         with self._lock:
             workers = list(self._all)
         return [
             {
                 "pid": w.pid,
                 "in_job": self._job.contains(w.pid) if self._job is not None else None,
+                "in_own_job": w.job.contains(w.pid) if w.job is not None else None,
                 "limits": dict(w.limits),
             }
             for w in workers

@@ -29,7 +29,19 @@ O04 = fixture_path("o04_boxA_props.SLDPRT")
 O06 = fixture_path("o06_boxA_props_mat_cfg.SLDPRT")
 TEST_JOBS = {
     name: f"worker_jobs:{name}"
-    for name in ("echo", "pid", "sleep", "crash", "allocate", "big", "nan", "image", "spawn", "error_mode")
+    for name in (
+        "echo",
+        "pid",
+        "sleep",
+        "crash",
+        "allocate",
+        "big",
+        "nan",
+        "image",
+        "spawn",
+        "spawn_many",
+        "error_mode",
+    )
 }
 
 
@@ -395,6 +407,99 @@ def test_a_worker_cannot_start_another_process():
     from worker_jobs import spawn
 
     assert spawn({}) == {"spawned": True}  # control: outside the job the same code starts one
+
+
+@pytest.mark.skipif(not WINDOWS, reason="nested Job Objects")
+def test_a_worker_that_may_start_a_helper_starts_one_and_never_the_other_workers_share():
+    """Finding 60: with a helper per worker, the pool's process limit is shared by all, so one
+    worker could start a process for each worker. Its own nested job holds it to its share."""
+    with workers.WorkerPool(2, helpers_per_worker=1, jobs=TEST_JOBS) as p:
+        assert all(w["in_job"] and w["in_own_job"] for w in p.worker_info())
+        assert p.call("spawn_many", {"n": 3}).data == {"started": 1}
+    from worker_jobs import spawn_many
+
+    assert spawn_many({"n": 3}) == {"started": 3}  # control: outside the jobs all three start
+
+
+class _Job:
+    """A stand-in for the Windows Job Object, so the pool's use of them is checked anywhere."""
+
+    made: list["_Job"] = []
+    refuse_own = False
+
+    def __init__(self, active_processes, memory_bytes, *, below_normal=False, job_memory_bytes=None):
+        self.active, self.memory, self.below_normal = active_processes, memory_bytes, below_normal
+        self.pids: list[int] = []
+        self.closed = False
+        _Job.made.append(self)
+
+    def assign(self, pid: int) -> None:
+        if self.closed:
+            raise OSError(6, "the handle is closed")
+        if _Job.refuse_own and self is not _Job.made[0]:
+            raise OSError(5, "AssignProcessToJobObject failed: Access is denied.")
+        self.pids.append(pid)
+
+    def contains(self, pid: int) -> bool:
+        return not self.closed and pid in self.pids
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.fixture
+def stand_in_jobs(monkeypatch):
+    """The pool as on Windows, with :class:`_Job` for its Job Objects (the workers are this
+    platform's own processes)."""
+    _Job.made, _Job.refuse_own = [], False
+    monkeypatch.setattr(workers, "_WINDOWS", True)
+    monkeypatch.setattr(workers, "_JobObject", _Job, raising=False)
+    return _Job
+
+
+def test_with_helpers_each_worker_has_a_job_of_its_own_inside_the_pool_s(stand_in_jobs):
+    """Finding 60. Each worker goes into the pool's job, then into a new empty job of its own
+    (Windows nests it in the pool's) that allows it and its helpers; killing the worker closes
+    that job, with kill on close, and its replacement gets a new one. What Windows does with
+    them, the nesting and the limit, only the Windows tests show."""
+    with workers.WorkerPool(
+        2, helpers_per_worker=1, memory_mb=512, priority="below_normal", jobs=TEST_JOBS
+    ) as p:
+        pool_job, *own = stand_in_jobs.made
+        assert (pool_job.active, pool_job.memory, pool_job.below_normal) == (4, 512 << 20, True)
+        assert [(j.active, j.memory, j.below_normal) for j in own] == [(2, None, True)] * 2
+        info = p.worker_info()
+        assert sorted(pool_job.pids) == sorted(w["pid"] for w in info) == sorted(j.pids[0] for j in own)
+        assert all(w["in_job"] is True and w["in_own_job"] is True for w in info)
+        with pytest.raises(WorkerCrashedError):
+            p.call("crash", {})
+        (old,) = [e[1] for e in list(p.events) if e[0] == "killed"]
+        (old_job,) = [j for j in own if j.pids == [old]]
+        assert old_job.closed, "the killed worker's own job is closed"
+        assert [j.closed for j in own].count(True) == 1, "the other worker's is not"
+        new = _replaced(p, old)
+        assert stand_in_jobs.made[-1].pids == [new] and not stand_in_jobs.made[-1].closed
+    assert all(j.closed for j in stand_in_jobs.made)
+
+
+def test_without_helpers_a_worker_has_only_the_pool_s_job(stand_in_jobs):
+    with workers.WorkerPool(1, jobs=TEST_JOBS) as p:
+        (only,) = stand_in_jobs.made
+        assert only.active == 1
+        assert [(w["in_job"], w["in_own_job"]) for w in p.worker_info()] == [(True, None)]
+
+
+def test_a_worker_its_own_job_refuses_does_not_run(stand_in_jobs):
+    """Fail closed: a worker that cannot be put in its own job is killed, not left with the
+    pool's whole process limit, and the pool says so."""
+    stand_in_jobs.refuse_own = True
+    with pytest.raises(OSError, match="Access is denied"):
+        workers.WorkerPool(1, helpers_per_worker=1, jobs=TEST_JOBS)
+    pool_job, own = stand_in_jobs.made
+    (pid,) = pool_job.pids
+    assert own.closed and own.pids == []
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)  # killed and reaped
 
 
 # --------------------------------------------------------------------------- what a job may open

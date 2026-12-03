@@ -286,7 +286,9 @@ and Open CASCADE's notices (beads SolidSeas-3he, SolidSeas-7r8 and SolidSeas-e2z
 - **Where it runs.** The viewer reads model files in worker processes whose Job Object lets
   no worker start a process; while the OCCT package is added and switched on, its model
   pool lets each worker start one (`WorkerPool(helpers_per_worker=1)`): the helper, which
-  runs in its own Job Object inside the pool's, under the pool's memory cap too. The pool
+  runs in its own Job Object inside the pool's, under the pool's memory cap too. Each such
+  worker is itself in a Job Object of its own inside the pool's that allows it and one
+  more process, so no worker can use another's share of the pool's process limit. The pool
   decides this when it starts, so without the package its workers still start nothing.
   A change on the Extensions page reaches the running viewer at once
   (`MainWindow.extensions_changed`): the backend is asked again, and when a pool started
