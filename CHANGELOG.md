@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.613] - 2026-12-03
+
 ### Added
 
 - `solidseas info` on a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) gives its overall size, the box it fills and its volume, in millimetres whatever unit the file uses, for packing and weight estimates. The size covers everything the file places, such as every object on a 3MF build plate. The volume is that of a solid only when the mesh is closed; for an open mesh `info` still gives the sum and says the mesh is not closed. With `--json` the numbers are in the summary's new `measures`, which the REST service's `/v1/document` sends too.
