@@ -14,8 +14,11 @@ writes beside a SOLIDWORKS file. ``crash_reports``, which can show paths from an
 the PC, is not listed, and no call may run a command of :data:`REFUSED_COMMANDS` through
 ``execute`` or ``batch`` (:func:`check_commands`): SolidCraft reads its crash reports and
 the designs its own window autosaved outside the folders it is given, and names their
-paths. While the machine policy ``DisableImages`` is set, ``screenshot`` is refused and
-no picture in an answer reaches the chat.
+paths. The helper is started with its recovery and crash folders inside the folder too
+(:func:`helper_environment`), never the PC's own, and with none of the SolidCraft
+variables set on the PC (:data:`LEFT_OUT_VARIABLES`). While the machine policy
+``DisableImages`` is set, ``screenshot`` is refused and no picture in an answer reaches
+the chat.
 
 That folder is under the person's profile, so its path holds their Windows user name, and
 no path of this computer goes to the chat's model (``docs/MCP.md``). The chat names the
@@ -52,6 +55,10 @@ PATH_KEYS = ("path", "in", "out", "file", "directory", "folder")
 # ``doc.recovery_discard``), which name paths anywhere and can reopen a design at its own
 # path. Matched as the id's start, in any case.
 REFUSED_COMMANDS = ("diagnostics.", "doc.recover")
+# The SolidCraft variables set on the PC, which the helper never gets: SolidCraft 0.11.1 reads
+# SOLIDCRAFT_<name> and, when that is unset, the former SOLVECRAFT_<name> (a control port and
+# its token, the recovery and crash folders, font folders).
+LEFT_OUT_VARIABLES = ("SOLIDCRAFT_", "SOLVECRAFT_")
 NO_PICTURES = "Set by your administrator: pictures are not sent, so SolidCraft takes no screenshot."
 CALL_SECONDS = 600.0
 PLACEHOLDER = "%SOLIDCRAFT%"
@@ -414,6 +421,18 @@ def open_copy(
     return result
 
 
+def helper_environment(folder: str) -> dict[str, str]:
+    """The variables SolidCraft's helper is started with: its recovery folder (autosaves,
+    which ``solidcraft-cli mcp`` always adds to the folders it may use) and its crash
+    folder (which its ``diagnostics.*`` commands read), as ``recovery`` and ``crashes`` in
+    ``folder``. Without them both are the PC's own, in ``%LOCALAPPDATA%\\SolidCraft``,
+    where the person's SolidCraft window keeps its autosaves and crash reports."""
+    return {
+        "SOLIDCRAFT_RECOVERY_DIR": os.path.join(folder, "recovery"),
+        "SOLIDCRAFT_CRASH_DIR": os.path.join(folder, "crashes"),
+    }
+
+
 def _start_helper(folder: str) -> Any:
     from solidseas.helpers import McpHelper
 
@@ -422,12 +441,15 @@ def _start_helper(folder: str) -> Any:
         read_state(),
         helper_class=McpHelper,
         args=["mcp", "--allow-path", folder],
+        env=helper_environment(folder),
+        drop=LEFT_OUT_VARIABLES,
     )
 
 
 __all__ = [
     "INSTRUCTIONS",
     "LEFT_OUT",
+    "LEFT_OUT_VARIABLES",
     "NO_PICTURES",
     "PLACEHOLDER",
     "PREFIX",
@@ -438,6 +460,7 @@ __all__ = [
     "check_paths",
     "expand",
     "expand_paths",
+    "helper_environment",
     "said",
     "shown",
     "workspace",

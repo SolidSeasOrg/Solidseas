@@ -9,6 +9,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # a loaded PC, a slow runner. A bound says that something stops or finishes in time,
 # against a hang or a limit not kept; it is not a benchmark. SOLIDSEAS_TEST_SLACK sets
 # more for a machine that needs it.
+#
+# A bound on work this process does itself, in code that starts no thread or process (the
+# readers, the tessellator, a crafted file's checks), is taken with time.process_time():
+# a reader that loops on a hostile file spends processor time and still fails it, while a
+# loaded machine that keeps the process waiting does not. A bound on a real timeout, a
+# sleep, a worker or a service stays on the wall clock.
 SLACK = max(1.0, float(os.environ.get("SOLIDSEAS_TEST_SLACK") or 3.0))
 
 

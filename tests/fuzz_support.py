@@ -101,9 +101,10 @@ def cases(seeds: dict[str, bytes], seconds: float, first: int) -> Iterator[tuple
 
 def check(read: Callable[[bytes], object], data: bytes, label: str) -> str | None:
     """Run ``read`` on ``data``; None when it read or raised a documented exception within
-    its bounds, else what went wrong."""
+    its bounds, else what went wrong. The time bound is on processor time (the readers
+    start no thread or process): a read that loops spends it, a loaded machine does not."""
     tracemalloc.start()
-    t0 = time.monotonic()
+    t0 = time.process_time()
     try:
         read(data)
         outcome = None
@@ -114,7 +115,7 @@ def check(read: Callable[[bytes], object], data: bytes, label: str) -> str | Non
     finally:
         _now, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-    took = time.monotonic() - t0
+    took = time.process_time() - t0
     if outcome is None and took > within(SECONDS_PER_CASE):
         outcome = f"{label}: took {took:.1f} s"
     if outcome is None and peak > PEAK_BYTES:

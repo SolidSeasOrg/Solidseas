@@ -40,9 +40,12 @@ def _full(data: bytes, **limits):
 
 @pytest.fixture(autouse=True)
 def _quick():
-    t0 = time.perf_counter()
+    """Each test's processor time (the reader starts no thread or process): a reader
+    looping on a hostile file spends it, a loaded machine that keeps the process
+    waiting does not."""
+    t0 = time.process_time()
     yield
-    assert time.perf_counter() - t0 < within(SECONDS)
+    assert time.process_time() - t0 < within(SECONDS)
 
 
 # --------------------------------------------------------------------------- the exchange structure
@@ -413,16 +416,16 @@ def test_the_scene_keeps_what_it_did_when_mapping_runs_out_of_time():
     data = W.part_file(lambda f: [W.box_brep(f, top=top)])[0].bytes()
     with _open(data) as doc:
         doc.tree()
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         s = doc.scene(max_seconds=0.05)
-        bounded = time.perf_counter() - t0
+        bounded = time.process_time() - t0
     assert s.items == () and [x.reason for x in s.skipped] == ["max_seconds"]
     assert "faces_left_out" in {w.code for w in s.warnings}
     with _open(data) as doc:
         doc.tree()
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         doc.scene()
-        whole = time.perf_counter() - t0
+        whole = time.process_time() - t0
     assert bounded < 0.5 * whole  # the mapping stopped near the bound, not at its end
 
 

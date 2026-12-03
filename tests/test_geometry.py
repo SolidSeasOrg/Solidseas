@@ -314,9 +314,9 @@ def test_blocks_a_stream_lacks_cost_time_in_proportion_to_the_stream(tmp_path):
         )
     )
     with open_document(path) as doc:
-        start = time.perf_counter()
+        start = time.process_time()
         g = geo.display_geometry(doc)
-        took = time.perf_counter() - start
+        took = time.process_time() - start
     assert g.counts["placed"] == 12 and g.skipped == ()
     assert took < 10, took
     # The bound itself: every search counted, a stream of zeros and a thousand missing blocks.
@@ -423,9 +423,9 @@ def test_a_million_instances_stop_at_the_instance_limit(tmp_path):
     folder = _folder_with(tmp_path, t, {"p.SLDPRT": "o02_boxA.SLDPRT"})
     before = _state(folder)
     with open_document(folder / "asm.SLDASM") as doc:
-        start = time.perf_counter()
+        start = time.process_time()
         g = geo.display_geometry(doc)
-        took = time.perf_counter() - start
+        took = time.process_time() - start
         small = geo.display_geometry(doc, max_instances=50)
     assert g.truncated == ("max_instances",) and g.counts["instances"] == geo.DEFAULT_MAX_INSTANCES
     # One file, its identity read once and the file read once for every instance.

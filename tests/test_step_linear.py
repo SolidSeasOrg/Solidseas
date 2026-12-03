@@ -38,17 +38,17 @@ def test_an_invalid_escape_is_kept_as_stored(raw, kept):
 
 def test_many_unclosed_escapes_decode_in_linear_time():
     raw = b"\\X2\\A" * 200_000  # 1 MB of escapes, none closed
-    started = time.monotonic()
+    started = time.process_time()
     assert decode_string(raw) == "\\X2\\A" * 200_000
-    assert time.monotonic() - started < 10
+    assert time.process_time() - started < 10
 
 
 def test_a_record_full_of_unit_words_is_read_once():
     record = b"#1=FOO(" + b"SI_UNIT " * 500_000 + b");\n"  # 4 MB, one record
     text = b"#2=SI_UNIT(.MILLI.,.METRE.);\n" + record
-    started = time.monotonic()
+    started = time.process_time()
     out = census(Source(text), 0, Limits())
-    assert time.monotonic() - started < 10
+    assert time.process_time() - started < 10
     assert out.complete
 
 

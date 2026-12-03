@@ -331,6 +331,38 @@ def test_a_helper_from_the_packaged_viewer_leaves_the_viewer_s_packaging_behind(
     assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
 
 
+def test_a_helper_gets_the_variables_its_extension_sets_and_none_it_leaves_out(tmp_path, monkeypatch):
+    """``env`` is layered on the clean launch environment once every variable whose name
+    starts with one of ``drop`` (in any case) is left out of it; the rest of the clean
+    environment is as before, and a helper started without either gets it unchanged."""
+    import sys
+
+    root = _env_helper(tmp_path)
+    monkeypatch.setenv("SOLIDCRAFT_CONTROL_PORT", "4000")
+    monkeypatch.setenv("SolveCraft_Crash_Dir", str(tmp_path / "elsewhere"))  # any case
+    monkeypatch.setenv("SOLIDCRAFT_RECOVERY_DIR", str(tmp_path / "the person's"))
+    monkeypatch.setenv("SOLIDSEAS_KEPT", "yes")
+    monkeypatch.setenv("_PYI_SPLASH_IPC", "1")
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+    ours = {"SOLIDCRAFT_RECOVERY_DIR": str(tmp_path / "ours"), "SOLIDCRAFT_CRASH_DIR": str(tmp_path / "c")}
+
+    def env_of(**kw) -> dict:
+        helper = X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch, **kw)
+        try:
+            return helper.request("env")["env"]
+        finally:
+            helper.close(timeout=10)
+
+    env = env_of(env=ours, drop=("SOLIDCRAFT_", "solvecraft_"))
+    assert {k: v for k, v in env.items() if k.upper().startswith(("SOLIDCRAFT_", "SOLVECRAFT_"))} == ours
+    assert env["SOLIDSEAS_KEPT"] == "yes" and "_PYI_SPLASH_IPC" not in env
+    plain = env_of()
+    assert plain["SOLIDCRAFT_CONTROL_PORT"] == "4000" and plain["SOLIDSEAS_KEPT"] == "yes"
+    assert plain["SOLIDCRAFT_RECOVERY_DIR"] == str(tmp_path / "the person's")
+    assert "_PYI_SPLASH_IPC" not in plain
+
+
 @pytest.mark.skipif(os.name != "nt", reason="the DLL directory is Windows'")
 def test_a_helper_from_the_packaged_viewer_starts_with_the_default_dll_search(tmp_path, monkeypatch):
     """PyInstaller sets the packaged viewer's DLL directory to its unpacked folder, and a

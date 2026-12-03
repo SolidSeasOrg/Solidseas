@@ -442,21 +442,21 @@ def _partition(bodies: int, chain: int) -> bytes:
 def test_bodies_keep_the_time_bound_and_refuse_shared_nodes():
     with open_model(_partition(1, 6000), name="p.x_b") as doc:
         doc.tree()  # parsed and analysed: the time goes to copying the body out
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         with pytest.raises(SldLimitError) as exc:
             doc.bodies(max_seconds=1e-6)
-        assert exc.value.detail == {"limit": "seconds"} and time.perf_counter() - t0 < within(1)
+        assert exc.value.detail == {"limit": "seconds"} and time.process_time() - t0 < within(1)
         (body,) = doc.bodies()
         assert len(body.transmit.nodes) == 6001
     # 60 bodies share 5,000 nodes: copied out, they would hold 300,060 nodes, more than twice
     # the transmit's 5,061 and 100,000 more
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     with open_model(_partition(60, 5000), name="p.x_b") as doc:
         assert len(doc.tree().nodes) == 60
         with pytest.raises(SldLimitError) as exc:
             doc.bodies()
     assert exc.value.detail == {"limit": "xt_nodes"} and "110,122 nodes" in str(exc.value)
-    assert time.perf_counter() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 # --------------------------------------------------------------------------- synthetic bodies
@@ -686,12 +686,12 @@ def test_nesting_and_fan_out_are_bounded():
             a.place(up, level)
         level = up
     a.place(1, level)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     with open_model(x_b(a.transmit()), name="f.x_b", limits=Limits(items=1000, tree_nodes=100)) as doc:
         assert doc.tree().truncated
         with pytest.raises(SldLimitError) as exc:
             doc.scene()
-    assert exc.value.detail["limit"] == "items" and time.perf_counter() - t0 < 30
+    assert exc.value.detail["limit"] == "items" and time.process_time() - t0 < 30
 
 
 def _fan(fan: int, levels: int, *, bad: bool = False) -> bytes:
@@ -717,7 +717,7 @@ def test_instances_that_place_a_part_many_times_cost_only_what_is_read(fan, leve
     would place before placing any, and the bodies need no paths, so a small file that
     places a box 10**10 times reads in moments, however often it is asked."""
     data = _fan(fan, levels)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     with open_model(data, name="f.x_b") as doc:
         summary = doc.summary()
         tree = doc.tree()
@@ -731,7 +731,7 @@ def test_instances_that_place_a_part_many_times_cost_only_what_is_read(fan, leve
                 with pytest.raises(SldLimitError) as exc:
                     doc.scene(prefer=prefer)
                 assert exc.value.detail == {"limit": "items"}
-    assert time.perf_counter() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 def test_a_scene_counts_what_it_would_place_and_leave_out():
@@ -962,8 +962,9 @@ def test_a_transmit_named_as_another_format_is_read_as_what_it_holds():
 # --------------------------------------------------------------------------- hostile transmits
 def _survives(data: bytes, name: str) -> str:
     """Open and read ``data`` fully: ``ok``, or the code of the SolidSeas error it raised.
-    Anything else fails the test."""
-    t0 = time.perf_counter()
+    Anything else fails the test. The bounds of this section are on processor time (the
+    reader starts no thread or process), so a loaded machine does not fail them."""
+    t0 = time.process_time()
     try:
         with open_model(data, name=name, limits=Limits(seconds=10)) as doc:
             doc.tree()
@@ -973,7 +974,7 @@ def _survives(data: bytes, name: str) -> str:
         out = "ok"
     except SolidSeasError as exc:
         out = exc.code
-    assert time.perf_counter() - t0 < 15
+    assert time.process_time() - t0 < 15
     return out
 
 
@@ -1008,9 +1009,9 @@ def test_huge_declared_lengths_fail_fast():
     (reals,) = [n for n in xt.nodes if n.type == REAL_VALUES]
     reals.count = 2**31 - 1  # three values follow
     for data, name in ((x_b(xt), "h.x_b"), (x_t(xt), "h.x_t")):
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         assert _survives(data, name) == "damaged_file"
-        assert time.perf_counter() - t0 < 5
+        assert time.process_time() - t0 < 5
 
 
 @pytest.mark.parametrize(
@@ -1062,13 +1063,13 @@ def test_time_and_cancellation():
         a.place(1, a.body(_shape(X.split_box, (0.01, 0.01, 0.01), 8)), t=(0.02 * k, 0, 0))
     with open_model(x_b(a.transmit()), name="s.x_b") as doc:
         doc.tree()  # parsed now, so the scene's time goes to the tessellation
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         with pytest.raises(SldLimitError) as exc:
             doc.scene(max_seconds=0.05)
-        assert exc.value.detail["limit"] == "seconds" and time.perf_counter() - t0 < within(2)
+        assert exc.value.detail["limit"] == "seconds" and time.process_time() - t0 < within(2)
         with pytest.raises(ReadCancelledError):
             doc.scene(cancelled=lambda: True)
-        t0 = time.perf_counter()
+        t0 = time.perf_counter()  # the wall clock, as max_seconds is: shares of it are deadlines below
         full = doc.scene(prefer="display")
         took = time.perf_counter() - t0
         assert full.truncated == () and full.counts["faces_done"] == 6 * n
@@ -1117,32 +1118,34 @@ def _boxes_transmit(encoding: str, n: int) -> tuple[bytes, str]:
 @pytest.mark.parametrize("encoding", ["text", "binary"])
 def test_a_parse_keeps_the_deadline_and_is_not_repeated_in_vain(encoding):
     """A 0.05 s deadline stops a parse well before its end. The transmit is made large
-    enough that its whole parse takes at least a quarter of a second on this machine,
-    and the stop is judged against half of that: a busy machine slows both alike, and
-    a fast one does not make the parse too short to stop inside."""
+    enough that its whole parse takes at least a quarter of a second of processor time on
+    this machine, and the stop is judged against half of that: a fast machine does not
+    make the parse too short to stop inside. Both are processor time (the parse starts no
+    thread or process), which a busy machine that keeps the process waiting does not add
+    to; the deadline itself is on the wall clock, which only stops the parse sooner."""
     n, boxes = 120, 120
     while True:
         data, name = _boxes_transmit(encoding, boxes)
         with open_model(data, name=name) as doc:
-            t0 = time.perf_counter()
+            t0 = time.process_time()
             doc.transmit()
-            whole = time.perf_counter() - t0
+            whole = time.process_time() - t0
         if whole >= 0.25 or boxes >= 8 * n:
             break
         boxes *= 2
     assert whole > 0.1  # long enough for the deadline to stop it well before the end
     with open_model(data, name=name, limits=Limits(seconds=0.05)) as doc:
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         with pytest.raises(SldLimitError) as exc:
             doc.tree()
         assert exc.value.detail == {"limit": "seconds"} and doc._xt is None  # not parsed: stopped inside it
-        assert time.perf_counter() - t0 < 0.05 + 0.5 * whole
+        assert time.process_time() - t0 < 0.05 + 0.5 * whole
         # a read with no more time is refused at once (its message says so); one with more parses
         for read in (doc.tree, lambda: doc.scene(max_seconds=0.05), lambda: doc.bodies(max_seconds=0.01)):
-            t0 = time.perf_counter()
+            t0 = time.process_time()
             with pytest.raises(SldLimitError, match="could not be parsed in 0.05 s") as exc:
                 read()
-            assert exc.value.detail == {"limit": "seconds"} and time.perf_counter() - t0 < within(0.05)
+            assert exc.value.detail == {"limit": "seconds"} and time.process_time() - t0 < within(0.05)
         assert len(doc.bodies(max_seconds=60)) == boxes and doc._xt is not None
     # a parse that ends after the deadline is kept, and its warnings given once
     with open_model(data, name=name) as doc:

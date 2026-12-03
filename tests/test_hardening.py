@@ -5,6 +5,7 @@ reproduces a problem found by review and checks that it stays fixed: a pointer
 cycle, a flood of fake directory records, quadratic string scans, decompression
 with no per-document budget, a batch that stopped at one bad file, output paths
 that aliased a SOLIDWORKS file, and a file handle that blocked replacing the file.
+The time bounds are on processor time: the code under test starts no thread or process.
 """
 
 import csv
@@ -47,9 +48,9 @@ def test_loop_cycle_is_reported_not_followed():
     xt = _box()
     loop = next(n for n in xt.nodes if n.tname == "LOOP")
     _set(xt, loop, "next", loop.index)
-    start = time.monotonic()
+    start = time.process_time()
     rep = ps.validate(xt)
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
     assert not rep["ok"] and any("pointer cycle" in e for e in rep["errors"])
 
 
@@ -105,10 +106,10 @@ def _eocd_flood(candidates: int) -> bytes:
 
 def test_eocd_flood_fails_fast():
     data = _eocd_flood(20_000)
-    start = time.monotonic()
+    start = time.process_time()
     with pytest.raises(SldFormatError):
         open_container(data)
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
 
 
 def _legacy_crafted(
@@ -155,10 +156,10 @@ def test_a_legacy_file_that_lies_about_its_mini_stream_fails_fast(label, tmp_pat
     path = tmp_path / "crafted.SLDPRT"
     path.write_bytes(data)
     for src, hold_open in ((data, False), (path, True)):  # whole bytes, and the listing's lazy reads
-        start = time.monotonic()
+        start = time.process_time()
         with open_container(src, hold_open=hold_open) as c, pytest.raises(SldFormatError, match="more than"):
             c.read("Header2")
-        assert time.monotonic() - start < 1.0, (label, hold_open)
+        assert time.process_time() - start < 1.0, (label, hold_open)
     # control: the same file before the lie reads normally
     plain = _legacy_crafted(LEGACY_LIES[label]["sector"])
     with open_container(plain) as c:
@@ -186,10 +187,10 @@ def _runaway_strings(units: int, prefix: bytes = b"") -> bytes:
 
 
 def test_header2_and_cusprops_scans_are_linear():
-    start = time.monotonic()
+    start = time.process_time()
     md.parse_header2(_runaway_strings(20_000))
     md.parse_cusprops(_runaway_strings(20_000, b"\x09\x00\x00\x00"))
-    assert time.monotonic() - start < 3
+    assert time.process_time() - start < 3
 
 
 def test_long_cstrings_count_as_no_string():

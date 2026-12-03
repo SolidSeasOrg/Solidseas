@@ -895,9 +895,9 @@ def test_an_indented_plan_counts_each_instance_once_however_its_tree_is_crafted(
 
     n = 450
     tree = SimpleNamespace(children=[node("sub", [node(f"p{i}-{j}") for j in range(n)]) for i in range(n)])
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     plan = bom_mod._plan_indented(tree)
-    assert time.perf_counter() - t0 < within(1.5)
+    assert time.process_time() - t0 < within(1.5)
     assert len(plan) == 1 + n * n
     assert (plan[0].item, plan[0].quantity, plan[0].total, plan[0].children_differ) == ("1", n, n, True)
     assert (plan[1].item, plan[1].quantity, plan[1].total) == ("1.1", 1, 1)
