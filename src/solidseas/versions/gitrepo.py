@@ -37,6 +37,7 @@ import os
 import re
 import stat
 import sys
+import time
 import unicodedata
 import zlib
 from collections import OrderedDict
@@ -49,6 +50,7 @@ from ..errors import (
     FormatNotSupportedError,
     LinkRefusedError,
     PathRefusedError,
+    SldLimitError,
     SolidSeasError,
     VersionUnavailableError,
 )
@@ -58,6 +60,10 @@ from ..resolve.names import fold
 GIT_FOLDER = ".git"
 DEFAULT_MAX_COMMITS = 20_000  # commits walked for one file's history
 MAX_DELTA_CHAIN = 10_000  # deltas between an object and its base (git writes at most 50 by default)
+# Seconds rebuilding one object from its chain of deltas may take: each delta may copy the
+# whole of its base, so a small pack can ask for hours of copying (second security review,
+# finding 74). A chain git wrote, 50 deltas of a 100 MB file, takes a few seconds.
+MAX_OBJECT_SECONDS = 30.0
 MAX_SMALL_FILE = 1 << 20  # HEAD, a loose reference, a .git file, commondir, config, alternates
 MAX_PACKED_REFS = 256 << 20
 MAX_SHALLOW = 64 << 20
@@ -657,6 +663,7 @@ class Repository:
         )
         self._cache: OrderedDict[str, tuple[str, bytes]] = OrderedDict()
         self._cache_bytes = 0
+        self.object_seconds = MAX_OBJECT_SECONDS  # the time budget of one object's chain of deltas
         self._commits: dict[str, Commit] = {}
         self._entries: OrderedDict[tuple[str, tuple[str, ...]], tuple[bytes, str] | None] = OrderedDict()
 
@@ -888,9 +895,20 @@ class Repository:
         # (cache key, entry bytes, where its delta starts, delta size), from the object down
         chain: list[tuple[str, bytes, int, int]] = []
         base: tuple[str, bytes] | None = None
+        deadline = time.monotonic() + self.object_seconds
+
+        def in_time() -> None:
+            if time.monotonic() > deadline:
+                raise SldLimitError(
+                    f"rebuilding a version from its chain of deltas took more than {self.object_seconds:g} s",
+                    detail={"limit": "seconds"},
+                )
+
         while base is None:
             if len(chain) > MAX_DELTA_CHAIN:
                 raise GitObjectError("a chain of deltas is too long")
+            if chain and not len(chain) % 256:  # an object stored whole has no chain to time
+                in_time()
             key = f"{pack.pack_path}\0{offset}"
             cached = self._cache.get(key)
             if cached is not None:
@@ -925,6 +943,7 @@ class Repository:
                 raise GitObjectError("a pack entry has an unknown type")
         kind, content = base
         for key, data, pos, size in reversed(chain):
+            in_time()  # one delta makes at most limit bytes, so the budget is overrun by one at most
             if size > (1 << 31):
                 raise GitObjectError("a delta is larger than SolidSeas reads")
             delta = _inflate(memoryview(data)[pos:], size, "a delta")
