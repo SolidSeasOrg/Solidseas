@@ -90,6 +90,8 @@ jobs:
         run: |
           $names = @(gh release view $env:TAG --json assets --jq '.assets[].name' --repo $env:GITHUB_REPOSITORY)
           if ($LASTEXITCODE -ne 0) { throw "gh could not list the files attached to $env:TAG" }
+          # every file attached, for the check of the release's files below
+          $names | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'attached.txt') -Encoding utf8
           if (@($names | Where-Object { $_ -like '*.zip' }).Count -eq 0) {
             "No extension packages are attached to $env:TAG, so this viewer is built without any and accepts none." |
               Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
@@ -102,6 +104,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "gh could not download the extension packages of $env:TAG" }
             "EXTENSIONS=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
+
+      # licenses/SOURCE.txt promises the source of the LGPL software (Qt, Qt for Python, and
+      # FFmpeg with the video package) beside every release, so the maintainer attaches it
+      # before publishing and checks the files with this script first (docs/guide/building.md,
+      # Making a release). A release without it is refused here, before anything is built.
+      - name: Check the release's files
+        run: |
+          if (-not (Test-Path -LiteralPath 'scripts\check-release-assets.py')) {
+            throw "$env:TAG predates scripts\check-release-assets.py, which this workflow needs to check its files"
+          }
+          New-Item -ItemType Directory -Force -Path 'dist\extensions' | Out-Null
+          $attached = Join-Path $env:RUNNER_TEMP 'attached.txt'
+          python scripts\check-release-assets.py dist\extensions --attached $attached --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "$env:TAG lacks files a release must carry; attach them, then run this workflow again" }
 
       - name: Check the extension packages against SHA256SUMS.txt
         if: env.EXTENSIONS == 'true'

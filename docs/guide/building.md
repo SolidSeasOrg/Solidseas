@@ -164,35 +164,45 @@ stops when the tag and the version differ.
    `scripts\build-extensions.ps1 -Venv .venv` (with `-FfmpegFolder`, `-FfmpegSource` and,
    if you have it, `-SolidCraftZip`). It writes the zips and their
    `SHA256SUMS.txt` to `dist\extensions`.
-3. Draft the release on GitHub for that commit's tag, and attach the zips and
-   `dist\extensions\SHA256SUMS.txt`, which the workflow checks them against.
-   Attach that file, which lists only the zips, rather than `dist\SHA256SUMS.txt`:
-   the workflow builds its own viewer, so a viewer hash from your build would
-   not match.
-4. Publish the release. The release workflow checks the zips, builds the
-   viewer and the installer to accept them, tests the installed viewer and
-   attaches the installer, `SolidSeasViewer.exe` and `BUNDLED-FILES.txt`. It
+3. Gather in one folder every file you will attach: the zips,
+   `dist\extensions\SHA256SUMS.txt`, and the source archives that
+   `licenses/SOURCE.txt` lists. Those are the Qt source
+   (`qt-everywhere-src-<Qt>.tar.xz`, or `qtbase-everywhere-src-<Qt>.tar.xz`) and
+   the Qt for Python source (`pyside-setup-everywhere-src-<Qt>.zip`) for every
+   release, and, with the video package, `ffmpeg-<FFmpeg>.tar.xz` and its `.asc`
+   from `packaging\ffmpeg\out`. The LGPL asks for the source in the same place as
+   the program, so every release carries them, wherever it is published. Then
+   run `python scripts\check-release-assets.py <folder>`: it names any archive
+   that is missing, for the Qt and FFmpeg versions this checkout builds. The
+   whole repository at the tag is the rest of the source: GitHub adds it to every
+   release as its "Source code" archives; elsewhere attach
+   `git archive --format=tar.gz --prefix=SolidSeas-<version>/ -o
+   SolidSeas-<version>-source.tar.gz v<version>` too (the sdist leaves out the
+   build scripts and the spec, so it is not enough).
+4. Draft the release on GitHub for that commit's tag, and attach the files of
+   that folder. Attach `dist\extensions\SHA256SUMS.txt`, which lists only the
+   zips, rather than `dist\SHA256SUMS.txt`: the workflow builds its own viewer,
+   so a viewer hash from your build would not match.
+5. Publish the release. The release workflow first checks the release's files
+   with the same script and stops, building nothing, when a source archive is
+   missing: attach it and run the workflow again by hand (Actions > Release
+   installer > Run workflow). It then checks the zips, builds the viewer and
+   the installer to accept them, tests the installed viewer and attaches the
+   installer, `SolidSeasViewer.exe`, `BUNDLED-FILES.txt` and `SOURCE.txt`. It
    then replaces the `SHA256SUMS.txt` you attached with one list for the whole
    release: the installer under both its names, `SolidSeasViewer.exe` and the
    zips. Check that the release's `SHA256SUMS.txt` names the installer once the
    workflow has finished.
-5. If you attach packages after publishing, replace the release's
+6. If you attach packages after publishing, replace the release's
    `SHA256SUMS.txt` with a `dist\extensions\SHA256SUMS.txt` that lists every
-   zip the release carries (the workflow's list does not name the new ones).
-   Then run the workflow again by hand for the tag (Actions > Release
-   installer > Run workflow), so the viewer accepts them and the list covers
+   zip the release carries (the workflow's list does not name the new ones),
+   and attach FFmpeg's source with the video package. Then run the workflow
+   again by hand for the tag, so the viewer accepts them and the list covers
    them.
-6. Attach to the same release, beside the program and the packages, the source
-   archives that `licenses/SOURCE.txt` lists: the whole repository at the tag
-   (`git archive --format=tar.gz --prefix=SolidSeas-<version>/ -o
-   SolidSeas-<version>-source.tar.gz v<version>`, which a host that adds a
-   source archive to each release, as GitHub does, makes for you; the sdist
-   leaves out the build scripts and the spec, so it is not enough), the Qt and Qt for
-   Python source archives, and, with the video package, `ffmpeg-<version>.tar.xz`
-   and its `.asc` from `packaging\ffmpeg\out`. The LGPL asks for the source in
-   the same place as the program, so every release carries them, wherever it is
-   published. The release workflow attaches `SOURCE.txt` itself. When the bundled
-   Qt or FFmpeg version changes, update `SOURCE.txt` and the notices to match.
+
+When the bundled Qt or FFmpeg version changes, update `SOURCE.txt` and the
+notices to match. The workflow, run by hand for a tag made before
+`scripts/check-release-assets.py` existed, stops at that check.
 
 ## The viewer's self-test
 

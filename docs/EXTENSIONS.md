@@ -191,7 +191,9 @@ mesh children are Python worker processes of another kind and keep their own run
   be any file downloaded to the same folder, nor one `SOLIDSEAS_SWBRIDGE` names. A source
   checkout still takes `SOLIDSEAS_SWBRIDGE` and `dist\SolidSeas.SwBridge.exe`, which
   `-WithBridge` still builds.
-- A release publishes the core executable, one zip per extension and `SHA256SUMS.txt`.
+- A release publishes the core executable, one zip per extension, `SHA256SUMS.txt` and the
+  source archives `licenses/SOURCE.txt` lists; the release workflow builds nothing for a
+  release that lacks them (`scripts/check-release-assets.py`).
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
 
