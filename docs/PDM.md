@@ -83,6 +83,11 @@ with the catalog cleared.
 | `pdm library ...` | `candidates`, `add`, `list`, `use`, `updates`, `update`, `edit` (section 6). |
 
 Every command takes `--json`, the same envelope as the rest of the command line.
+`checkin` and `scan` end with exit code 4 when a file could not be stored or a folder
+could not be looked at (`failed`, or `skipped` for a reason other than a link), and
+`status` when a folder or file could not be looked at; everything else is still
+stored or reported. A scheduled scan that left something out is then not taken for
+a good one.
 
 ## 5. Self-contained check
 

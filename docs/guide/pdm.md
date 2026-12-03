@@ -92,6 +92,12 @@ solidseas pdm scan D:\CAD
 when nothing changed, so it is safe to run every hour from Task Scheduler. A file
 saved in SOLIDWORKS and never checked in still gets its earlier versions this way.
 
+When a file could not be stored (SOLIDWORKS or another program had it open, or you
+may not read it) or a folder could not be looked at, `scan` and `checkin` still store
+everything else, list what they left out, and end with exit code 4 instead of 0, so a
+scheduled task shows the run as failed. `status` ends with 4 too when it could not
+look at a folder. Run the scan again once the file is closed.
+
 The first scan of a large library stores every file and can take a while. It prints a
 line every few seconds saying how many files it has stored so far. If it is stopped
 part way, or the computer goes off, run it again: it carries on with the files it had

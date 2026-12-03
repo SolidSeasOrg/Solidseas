@@ -10,6 +10,7 @@ while the project takes shape.
 
 - `pdm library add` takes a file below a folder whose name starts with a dot, such as `.old`, and `pdm library use --to` may name one, as the rest of the PDM already tracks them. A program's own folder, such as `.git`, is still refused, and with `skip_hidden` so is every dot name. The Library window says why when it refuses one.
 - `pdm restore --as` accepts a new name that starts with a dot.
+- `pdm checkin` and `pdm scan` end with exit code 4 when a file could not be stored (open in another program, or not readable) or a folder could not be looked at, and `pdm status` when it could not look at a folder, so a scheduled scan that left files out no longer reports success. Everything else is still stored.
 
 ## [0.2.611] - 2026-11-17
 

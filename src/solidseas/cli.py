@@ -3393,6 +3393,14 @@ def _say_counts(counts: dict[str, int]) -> str:
     return ", ".join(f"{counts[k]:,} {_PDM_WORDS[k]}" for k in ("new", "changed", "gone", "unchanged"))
 
 
+def _pdm_partial(data: dict[str, Any]) -> int:
+    """Exit code 4 when a file could not be stored, or a file or folder could not be
+    looked at, so a scheduled scan that left something out does not pass for a good one.
+    A link, which is never followed by design, does not count."""
+    left_out = data["failed"] or any(s["reason"] != "link" for s in data["skipped"])
+    return EXIT_PARTIAL if left_out else EXIT_OK
+
+
 def _say_skipped(skipped: list[dict[str, Any]]) -> None:
     for s in skipped:
         reason = "a link, never followed" if s["reason"] == "link" else s["reason"].replace("_", " ")
@@ -3429,7 +3437,7 @@ def _pdm_status(args: argparse.Namespace) -> int:
             _say(f"{_PDM_WORDS[f.state]:<10}{f.path}")
         _say_skipped(st.skipped)
         _say(_say_counts(st.counts))
-    return _pdm_done(args, vault, st.data())
+    return _pdm_done(args, vault, st.data(), _pdm_partial({"failed": [], "skipped": st.skipped}))
 
 
 def _pdm_projects(args: argparse.Namespace) -> int:
@@ -3510,7 +3518,7 @@ def _pdm_checkin(args: argparse.Namespace) -> int:
     data = result.data()
     if not args.json:
         _say_checkin(data, scan=False)
-    return _pdm_done(args, vault, data)
+    return _pdm_done(args, vault, data, _pdm_partial(data))
 
 
 def _pdm_scan(args: argparse.Namespace) -> int:
@@ -3520,7 +3528,7 @@ def _pdm_scan(args: argparse.Namespace) -> int:
     data = vault.scan(args.path, progress=_StoreProgress(args)).data()
     if not args.json:
         _say_checkin(data, scan=True)
-    return _pdm_done(args, vault, data)
+    return _pdm_done(args, vault, data, _pdm_partial(data))
 
 
 def _pdm_log(args: argparse.Namespace) -> int:

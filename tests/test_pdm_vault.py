@@ -759,6 +759,42 @@ def test_plain_words(capsys, lib):
     assert part.read_text() == "bracket one"
 
 
+def test_a_file_left_out_ends_with_exit_code_4(capsys, lib, monkeypatch):
+    """A check-in or scan that could not store a file, or a status that could not look
+    at a folder, ends with exit code 4, so a scheduled scan that left something out is
+    noticed. The rest is stored."""
+    run(capsys, "pdm", "init", str(lib))
+    real = snapstore.SnapshotStore._copy_or_error
+
+    def locked(self, full, *rest):
+        if full.endswith("plate.step"):
+            return PermissionError(13, "the file is in use", full)
+        return real(self, full, *rest)
+
+    monkeypatch.setattr(snapstore.SnapshotStore, "_copy_or_error", locked)
+    code, env = run(capsys, "pdm", "scan", str(lib))
+    data = check(env, "pdm_result")["checkin"]
+    assert (
+        code == 4 and data["stored"] == 2 and [f["path"] for f in data["failed"]] == ["Jobs/1042/plate.step"]
+    )
+    code, env = run(capsys, "pdm", "checkin", str(lib), "-m", "again")
+    assert code == 4 and check(env, "pdm_result")["checkin"]["failed"]
+    monkeypatch.undo()
+    code, env = run(capsys, "pdm", "scan", str(lib))
+    assert code == 0 and check(env, "pdm_result")["checkin"]["stored"] == 1
+    real_scandir = os.scandir
+
+    def unreadable(path):
+        if os.fspath(path).endswith("1043"):
+            raise PermissionError(13, "Permission denied", os.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", unreadable)
+    code, env = run(capsys, "pdm", "status", str(lib))
+    data = check(env, "pdm_result")["status"]
+    assert code == 4 and data["skipped"] == [{"path": "Jobs/1043", "reason": "permission_denied"}]
+
+
 def test_an_unknown_action_is_a_usage_error(capsys):
     code, env = run(capsys, "pdm", "nope")
     assert code == 2 and check(env, "error")["code"] == "invalid_argument"
