@@ -459,12 +459,14 @@ def test_the_release_accepts_its_own_extension_packages_before_it_builds_the_vie
     build = "Build the installer"
     assert names.index(fetch) < names.index(check) < names.index(accept) < names.index(build)
     assert names.index(build) < names.index("Build the single-file viewer and run its self-test")
-    # only the zips: a list attached beside them is the same hand's, so it decides nothing
-    assert (
-        "gh release download $env:TAG --pattern '*.zip' --dir dist\\extensions --repo $env:GITHUB_REPOSITORY"
-        in _step(fetch)
-    )
-    assert "SHA256SUMS" not in without_comments(_step(fetch))
+    # Only this version's packages: a list attached beside them is the same hand's, so it
+    # decides nothing, and the Qt for Python source every release carries
+    # (pyside-setup-everywhere-src-<Qt>.zip) is a zip but no package.
+    packages = '"*-$env:VERSION.zip"'
+    download = f"gh release download $env:TAG --pattern {packages} --dir dist\\extensions"
+    assert download in _step(fetch)
+    assert f"Where-Object {{ $_ -like {packages} }}" in _step(fetch)
+    assert "'*.zip'" not in _step(fetch) and "SHA256SUMS" not in without_comments(_step(fetch))
     # a release with no packages still builds, and says so in the job summary
     assert "GITHUB_STEP_SUMMARY" in _step(fetch) and "EXTENSIONS=false" in _step(fetch)
     # every release is checked, with packages or without: the zips against the tagged

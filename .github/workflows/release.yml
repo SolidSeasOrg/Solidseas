@@ -94,14 +94,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "gh could not list the files attached to $env:TAG" }
           # every file attached, for the check of the release's files below
           $names | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'attached.txt') -Encoding utf8
-          if (@($names | Where-Object { $_ -like '*.zip' }).Count -eq 0) {
+          # The packages are this version's <id>-<version>.zip files. The Qt for Python source
+          # (pyside-setup-everywhere-src-<Qt>.zip) is a zip too, and no package; a zip of another
+          # version is not fetched, and the check below refuses it by its name.
+          if (@($names | Where-Object { $_ -like "*-$env:VERSION.zip" }).Count -eq 0) {
             "No extension packages are attached to $env:TAG, so this viewer is built without any and accepts none." |
               Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             "EXTENSIONS=false" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
           else {
             New-Item -ItemType Directory -Force -Path 'dist\extensions' | Out-Null
-            gh release download $env:TAG --pattern '*.zip' --dir dist\extensions --repo $env:GITHUB_REPOSITORY
+            gh release download $env:TAG --pattern "*-$env:VERSION.zip" --dir dist\extensions --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw "gh could not download the extension packages of $env:TAG" }
             "EXTENSIONS=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
