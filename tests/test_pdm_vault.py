@@ -479,6 +479,54 @@ def test_a_failure_part_way_leaves_no_record_without_its_object_and_a_rerun_comp
     assert len(store_state(lib)[0]) == 10 and len(objects(lib)) == 8
 
 
+def test_storing_reads_only_each_file_s_newest_record(lib, monkeypatch):
+    """A file with a long history is compared with its newest version without every
+    version's record being read."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    for n in range(5):
+        write(part, f"bracket {n}")
+        bump(part, n + 1)
+        vault.scan()
+    monkeypatch.setattr(
+        snapstore.SnapshotStore, "snapshots", lambda self, path: pytest.fail("every record was read")
+    )
+    write(part, "bracket 2")  # content a version already has, but not the newest
+    bump(part, 9)
+    write(lib / "Jobs" / "1042" / "plate.step", "plate one")  # what the newest version holds
+    bump(lib / "Jobs" / "1042" / "plate.step", 9)
+    data = vault.scan().data()
+    assert data["stored"] == 1 and [f["path"] for f in data["files"] if f["stored"]] == [
+        "Jobs/1042/bracket.sldprt"
+    ]
+
+
+def test_content_another_program_stored_meanwhile_is_not_stored_again(lib, monkeypatch):
+    """Two check-ins of the same files at once: the second to write its records finds
+    the first's, so each file still has one version, which both check-ins name."""
+    vault = pdm.init(lib)
+    real = pdm.VaultStore._mark_begin
+    other: list = []
+
+    def meanwhile(self, keys):
+        if not other:  # the other program stores the same files just before these records
+            other.append(None)
+            other[0] = pdm.open(lib).checkin([lib / "Jobs"], "the other program")
+        return real(self, keys)
+
+    monkeypatch.setattr(pdm.VaultStore, "_mark_begin", meanwhile)
+    mine = vault.checkin([lib / "Jobs"], "mine")
+    monkeypatch.undo()
+    theirs = other[0]
+    assert theirs.data()["stored"] == 3 and mine.data()["stored"] == 0
+    assert {f.path: f.snapshot for f in mine.checkin.files} == {
+        f.path: f.snapshot for f in theirs.checkin.files
+    }
+    assert len(store_state(lib)[0]) == 3  # one record per file
+    log = vault.log(lib / "Jobs" / "1042" / "bracket.sldprt")
+    assert [(v["number"], v["note"]) for v in log["versions"]] == [(1, "the other program")]
+
+
 def test_a_copy_that_cannot_be_flushed_is_not_stored(lib, monkeypatch):
     vault = pdm.init(lib)
 
@@ -869,6 +917,7 @@ def test_status_reads_the_cache_not_every_record(lib, monkeypatch):
     assert vault.status().counts == {"new": 0, "changed": 0, "gone": 0, "unchanged": 4}
     assert reads == []
     vault.restore(lib / "Jobs" / "1042" / "bracket.sldprt", "v1")
+    reads.clear()  # storing compares the file with its newest record; the status reads none
     assert vault.status().counts["unchanged"] == 4 and reads == []
     log = vault.log(lib / "Jobs" / "1042" / "bracket.sldprt")
     (bracket,) = [f for f in vault.status(unchanged=True).files if f.path == "Jobs/1042/bracket.sldprt"]

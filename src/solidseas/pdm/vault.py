@@ -155,6 +155,11 @@ class VaultStore(snapstore.SnapshotStore):
             return None
         return self._newest_in(os.path.join(self.root, "files", key), key)
 
+    def newest_of(self, path: str) -> snapstore.Snapshot | None:
+        """The newest snapshot of the file at ``path``, from its newest records alone, so
+        storing a file with a long history does not read every version's record."""
+        return self.newest(self.key_of(self.recorded_path(path)))
+
     def _newest_in(self, folder: str, key: str) -> snapstore.Snapshot | None:
         """As :meth:`newest`, for a record folder already checked to be no link."""
         try:

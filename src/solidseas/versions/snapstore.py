@@ -321,6 +321,12 @@ class SnapshotStore:
         out.sort(key=lambda s: (s.taken, s.record))
         return out
 
+    def newest_of(self, path: str) -> Snapshot | None:
+        """The newest snapshot of the file at ``path``, None when it has none. The vault's
+        store reads only the newest records (:meth:`VaultStore.newest`)."""
+        existing = self.snapshots(path)
+        return existing[-1] if existing else None
+
     def object_path(self, sha256: str) -> str:
         if not _SHA256.match(sha256):
             raise InvalidArgumentError("not a SHA-256", detail={"parameter": "sha256"})
@@ -507,9 +513,9 @@ class SnapshotStore:
                         alias[i] = planned[key][1]
                         continue
                     if key not in planned:
-                        existing = self.snapshots(c.full)
-                        if existing and existing[-1].sha256 == c.sha:
-                            results[i] = (existing[-1], False)
+                        newest = self.newest_of(c.full)
+                        if newest is not None and newest.sha256 == c.sha:
+                            results[i] = (newest, False)
                     if c.sha not in place and not self._known_intact(c.sha, c.size, verified):
                         if c.tmp is None:  # left out only for an intact object, so not expected
                             raise SnapshotDamagedError("the stored copy changed while the file was read")
@@ -557,8 +563,16 @@ class SnapshotStore:
                     for i in to_write:
                         results[i] = exc
                     to_write = []
+            attempted = False  # whether a record was created, or tried
             for i in to_write:
                 c = copies[i]
+                try:  # another program may have stored the same content since step 2
+                    newest = self.newest_of(c.full)
+                except (OSError, SolidSeasError):
+                    newest = None
+                if newest is not None and newest.sha256 == c.sha:
+                    results[i] = (newest, False)
+                    continue
                 snap = Snapshot(
                     secrets.token_hex(6),
                     datetime.datetime.now(datetime.UTC),
@@ -570,6 +584,7 @@ class SnapshotStore:
                     __version__,
                     "",
                 )
+                attempted = True
                 try:
                     snap = self._write_record(c.full, snap)
                 except (OSError, SolidSeasError) as exc:
@@ -594,7 +609,7 @@ class SnapshotStore:
                     written = []
             if mark is not None:
                 marks.append(mark)
-                if written:
+                if written or not attempted:  # flushed, or nothing written at all
                     self._mark_end(mark)
             for i, j in alias.items():
                 results[i] = (results[j][0], False) if isinstance(results[j], tuple) else results[j]
