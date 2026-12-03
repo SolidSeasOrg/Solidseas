@@ -16,6 +16,7 @@ from solidseas.drawing import settings as S
 from solidseas.drawing import types as T
 from solidseas.drawing.types import DrawingOptions, FrameCell
 from solidseas.errors import InvalidArgumentError, UnsupportedOperationError
+from support import within
 
 TODAY = "2026-10-04"
 
@@ -390,11 +391,16 @@ def test_an_edit_lays_out_quickly():
     stages = {"source": lambda part, **_k: _Source("PLATE.SLDPRT"), "model": lambda bodies, **_k: m}
     d = pipeline.run("PLATE.SLDPRT", stages=stages, options=DrawingOptions(units="mm")).drawing
     loc = next(x for x in d.dimensions if x.role == "feature_location")
-    t0 = time.perf_counter()
-    removed, _c = edit.remove(d, loc.id)
-    took = time.perf_counter() - t0
+    took = []
+    for _ in range(3):
+        t0 = time.thread_time()
+        removed, _c = edit.remove(d, loc.id)
+        took.append(time.thread_time() - t0)
     assert len(d.dimensions) >= 190 and dim(removed, loc.key).state == "removed"
-    assert took < 0.9  # the target is 0.3 s (21 item 6); measured about 0.25 s here
+    # The edit's own processor time, the fastest of three tries: on a shared machine the
+    # clock also counts waiting for a core, and a busy neighbour on the core can double
+    # a single try's processor time. The target is 0.3 s (21 item 6).
+    assert min(took) < within(0.3)
 
 
 def test_a_released_drawing_refuses_every_edit():
