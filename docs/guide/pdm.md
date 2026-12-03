@@ -256,7 +256,8 @@ solidseas pdm library edit SS-00001 --number BOLT-M6-20
 with it as an alias: `SS-00001` still finds the item, the copies made under it stay
 linked to it, and no other item can take it. `list` shows each item's earlier
 numbers. The change is kept as a new record beside the item's own, which is never
-rewritten, like the rest of the vault.
+rewritten, like the rest of the vault. Run from outside the library, name a folder in
+it after the options or before them: `pdm library edit SS-00001 -d "M6 bolt" D:\CAD`.
 
 ## Find a project
 

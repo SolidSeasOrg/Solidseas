@@ -21,6 +21,7 @@ while the project takes shape.
 - The Library window opens quicker when its items have many copies: each item's versions are numbered once, not once per copy. With 1,200 copies, listing them took 1.2 seconds and now takes 0.14.
 - An error in `vault.json` names the file's full path and says nothing was changed, instead of "vault.json: vault.json is not valid JSON".
 - `pdm projects --limit` refuses 0 and negative numbers; `--limit -1` used to list every project but one.
+- `pdm library edit ITEM -d X PATH` works with the library's folder after the options. It used to stop with "unrecognized arguments" unless PATH came straight after ITEM. Every `pdm library` action now takes its arguments before, between or after the options.
 
 ### Security
 
