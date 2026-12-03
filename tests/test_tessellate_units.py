@@ -157,6 +157,151 @@ def test_the_scans_a_crafted_face_can_make_long_stop_at_the_time_limit():
         tri._is_ear(ctx, head)  # a convex ear looks at every other ring point
 
 
+def _plate(holes: int, shape: str, layout: str, seed: int = 0):
+    """A rectangular plate with ``holes`` holes, round (16 sides) or square, in a grid or
+    scattered on a lattice (so that holes share rows and columns of points exactly), or in
+    one row, each either way round: ``(xy, outer, hole rings, point ids)``."""
+    rng = random.Random(seed)
+    cols = math.ceil(math.sqrt(holes))
+    rows = math.ceil(holes / cols)
+    if layout == "grid":
+        spots = [(i, j) for i in range(cols) for j in range(rows)][:holes]
+    elif layout == "row":  # each hole bridged to the one before it, nested ever deeper
+        spots = [(i, 0) for i in range(holes)]
+    else:
+        spots = rng.sample([(i, j) for i in range(2 * cols) for j in range(2 * rows)], holes)
+    w = max(i for i, _ in spots) + 1
+    h = max(j for _, j in spots) + 1
+    outer = [(float(x), 0.0) for x in range(w)] + [(float(w), float(y)) for y in range(h)]
+    outer += [(float(x), float(h)) for x in range(w, 0, -1)] + [(0.0, float(y)) for y in range(h, 0, -1)]
+    rings = [outer]
+    for k, (i, j) in enumerate(spots):
+        cx, cy = i + 0.5, j + 0.5
+        if shape == "round":
+            corners = [(0.3 * math.cos(math.pi * t / 8), 0.3 * math.sin(math.pi * t / 8)) for t in range(16)]
+        else:
+            corners = [(-0.25, -0.25), (0.25, -0.25), (0.25, 0.25), (-0.25, 0.25)]
+        ring = [(cx + dx, cy + dy) for dx, dy in corners]
+        rings.append(ring[::-1] if k % 2 else ring)
+    xy, idx = [], []
+    for r in rings:
+        idx.append(list(range(len(xy), len(xy) + len(r))))
+        xy.extend(r)
+    return xy, idx[0], idx[1:], list(range(len(xy)))
+
+
+def _bridged_both_ways(monkeypatch, xy, outer, holes, pid):
+    """earcut's result with the bridges found by walking the ring, then through the grid."""
+    monkeypatch.setattr(tri, "_GRID_HOLES", 10**9)
+    walked = tri.earcut(xy, outer, holes, pid, Clock(60))
+    monkeypatch.setattr(tri, "_GRID_HOLES", 1)
+    return walked, tri.earcut(xy, outer, holes, pid, Clock(60))
+
+
+@pytest.mark.parametrize("shape", ["round", "square"])
+@pytest.mark.parametrize("layout", ["grid", "scattered", "row"])
+def test_many_holes_are_bridged_through_the_grid_exactly_as_by_walking(monkeypatch, shape, layout):
+    """From a few holes on, the bridges are found through a grid of the merged ring rather
+    than by walking all of it for each hole. The triangles are the walk's, one for one, and
+    cover the plate with every point used."""
+    xy, outer, holes, pid = _plate(60, shape, layout)
+    walked, gridded = _bridged_both_ways(monkeypatch, xy, outer, holes, pid)
+    assert gridded == walked and gridded[1]
+    rings = [outer, *holes]
+    assert tri.check(xy, rings, gridded[0], 1e-12)
+    assert {i for t in gridded[0] for i in t} == {i for r in rings for i in r}
+    assert len(gridded[0]) == len(xy) + 2 * len(holes) - 2  # n points, h holes: n + 2h - 2
+
+
+def _touching(rng):
+    """Holes on a small lattice where the walk takes the first of equal candidates: corners
+    shared by holes and with the outer ring, points on another ring's side, single points,
+    a ring's leftmost point level with points of the rings left of it."""
+    W = rng.choice([8, 12])
+    step = rng.choice([1, 2, W])
+    outer = [(x, 0) for x in range(0, W, step)] + [(W, y) for y in range(0, W, step)]
+    outer += [(x, W) for x in range(W, 0, -step)] + [(0, y) for y in range(W, 0, -step)]
+    rings = [outer]
+    for i in range(1, W // 2):
+        for j in range(1, W // 2):
+            x, y = 2 * i, 2 * j
+            pick = rng.random()
+            if pick < 0.3:
+                ring = [(x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)]  # diamonds meeting at corners
+            elif pick < 0.55:
+                ring = [(x - 0.5, y - 0.5), (x + 0.5, y - 0.5), (x + 0.5, y + 0.5), (x - 0.5, y + 0.5)]
+            elif pick < 0.7:
+                ring = [(x, y)]
+            elif pick < 0.85:
+                ring = [(x - 1, y), (x, y - 0.5), (x, y + 0.5)]  # its leftmost point on a neighbour
+            else:
+                continue
+            rings.append(ring[::-1] if rng.random() < 0.5 else ring)
+    if step <= 2 and rng.random() < 0.5:
+        rings.append([(0, 2), (0.5, 2.5), (0.5, 1.5)])  # on an outer ring point
+    if rng.random() < 0.3:  # on an outer ring side, between its points: no valid triangulation
+        rings.append([(0, W - 0.5), (0.5, W - 0.25), (0.5, W - 0.75)])
+    return rings
+
+
+def test_bridges_through_the_grid_break_ties_as_the_walk_does(monkeypatch):
+    """Lattice polygons whose holes touch each other and the outer ring: whatever the walk
+    gives (a valid triangulation, or an incomplete one where the rings meet badly), the
+    grid gives the same, triangle for triangle."""
+    rng = random.Random(7)
+    done = 0
+    for _ in range(40):
+        rings = _touching(rng)
+        for one_id_a_place in (True, False):
+            xy, pid, idx, ids = [], [], [], {}
+            for r in rings:
+                idx.append(list(range(len(xy), len(xy) + len(r))))
+                for p in r:
+                    xy.append(p)
+                    pid.append(ids.setdefault(p, len(ids)) if one_id_a_place else len(pid))
+            walked, gridded = _bridged_both_ways(monkeypatch, xy, idx[0], idx[1:], pid)
+            assert gridded == walked
+            done += walked[1] and tri.check(xy, idx, walked[0])
+    assert done >= 10  # some of them valid triangulations too
+
+
+def test_the_grid_handles_flat_input_and_leaves_coordinates_that_are_not_finite_to_the_walk(monkeypatch):
+    flat = [(float(i), 0.0) for i in range(30)]
+    holes = [[10 + 2 * j, 11 + 2 * j] for j in range(10)]
+    upright = [(y, x) for x, y in flat]
+    for xy in (flat, upright):
+        walked, gridded = _bridged_both_ways(monkeypatch, xy, list(range(10)), holes, list(range(30)))
+        assert gridded == walked
+    xy, outer, holes, pid = _plate(9, "square", "grid")
+    xy[holes[3][0]] = (math.nan, 0.5)
+    ctx = tri._Ctx(pid, Clock(5), 10**6)
+    o = tri._linked(xy, outer, True, pid)
+    assert tri._grid_for(ctx, o, [tri._linked(xy, h, False, pid) for h in holes]) is None
+
+
+def test_bridging_many_holes_grows_about_as_the_points_do(monkeypatch):
+    """The work of bridging, counted in clock ticks (deterministic, unlike a timing): four
+    times the holes is about four times the work, where walking the whole ring for each
+    hole made it about sixteen."""
+
+    class Counting(Clock):
+        def tick(self, k: int = 1) -> None:
+            self.total += k
+
+    def bridging_ticks(holes: int) -> int:
+        xy, outer, rings, pid = _plate(holes, "round", "grid")
+        clock = Counting(60)
+        clock.total = 0
+        tri.earcut(xy, outer, rings, pid, clock)
+        return clock.total
+
+    monkeypatch.setattr(tri, "_earcut_linked", lambda ctx, ear, passno, depth=0: True)  # bridging only
+    small, large = bridging_ticks(100), bridging_ticks(400)
+    assert large < 6 * small, (small, large)
+    monkeypatch.setattr(tri, "_GRID_HOLES", 10**9)
+    assert bridging_ticks(400) > 12 * bridging_ticks(100)  # the walk, for comparison
+
+
 def test_a_skipped_boundary_point_is_put_back_into_the_triangles():
     xy = [(0, 0), (1, 0), (2, 0), (1, 1)]
     tris = [(0, 2, 3)]  # (1, 0) lies on the chord 0-2 and is used by no triangle
