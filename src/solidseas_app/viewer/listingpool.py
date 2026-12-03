@@ -24,6 +24,10 @@ fails as a whole (a document that hangs past the deadline, a worker that crashes
 answer too long) or a document in it runs out of memory, each of those documents is
 read again alone, so a bad file costs its own entry only.
 
+The details panel reads the SOLIDWORKS document the person selects in these workers
+too (:data:`DETAILS_JOB`, :func:`.reading.read_document_pooled`), each read by itself:
+a call waits only for the batches already waiting for a worker.
+
 The window starts the pool once it shows (:meth:`ListingPool.start`, in a thread of
 its own, so the window never waits for it), and it ends with the window. Each worker
 imports the jobs' module, and with it Qt, as it starts: started ahead, the first
@@ -43,7 +47,14 @@ from solidseas.workers import WorkerResult
 from .modelpool import MEMORY_MB, TIMEOUT_S, ModelPool
 
 JOB = "viewer_listing_entries"
-JOBS = {JOB: "solidseas_app.viewer.listingjobs:entries"}  # not imported here: the workers import it
+DETAILS_JOB = "viewer_document_details"
+JOBS = {  # not imported here: the workers import them
+    JOB: "solidseas_app.viewer.listingjobs:entries",
+    DETAILS_JOB: "solidseas_app.viewer.listingjobs:details",
+}
+# The deadline of a details call that reads an assembly's references and BOM, which open
+# other files: the REST service's for a BOM. Every other call has the pool's.
+DETAILS_SECONDS = 120.0
 WORKERS = max(2, min(4, (os.cpu_count() or 2) // 2))
 BATCH = 4  # documents a worker reads at once
 MAX_BATCH = 16
@@ -139,6 +150,11 @@ class ListingPool:
     def worker_pids(self) -> list[int]:
         return self.pool.worker_pids()
 
+    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None) -> WorkerResult:
+        """Run ``job`` in a worker by itself (:meth:`.ModelPool.call`): the details panel's
+        reads (:data:`DETAILS_JOB`)."""
+        return self.pool.call(job, params, timeout=timeout)
+
     def start(self) -> threading.Thread:
         """Start the workers now, in a thread of their own, unless they run: what the first
         call would do, done ahead so the first listing finds them ready. Returns the thread;
@@ -231,4 +247,14 @@ class Reader:
         return self._pool.read({**params, "thumb": self.thumb}, timeout=timeout)
 
 
-__all__ = ["BATCH", "JOB", "JOBS", "WORKERS", "ListingPool", "Reader", "Thumbnail"]
+__all__ = [
+    "BATCH",
+    "DETAILS_JOB",
+    "DETAILS_SECONDS",
+    "JOB",
+    "JOBS",
+    "WORKERS",
+    "ListingPool",
+    "Reader",
+    "Thumbnail",
+]

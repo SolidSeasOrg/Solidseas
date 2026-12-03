@@ -107,7 +107,9 @@ not wait for them. You can select, sort and filter while the list fills in.
 When you cancel a listing, the documents it had not read yet say "Not read,
 listing stopped" and are read when you select one.
 
-The viewer never reads a folder's SOLIDWORKS documents in its own process. If
+The details of the document you select are read in the same processes: the
+panel says Reading on each tab until they come. The viewer never reads a
+SOLIDWORKS document in its own process to list or show it. If
 the worker processes cannot start (a security product that blocks them, say),
 each document's Status says "Not read: workers did not start" and the status bar
 says why, once. The viewer tries to start them again 30 seconds later: press F5

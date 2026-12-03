@@ -132,7 +132,6 @@ from PySide6.QtWidgets import (
 from solidseas import __version__
 from solidseas.bom import TYPE_NAMES as BOM_TYPE_NAMES
 from solidseas.listing import PENDING
-from solidseas.resolve import IndexCache
 from solidseas.trademarks import DISCLAIMER
 
 from . import experimental, listingpool, navigate, opening, printing, reading
@@ -545,9 +544,9 @@ class MainWindow(QMainWindow):
         self._history: list[Place] = []
         self._f3d: tuple[str] | None = None  # where F3D is ("" when not found), once looked for
         self._pending_go: tuple[Any, ...] | None = None  # (generation, request...) waiting for references
+        self._rereading = 0  # another configuration's sections still being read
         self._restore: list[Any] | None = None  # [generation, Place, configuration asked for]
         self._pending_select: str | None = None
-        self._cache = IndexCache()
         self._folder_epoch = 0  # a new one each time a folder is opened: the mesh process indexes it again
         self._listed = 0
         # Why the listing's workers did not start, when the shown rows say they did not
@@ -1548,7 +1547,6 @@ class MainWindow(QMainWindow):
             self.projects.set_current(folder)  # marks the opened project in the Projects view
         self.connector.folder_opened(folder)  # the local API, when on, follows the open folder
         self._pending_select = select
-        self._cache = IndexCache()
         self._folder_epoch += 1
         self._generation += 1
         self._entry = None
@@ -2007,21 +2005,30 @@ class MainWindow(QMainWindow):
             self.detailsFinished.emit(self._generation)
             return
         self.details.begin(entry, path, **(apart or {}))
-        model_file = self.details.model_file  # a file of another format: read in the worker pool
+        # A file of another format is read in the model pool, a SOLIDWORKS document in the
+        # listing's: never in this process (security review, finding 73).
+        model_file = self.details.model_file
         # The index holds every format the list shows; Where Used says when one is not indexed.
         self.where_used.document_shown(entry, source, apart, model_format=self._model_format(entry))
         self.file_history.document_shown(entry, source)
         self._update_actions()
-        gen, cache = self._generation, self._cache
+        gen, key = self._generation, self._index_key
         within, nested = source.within, source.nested
-        pool, cap = self.models, self.settings.triangle_cap
+        pool, documents, cap = self.models, self.listing_workers, self.settings.triangle_cap
         outside = not self.settings.references_inside_only
 
         def sections(cancelled):
             if model_file:
                 return reading.read_model(path, folder, pool, within=within, cap=cap, cancelled=cancelled)
-            return reading.read_document(
-                path, folder, cache=cache, cancelled=cancelled, within=within, nested=nested, outside=outside
+            return reading.read_document_pooled(
+                path,
+                folder,
+                documents,
+                cache_key=key,
+                cancelled=cancelled,
+                within=within,
+                nested=nested,
+                outside=outside,
             )
 
         def work(emit, cancelled):
@@ -2086,32 +2093,32 @@ class MainWindow(QMainWindow):
             return
         gen, folder = self._generation, self.folder
         self.details.pages["Components"].message(f"Reading configuration {configuration}...")
-        self._start(
-            self.work_pool,
-            Job(
-                lambda _emit, _cancelled: reading.read_components(
-                    source.path, folder, configuration, within=source.within, nested=source.nested
+        documents, key = self.listing_workers, self._index_key  # read in a listing worker
+        outside = not self.settings.references_inside_only
+
+        def shown(name: str, section: dict) -> None:
+            self._rereading -= 1
+            self._section(gen, name, section)
+
+        def read(name: str) -> Job:
+            self._rereading += 1
+            return Job(
+                lambda _emit, _cancelled: reading.read_section_pooled(
+                    name,
+                    source.path,
+                    folder,
+                    configuration,
+                    documents,
+                    cache_key=key,
+                    within=source.within,
+                    nested=source.nested,
+                    outside=outside,
                 )
-            ),
-            on_finished=lambda section, g=gen: self._section(g, "components", section),
-        )
-        if self.details.bom_reread(configuration):  # the BOM follows the assembly's configuration
-            cache, outside = self._cache, not self.settings.references_inside_only
-            self._start(
-                self.work_pool,
-                Job(
-                    lambda _emit, _cancelled: reading.read_bom(
-                        source.path,
-                        folder,
-                        configuration,
-                        cache=cache,
-                        within=source.within,
-                        nested=source.nested,
-                        outside=outside,
-                    )
-                ),
-                on_finished=lambda section, g=gen: self._section(g, "bom", section),
             )
+
+        self._start(self.work_pool, read("components"), on_finished=lambda s: shown("components", s))
+        if self.details.bom_reread(configuration):  # the BOM follows the assembly's configuration
+            self._start(self.work_pool, read("bom"), on_finished=lambda s: shown("bom", s))
             self._update_actions()  # no Export BOM until the new configuration's BOM shows
 
     # -- going to a component's file -------------------------------------------------
@@ -2119,6 +2126,12 @@ class MainWindow(QMainWindow):
     def history(self) -> list[Place]:
         """The places Back returns to, the next one last."""
         return list(self._history)
+
+    @property
+    def _index_key(self) -> str:
+        """What names the folder index a listing worker keeps for the details' reference
+        resolution: a new one each time a folder is opened, so it is indexed again."""
+        return f"folder-{self._folder_epoch}"
 
     @property
     def apart(self) -> dict[str, str] | None:
@@ -2356,8 +2369,10 @@ class MainWindow(QMainWindow):
 
     @property
     def busy(self) -> bool:
-        """Whether the details are still being read, or Back is still restoring them."""
-        return self._details is not None or self.restoring or self._pending_go is not None
+        """Whether the details are still being read (another configuration's too), or Back
+        is still restoring them."""
+        waiting = self._pending_go is not None or self._rereading > 0
+        return self._details is not None or self.restoring or waiting
 
     def _after_section(self, name: str) -> None:
         """The components or the references of the shown document have arrived: go on

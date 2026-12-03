@@ -55,6 +55,7 @@ while the project takes shape.
 - A file's Git history no longer hangs on a crafted repository. A pack of a few kilobytes could make SolidSeas copy for hours to rebuild one version from a long chain of deltas; rebuilding one version now stops after 30 seconds with `limit_exceeded`. Histories Git wrote take a few seconds at most.
 - The Windows build installs setuptools 84.2.1 instead of 84.0.0 (requirements/build-windows.txt), past GHSA-xmj3-9gf7-h52w: a crafted wheel could make older releases write a file outside the folder it installs into on Windows.
 - **The viewer reads the SOLIDWORKS documents of a folder it lists in worker processes,** each held to 2 GiB and 60 s, never in the window's own process. A crafted part whose preview inflates to hundreds of megabytes now costs a worker, not the window (security review, finding 73).
+- **The details panel reads the document you select in those worker processes too,** with another configuration's components and BOM, and the preview it shows is drawn there. A crafted part whose preview inflates to 200 MB took the viewer's memory up by about 400 MB when you selected it; it now costs a worker (security review, finding 73). While the worker reads, each tab says Reading.
 - **The picture of a part the assistant shows the AI is drawn in a worker process** with the same caps, never in the assistant window's or the chat server's own process (security review, finding 47).
 
 ## [0.2.611] - 2026-11-17

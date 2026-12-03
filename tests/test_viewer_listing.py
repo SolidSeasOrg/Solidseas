@@ -10,6 +10,7 @@ own process (security review, finding 73). The crafted parts here are made by th
 tests themselves.
 """
 
+import json
 import os
 import shutil
 import struct
@@ -327,7 +328,8 @@ def test_a_read_document_takes_its_pending_row_s_place_even_in_the_same_batch(ap
 
 # --------------------------------------------------------------------------- the window
 class SlowPool:
-    """A listing pool whose reads wait until :attr:`go` is set, then read in this process."""
+    """A listing pool whose listing reads wait until :attr:`go` is set, then read in this
+    process; the details panel's reads run in this process at once."""
 
     def __init__(self) -> None:
         self.go = threading.Event()
@@ -338,7 +340,11 @@ class SlowPool:
 
     def call(self, job, params, *, timeout=None):
         from solidseas.listing import read_entry
+        from solidseas_app.viewer import listingjobs
+        from solidseas_app.viewer.listingpool import DETAILS_JOB
 
+        if job == DETAILS_JOB:
+            return WorkerResult(*listingjobs.details(params))
         self.go.wait(30)
         entry, image = read_entry(
             params["path"],
@@ -502,6 +508,13 @@ def test_a_listing_whose_workers_do_not_start_says_so_once_with_the_reason_and_t
         assert f"{len(DOCUMENTS):,} could not be read" in text and "F5" in text
         assert len(tries) == 1  # once for the listing, not once a document
         assert w._worth_reading(docs[0].entry)  # read again when it is selected
+        done: list[int] = []
+        w.detailsFinished.connect(done.append)
+        assert w.select_document(docs[0].entry["path"])  # read in the same workers: said there too
+        _wait(app, lambda: bool(done))
+        said = w.details.pages["Overview"].message_text
+        assert "the worker processes that read documents did not start" in said and "exit code 3" in said
+        assert len(tries) == 1
         app.processEvents()
 
         def saved():
@@ -522,3 +535,186 @@ def test_a_listing_whose_workers_do_not_start_says_so_once_with_the_reason_and_t
         w.close()
         w.deleteLater()
         app.processEvents()
+
+
+# --------------------------------------------------------------------------- the details panel
+def _same_sections(local: list, pooled: list, name: str) -> None:
+    """``pooled`` (read in a worker) says what ``local`` (read here) says, but for each
+    section's time and the preview's image, which the worker draws again as a PNG."""
+    from solidseas_app.viewer.workers import PREVIEW_MAX
+
+    assert [n for n, _ in pooled] == [n for n, _ in local], name
+    for (section, a), (_, b) in zip(local, pooled, strict=True):
+        assert a["ok"] == b["ok"], (name, section)
+        if not a["ok"]:
+            assert a["error"]["code"] == b["error"]["code"], (name, section)
+            continue
+        here, there = dict(a["data"]), dict(b["data"])
+        if section == "preview" and here.get("image") is not None:
+            stored, drawn = here.pop("image"), there.pop("image")
+            assert there.pop("bytes") == len(stored), name
+            assert max(_png_size(drawn)) <= PREVIEW_MAX, name
+        assert here == there, (name, section)
+
+
+def test_the_selected_document_is_read_in_a_worker_as_the_window_read_it(app):
+    """Every section the details panel shows, and another configuration's components and
+    BOM, read in a listing worker (bead SolidSeas-y62r), are what the window read in its
+    own process before."""
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.listingpool import ListingPool
+
+    folder = str(FIXTURES)
+    pool = ListingPool(workers=2)
+    try:
+        for name in DOCUMENTS:
+            path = str(fixture_path(name))
+            local = list(reading.read_document(path, folder))
+            pooled = list(reading.read_document_pooled(path, folder, pool, cache_key="one"))
+            _same_sections(local, pooled, name)
+        path = str(fixture_path("o16_asm_features.SLDASM"))
+        for section, read in (("components", reading.read_components), ("bom", reading.read_bom)):
+            local = [(section, read(path, folder, "Lite"))]
+            pooled = [(section, reading.read_section_pooled(section, path, folder, "Lite", pool))]
+            _same_sections(local, pooled, section)
+        assert pooled[0][1]["data"]["configuration"] == "Lite"
+        broken = list(reading.read_document_pooled(str(FIXTURES / "missing.SLDPRT"), folder, pool))
+        assert [n for n, _ in broken] == ["open"] and broken[0][1]["error"]["code"] == "not_found"
+    finally:
+        pool.close()
+
+
+class _HeldPool:
+    """The window's listing workers, each details read held until :attr:`go` is set."""
+
+    def __init__(self, real) -> None:
+        self.real, self.go = real, threading.Event()
+        self.calls: list[list[str]] = []
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def call(self, job, params, *, timeout=None):
+        self.calls.append(params["sections"])
+        self.go.wait(30)
+        return self.real.call(job, params, timeout=timeout)
+
+
+def test_the_window_reads_the_selected_document_in_its_workers_saying_reading_meanwhile(
+    app, tmp_path, monkeypatch
+):
+    """Nothing in the window's process opens a document: the in-process reads fail the test
+    if they are called. While the worker reads, every tab says Reading and the window
+    answers; then every section shows, and another configuration is read there too."""
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.window import MainWindow
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a document was opened in the window's process")
+
+    monkeypatch.setattr(reading, "opened", refused)
+    monkeypatch.setattr(listing_mod, "read_entry", refused)
+    w = MainWindow()
+    w.show()
+    held = w.listing_workers = _HeldPool(w.listing_workers)
+    try:
+        w.open_folder(str(_folder(tmp_path, 1)))
+        _wait(app, lambda: w.listing_info is not None)
+        done: list[int] = []
+        w.detailsFinished.connect(done.append)
+        assert w.select_document("o16_asm_features.SLDASM")
+        _wait(app, lambda: bool(held.calls))
+        for _ in range(20):  # the window answers meanwhile
+            app.processEvents()
+            time.sleep(0.01)
+        assert not done and w.details.pages["Overview"].message_text == "Reading..."
+        assert w.details.pages["BOM"].message_text == "Reading..."
+        held.go.set()
+        _wait(app, lambda: bool(done))
+        sections = w.details.sections
+        assert set(sections) == set(reading.SECTIONS) and all(s["ok"] for s in sections.values())
+        assert held.calls == [list(reading.FIRST_SECTIONS), list(reading.LATER_SECTIONS)]
+        assert w.details.pages["Preview"].showing_content and w.details.summary_json
+        assert w.details.bom_section is not None
+        w._configuration_requested("Lite")
+        _wait(app, lambda: (sections.get("bom") or {}).get("data", {}).get("configuration") == "Lite")
+        _wait(app, lambda: w.details.bom_section is not None)
+        assert held.calls[2:] == [["components"], ["bom"]] and sections["components"]["ok"]
+    finally:
+        held.go.set()
+        w.shutdown()
+        w.close()
+        w.deleteLater()
+        app.processEvents()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="peak memory is read with the resource module")
+def test_a_selected_part_whose_preview_inflates_to_hundreds_of_megabytes_costs_a_worker_not_the_window(
+    app, tmp_path
+):
+    """The details read of a crafted part, made here, whose PNG preview inflates to 200 MB
+    (security review, finding 73). Read in the window's process it took the peak up by
+    about 400 MB; read in a worker, the window's process stays small and gets every section,
+    the preview being the other image the part stores, drawn there as a PNG that fits the
+    Preview tab."""
+    import resource
+
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.listingpool import ListingPool
+    from solidseas_app.viewer.workers import PREVIEW_MAX
+
+    folder = tmp_path / "crafted"
+    folder.mkdir()
+    (folder / "bomb.SLDPRT").write_bytes(_bomb(200 << 20))
+    pool = ListingPool(workers=1)
+    try:
+        pool.start().join()
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        sections = dict(reading.read_document_pooled(str(folder / "bomb.SLDPRT"), str(folder), pool))
+        grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - peak
+    finally:
+        pool.close()
+    if sys.platform != "darwin":
+        grown *= 1024  # kilobytes on Linux
+    assert grown < 150 << 20, f"the window's process grew by {grown >> 20} MB"
+    assert list(sections) == list(reading.SECTIONS) and all(s["ok"] for s in sections.values())
+    preview = sections["preview"]["data"]
+    assert preview["stream"] != "PreviewPNG" and preview["bytes"] < 1 << 20
+    assert len(preview["image"]) < 8 << 20 and max(_png_size(preview["image"])) <= PREVIEW_MAX
+
+
+def test_a_stored_preview_that_does_not_decode_is_said_so_and_an_answer_out_of_shape_is_refused(
+    app, monkeypatch
+):
+    from solidseas_app.viewer import listingjobs, reading
+    from solidseas_app.viewer.window import MainWindow
+
+    stored = {"image": b"not an image", "reason": None, "mime": "image/png", "width": 9, "height": 9}
+    monkeypatch.setattr(reading, "_preview", lambda doc: {**stored, "stream": "PreviewPNG"})
+    params = {"path": str(fixture_path(DOCUMENTS[0])), "folder": str(FIXTURES), "within": str(FIXTURES)}
+    data, payload = listingjobs.details({**params, "sections": ["preview"]})
+    assert payload is None
+    got = reading._details_answer(json.loads(json.dumps(data)), payload, ("preview",))
+    preview = got[0][1]
+    assert preview["data"]["image"] is None and preview["data"]["reason"] == "unreadable"
+    assert preview["data"]["bytes"] == len(stored["image"])
+    w = MainWindow()
+    try:
+        w.details.set_section("preview", preview)
+        assert w.details.pages["Preview"].message_text == "The stored preview image could not be shown."
+    finally:
+        w.close()
+        w.deleteLater()
+    # A worker's answer is data: one that is not what the job gives for the sections asked
+    # for is refused, never shown.
+    drawn = {"sections": [["preview", {"ok": True, "data": {"image": None, "bytes": 5, "reason": None}}]]}
+    assert reading._details_answer(drawn, PNG + b"...", ("preview",)) is not None
+    assert reading._details_answer(drawn, b"GIF89a", ("preview",)) is None  # not a PNG
+    assert reading._details_answer(drawn, None, ("preview",)) is None
+    assert reading._details_answer(drawn, PNG, ("summary",)) is None  # not asked for
+    assert reading._details_answer({"sections": []}, None, ("summary",)) is None
+    assert reading._details_answer({"sections": [["summary", {"ok": "yes"}]]}, None, ("summary",)) is None
+    with pytest.raises(Exception, match="sections"):
+        listingjobs.details({**params, "sections": ["preview", "everything"]})
+    with pytest.raises(Exception, match="nested"):
+        listingjobs.details({**params, "nested": ["a"] * 17})

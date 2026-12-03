@@ -1,7 +1,7 @@
 """The window's worker processes for 3D files of other formats.
 
-The SOLIDWORKS documents of a folder the window lists are read in another pool of
-this class (:mod:`.listingpool`), and a document selected in the window's own threads.
+The SOLIDWORKS documents of a folder the window lists, and the one the details panel
+shows, are read in another pool of this class (:mod:`.listingpool`).
 A file of any other format (STEP, STL, 3MF, Alibre Design...) is read only in a
 :class:`solidseas.workers.WorkerPool` of the window's own: the listing's entries
 (the job ``model_entry``), the details panel's sections and the rendered
