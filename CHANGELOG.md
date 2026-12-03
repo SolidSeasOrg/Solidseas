@@ -6,9 +6,15 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- `solidseas pdm deleted [PATH]` lists the deleted files that PDM > Deleted Files shows, on the command line, for the library, a folder (which may be deleted itself) or one file: each with its newest version, when that was stored, and whether a check-in has recorded it as deleted. With `--json` they are in the new `deleted` part of `pdm_result`. It only reads the library; `pdm restore FILE latest` puts one back.
+- `solidseas serve --pdm` answers `/v1/pdm/deleted` and `solidseas mcp --pdm` offers the tool `deleted_files` (provisional), with the same list read-only and every path relative to the root. The answer's kind is `pdm_deleted`.
+
 ### Changed
 
 - The viewer starts the worker processes that read a folder's SOLIDWORKS documents just after its window opens, without making the window wait for them, so the first folder you open shows its first thumbnails sooner. On a test folder of 950 documents the first thumbnail came 0.15 to 0.35 s after the listing started instead of 0.6 to 0.7 s.
+- The History tab shows each version's preview image beside it in the list. Previews are read for the versions in view, a few at a time, and filled in as you scroll, so a file with hundreds of versions lists at once; choosing a version whose preview is already shown shows it larger at once. Choosing another version no longer waits for the comparison of the one chosen before.
 
 ### Fixed
 
@@ -17,6 +23,7 @@ while the project takes shape.
 ### Security
 
 - **The details panel reads the document you select in those worker processes too,** with another configuration's components and BOM, and the preview it shows is drawn there. A crafted part whose preview inflates to 200 MB took the viewer's memory up by about 400 MB when you selected it; it now costs a worker (security review, finding 73). While the worker reads, each tab says Reading.
+- The History tab opens earlier versions of a file, and their preview images, only in worker processes of its own, each held to 2 GB of memory and a time limit, below normal priority, as the viewer reads the files of a folder it lists. A damaged or oversized version from a cloned repository or a copied project store costs that process, never the viewer's window. They used to be opened in the window's own process.
 
 ## [0.2.613] - 2026-12-03
 
@@ -33,8 +40,6 @@ while the project takes shape.
 - Administrators can turn off the update check, the updater and package downloads with the machine policy value DisableUpdates.
 - AI Settings has a Runs section with the check box "Always confirm the plan before a run". Ticked, every Automatic run waits for you to press Run plan, and every plan a chat runs waits for your Yes, even one that only adds features. It was a setting in `AI.json` with no place on the page.
 - PDM > Deleted Files in SolidSeas Desktop lists the files deleted from the chosen folder that the library keeps versions of, whether or not a check-in has recorded them as deleted, and Restore puts the chosen one's newest version back after the same confirmation as Restore Version, making its folder again if it went too. A folder's right-click menu has the same entry. `vault.deleted()` gives the same list in Python.
-- `solidseas pdm deleted [PATH]` lists the same deleted files on the command line, for the library, a folder (which may be deleted itself) or one file: each with its newest version, when that was stored, and whether a check-in has recorded it as deleted. With `--json` they are in the new `deleted` part of `pdm_result`. It only reads the library; `pdm restore FILE latest` puts one back.
-- `solidseas serve --pdm` answers `/v1/pdm/deleted` and `solidseas mcp --pdm` offers the tool `deleted_files` (provisional), with the same list read-only and every path relative to the root. The answer's kind is `pdm_deleted`.
 - `solidseas convert` and the viewer's File > Convert take ACIS SAB and Alibre Design parts: SolidSeas writes their STEP itself, and with the OCCT backend extension they go on to IGES or BREP.
 - For the Python library, `solidseas.convert` says which backend does which conversion (provisional): `routes(source, target)` lists every way the backends declare, best first, `route()` gives the one taken here now, and `ConvertResult.route` the backends that ran.
 - `scripts/build-extensions.ps1 -OcctWheels <folder>` builds the OCCT backend package from a folder holding the pinned OCP wheels, for a machine that cannot reach PyPI. pip installs from that folder alone and still checks each wheel's SHA-256.
@@ -48,7 +53,6 @@ while the project takes shape.
 - The OCCT backend package is built with Open CASCADE Technology 8.0.1, through OCP 8.0.1.1 from the `cadquery-ocp-novtk` 8.0.1.1.0 wheel, instead of 7.9.3. It carries `OCCT-8.0.1-build.patch` with its licences: that wheel's build changed two of Open CASCADE's build files, and the LGPL asks for those changes with the program. No release offers the package yet.
 - `scripts/build-viewer.ps1` and `scripts/build-installer.ps1` check the build Python's licence file before they install or make anything. When it has no terms for libffi, which the executable carries, as with the Python 3.12 that uv installs, they stop and name a Python that has them: python.org's 64-bit Python 3.12, from its installer or its NuGet package. The build used to stop only at the end of PyInstaller's analysis. The building guide shows the NuGet route.
 - On Windows, a worker pool whose workers may start the OCCT backend's helper (the viewer's model pool, and the REST service's when it reads IGES or BREP files) puts each worker in a Job Object of its own inside the pool's. A worker can then start one process, its helper's place, and no longer the places of the other workers. `WorkerPool.worker_info()` says `in_own_job` for each worker.
-- The History tab shows each version's preview image beside it in the list. Previews are read for the versions in view, a few at a time, and filled in as you scroll, so a file with hundreds of versions lists at once; choosing a version whose preview is already shown shows it larger at once. Choosing another version no longer waits for the comparison of the one chosen before.
 
 ### Fixed
 
@@ -87,7 +91,6 @@ while the project takes shape.
 
 ### Security
 
-- The History tab opens earlier versions of a file, and their preview images, only in worker processes of its own, each held to 2 GB of memory and a time limit, below normal priority, as the viewer reads the files of a folder it lists. A damaged or oversized version from a cloned repository or a copied project store costs that process, never the viewer's window. They used to be opened in the window's own process.
 - Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
 - The video export package runs only the ffmpeg it carries, whose checksum SolidSeas checks before each start. It used to run whatever program the `SOLIDSEAS_FFMPEG` environment variable named, which any program on the PC could set; that variable now works only from a source checkout.
 - The installed viewer runs only the SOLIDWORKS bridge from the CAD Bridge package you added, checked against the hashes it was added with. It no longer falls back to a `SolidSeas.SwBridge.exe` lying beside `SolidSeasViewer.exe` or named by `SOLIDSEAS_SWBRIDGE`, so a viewer run from a Downloads folder never starts a program that was saved next to it. If you still keep the bridge beside the viewer from an older release, add the CAD Bridge package in Tools > Extensions instead.
