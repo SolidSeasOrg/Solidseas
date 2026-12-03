@@ -246,8 +246,7 @@ def test_the_pages_own_origin_may_call_the_routes(srv):
 
 
 def test_the_viewer_requests_are_logged_without_their_paths(srv):
-    srv.request("/viewer/three/build/three.core.min.js", token=None)
-    line = srv.log.lines[-1]
+    line = srv.log.line_for(srv.request("/viewer/three/build/three.core.min.js", token=None))
     assert "route=/viewer " in line and "three" not in line and "status=200" in line
 
 

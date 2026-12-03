@@ -84,13 +84,16 @@ def test_the_service_proves_it_holds_each_clients_token(srv):
     }
     proof = env["data"]["proof"]
     assert proof == identity_proof(TOKEN, client="erp", nonce=nonce, address="127.0.0.1", port=srv.port)
-    store = _identity(srv, client="store", nonce=nonce).json()["data"]["proof"]
+    asked = _identity(srv, client="store", nonce=nonce)
+    store = asked.json()["data"]["proof"]
     assert store == _expected(OTHER_TOKEN, "store", nonce, "127.0.0.1", srv.port) != proof  # its own token
-    again = _identity(srv, client="erp", nonce=secrets.token_urlsafe(32)).json()["data"]["proof"]
+    last = _identity(srv, client="erp", nonce=secrets.token_urlsafe(32))
+    again = last.json()["data"]["proof"]
     assert again != proof  # a fresh nonce, a fresh proof
     assert TOKEN.encode() not in r.body and OTHER_TOKEN.encode() not in r.body
     assert "etag" not in r.headers and r.headers["cache-control"] == "private, no-cache"
-    assert nonce not in srv.log.text and "client=- " in srv.log.lines[-1]  # no query in the log
+    lines = [srv.log.line_for(x) for x in (r, asked, last)]  # each logged once its answer is sent
+    assert nonce not in srv.log.text and "client=- " in lines[-1]  # no query in the log
 
 
 def test_an_unknown_name_gets_a_proof_that_looks_like_any_other(srv):

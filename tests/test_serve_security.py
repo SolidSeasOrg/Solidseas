@@ -1826,6 +1826,8 @@ def test_nothing_planted_reaches_the_logs(srv, tree):
     planted = [*PLANTED, *PLANTED_NAMES, PLANTED_VALUE]
     for value in planted:
         assert json.dumps(value)[1:-1] in shown, value
+    for r in mix:
+        srv.log.line_for(r)  # each is logged once its answer is sent
     logs = srv.log.text
     assert len(srv.log.lines) >= len(mix) and "route=/v1/path-report" in logs  # the log is being read
     secrets = [*planted, TOKEN, PLANTED_TOKEN, "Zq7", "zq7", "leaky", str(tree), "Users"]
