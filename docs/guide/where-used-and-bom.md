@@ -53,6 +53,12 @@ row does. A row whose file was not found or could not be read says why in
 Notes, as does a row whose configuration stores another name SOLIDWORKS may
 show as its part number.
 
+An assembly sometimes names a sub-assembly without listing what is in it. The
+Indented and Parts only BOMs then read that sub-assembly's components from its
+own file, as the 3D view does, and those rows show "listed by subassembly file"
+in Notes. If the sub-assembly's file is not found, its components are missing
+and its row says so.
+
 **Export BOM** (on the tab, or in the File menu) writes the BOM shown as a CSV
 file (UTF-8, for Excel and ERP imports) or as JSON, into a folder you choose
 outside the one you opened. It is off while another configuration's BOM is

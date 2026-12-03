@@ -4,8 +4,9 @@
 #   v3.0.0 says 2016). Its full licence notice is in NOTICE in the SolidSeas repository,
 #   as the licence asks. Modified for SolidSeas (2026-10-02): collinear
 # points are never removed, and points at one place are merged only when they are one
-# point (the same point id). The constrained Delaunay fallback and the triangle mesh are
-# SolidSeas' own.
+# point (the same point id). Modified again (2026-12-03): with many holes, the bridges are
+# found through a grid of the merged ring (the same bridges). The constrained Delaunay
+# fallback and the triangle mesh are SolidSeas' own.
 """2D triangulation of a polygon with holes, and the triangle mesh refinement works on.
 
 :func:`earcut` is a port of earcut (Mapbox, ISC licence, credited in NOTICE):
@@ -19,6 +20,11 @@ meshes whose faces share their boundary samples:
 * only a point equal to its successor with the same point id, or a zero-width
   spike back to the same point, is filtered: points at the same (u, v) with
   different ids (seam copies, pole lines) stay.
+
+With :data:`_GRID_HOLES` holes or more, each hole's bridge is found through a
+grid of the ring the holes before it were joined to (:class:`_Bridges`) rather
+than by walking all of that ring, which made a face with hundreds of holes
+quadratic; the bridges, and so the triangles, are the same.
 
 :func:`check` compares the triangles' total area with the polygon's and wants
 every triangle counter-clockwise; :func:`cdt` is the fallback, a constrained
@@ -35,7 +41,8 @@ import math
 
 
 class _Node:
-    __slots__ = ("i", "x", "y", "prev", "next", "z", "prevZ", "nextZ", "steiner")
+    # k: the order key of _Bridges, set only while holes are bridged through it
+    __slots__ = ("i", "x", "y", "prev", "next", "z", "prevZ", "nextZ", "steiner", "k")
 
     def __init__(self, i: int, x: float, y: float) -> None:
         self.i, self.x, self.y = i, x, y
@@ -119,9 +126,10 @@ def _linked(xy, ring, outer: bool, pid):
     return last
 
 
-def _filter(ctx: _Ctx, start, end=None):
+def _filter(ctx: _Ctx, start, end=None, touched=None):
     """Remove a point equal to its successor with the same id, and a zero-width spike
-    back to the same point (earcut removes every collinear point; not here)."""
+    back to the same point (earcut removes every collinear point; not here). The point
+    before each one removed, whose next point changes, is added to ``touched`` if given."""
     if start is None:
         return start
     if end is None:
@@ -142,6 +150,8 @@ def _filter(ctx: _Ctx, start, end=None):
         )
         if not p.steiner and (dup or spike):
             _remove(p)
+            if touched is not None:
+                touched.append(p.prev)
             p = end = p.prev
             if p is p.next:
                 break
@@ -262,36 +272,39 @@ def _is_ear_hashed(ctx: _Ctx, ear) -> bool:
     y0, y1 = min(ay, by, cy), max(ay, by, cy)
     minz = _z_order(x0, y0, ctx.minx, ctx.miny, ctx.inv)
     maxz = _z_order(x1, y1, ctx.minx, ctx.miny, ctx.inv)
+    # The points in the z range below and above the ear, taken in turn while both sides
+    # have some: any one inside the triangle blocks it. The test is written out here, and
+    # the clock ticks once for all the points looked at, since a call for each point was
+    # the clipping's largest cost.
     p, n = ear.prevZ, ear.nextZ
-
-    def blocks(q) -> bool:
-        ctx.clock.tick()
-        return (
-            x0 <= q.x <= x1
-            and y0 <= q.y <= y1
+    down = True
+    looked = 1
+    while True:
+        if p is not None and p.z < minz:
+            p = None
+        if n is not None and n.z > maxz:
+            n = None
+        if p is not None and (down or n is None):
+            q, p = p, p.prevZ
+        elif n is not None:
+            q, n = n, n.nextZ
+        else:
+            ctx.clock.tick(looked)
+            return True
+        down = not down
+        looked += 1
+        qx, qy = q.x, q.y
+        if (
+            x0 <= qx <= x1
+            and y0 <= qy <= y1
             and q is not a
             and q is not c
-            and not (q.x == ax and q.y == ay)
-            and _point_in_triangle(ax, ay, bx, by, cx, cy, q.x, q.y)
+            and not (qx == ax and qy == ay)
+            and _point_in_triangle(ax, ay, bx, by, cx, cy, qx, qy)
             and _area(q.prev, q, q.next) >= 0
-        )
-
-    while p is not None and p.z >= minz and n is not None and n.z <= maxz:
-        if blocks(p):
+        ):
+            ctx.clock.tick(looked)
             return False
-        p = p.prevZ
-        if blocks(n):
-            return False
-        n = n.nextZ
-    while p is not None and p.z >= minz:
-        if blocks(p):
-            return False
-        p = p.prevZ
-    while n is not None and n.z <= maxz:
-        if blocks(n):
-            return False
-        n = n.nextZ
-    return True
 
 
 def _sign(v: float) -> int:
@@ -509,6 +522,296 @@ def _find_bridge(ctx: _Ctx, hole, outer):
     return m
 
 
+# From this many holes the bridges are found through _Bridges' grid; below it the walk of
+# _find_bridge costs less than building the grid.
+_GRID_HOLES = 8
+
+
+class _Bridges:
+    """The bridges :func:`_find_bridge` finds, found without walking the whole merged ring
+    once for each hole (which made a face with hundreds of holes take seconds).
+
+    A uniform grid of about two points a cell holds the merged ring's points, and its
+    edges that run downward (the only ones the ray of :func:`_find_bridge` can meet) in
+    the cells they pass. Nothing is taken out of it: a point no longer in the ring, or an
+    edge whose end has changed since it was added, is passed over when met. The ray is
+    followed from the hole's cell leftward until no cell further left can hold an edge
+    it meets as near; the triangle that refines the bridge is searched over the cells it
+    covers. Every test is :func:`_find_bridge`'s own, and where it takes the first of
+    equal candidates in the ring's order, the candidates are put in that order by an
+    order key on each point (integers that grow along the ring from one point; the
+    points of a hole bridged in take keys between the bridge's and the next point's, and
+    the ring is numbered afresh, further apart, when a gap is too small). The bridges,
+    and so the triangles, are the walk's exactly."""
+
+    __slots__ = ("ctx", "x0", "y0", "ix", "iy", "nx", "ny", "cw", "ch", "slack", "pts", "down", "spacing")
+
+    def __init__(self, ctx: _Ctx, outer, x0: float, y0: float, x1: float, y1: float, n: int) -> None:
+        self.ctx = ctx
+        w, h = x1 - x0, y1 - y0
+        cells = max(1, n // 2)
+        if w > 0.0 and h > 0.0:
+            nx = min(cells, max(1, int(math.sqrt(cells * w / h))))
+            ny = min(cells, max(1, cells // nx))
+        else:
+            nx = cells if w > 0.0 else 1
+            ny = cells if h > 0.0 else 1
+        self.nx, self.ny = nx, ny
+        self.x0, self.y0 = x0, y0
+        self.ix = nx / w if w > 0.0 else 0.0
+        self.iy = ny / h if h > 0.0 else 0.0
+        self.cw, self.ch = w / nx, h / ny
+        # far beyond any rounding of a crossing or a cell's edge, far within a cell
+        self.slack = 1e-9 * (abs(x0) + abs(x1) + w + abs(y0) + abs(y1) + h)
+        self.pts: dict[int, list] = {}
+        self.down: dict[int, list] = {}
+        self.spacing = 1 << 48
+        self._number(outer)
+        p = outer
+        while True:
+            self._add_point(p)
+            p = p.next
+            if p is outer:
+                break
+        p = outer
+        while True:
+            self._add_edge(p)
+            p = p.next
+            if p is outer:
+                break
+
+    def _col(self, x: float) -> int:
+        c = int((x - self.x0) * self.ix)
+        return 0 if c < 0 else (self.nx - 1 if c >= self.nx else c)
+
+    def _row(self, y: float) -> int:
+        r = int((y - self.y0) * self.iy)
+        return 0 if r < 0 else (self.ny - 1 if r >= self.ny else r)
+
+    def _number(self, start) -> None:
+        """Order keys along the ring from ``start``, ``spacing`` apart."""
+        k, step = 0, self.spacing
+        p = start
+        while True:
+            self.ctx.clock.tick()
+            p.k = k
+            k += step
+            p = p.next
+            if p is start:
+                break
+
+    def _add_point(self, p) -> None:
+        key = self._row(p.y) * self.nx + self._col(p.x)
+        cell = self.pts.get(key)
+        if cell is None:
+            self.pts[key] = [p]
+        else:
+            cell.append(p)
+
+    def _add_edge(self, p) -> None:
+        """The edge from ``p`` to its next point, if it runs downward."""
+        q = p.next
+        py, qy = p.y, q.y
+        if not py > qy:
+            return
+        down, nx = self.down, self.nx
+        r0, r1 = self._row(qy), self._row(py)
+        if r0 == r1:
+            c0, c1 = self._col(min(p.x, q.x)), self._col(max(p.x, q.x))
+            for c in range(r0 * nx + c0, r0 * nx + c1 + 1):
+                cell = down.get(c)
+                if cell is None:
+                    down[c] = [(p, q)]
+                else:
+                    cell.append((p, q))
+            return
+        # across rows: in each, the columns the edge passes over the row and half a row
+        # either side, and one more each way
+        px, qx, ch, slack = p.x, q.x, self.ch, self.slack
+        slope = (px - qx) / (py - qy)
+        for r in range(r0, r1 + 1):
+            ya = max(qy, self.y0 + (r - 0.5) * ch - slack)
+            yb = min(py, self.y0 + (r + 1.5) * ch + slack)
+            xa = qx + (ya - qy) * slope
+            xb = qx + (yb - qy) * slope
+            c0 = max(0, self._col(min(xa, xb) - slack) - 1)
+            c1 = min(nx - 1, self._col(max(xa, xb) + slack) + 1)
+            for c in range(r * nx + c0, r * nx + c1 + 1):
+                cell = down.get(c)
+                if cell is None:
+                    down[c] = [(p, q)]
+                else:
+                    cell.append((p, q))
+
+    def merge(self, bridge, hole) -> object:
+        """Join ``hole`` to the ring at ``bridge`` as the walk does, keep the grid and the
+        order keys up to date, and return the ring's new start."""
+        ctx = self.ctx
+        new = []
+        p = hole
+        while True:
+            new.append(p)
+            p = p.next
+            if p is hole:
+                break
+        rev = _split_polygon(bridge, hole)
+        new += [rev, rev.next]
+        lo, nxt = bridge.k, rev.next.next
+        count = len(new)
+        if nxt.k <= lo:  # the bridge holds the ring's last key: past it, there is room
+            for j, q in enumerate(new):
+                q.k = lo + (j + 1) * self.spacing
+        elif nxt.k - lo > count:
+            gap = nxt.k - lo
+            for j, q in enumerate(new):
+                q.k = lo + gap * (j + 1) // (count + 1)
+        else:
+            self.spacing <<= 64
+            self._number(bridge)
+        for q in new:
+            self._add_point(q)
+        touched = [bridge, *new]
+        _filter(ctx, rev, rev.next, touched)
+        o = _filter(ctx, bridge, bridge.next, touched)
+        for q in touched:
+            if q.prev.next is q:
+                self._add_edge(q)
+        return o
+
+    def find(self, hole, outer):
+        """:func:`_find_bridge` (``hole`` to the merged ring that starts at ``outer``)."""
+        tick = self.ctx.clock.tick
+        hx, hy = hole.x, hole.y
+        nx = self.nx
+        r = self._row(hy)
+        ok = outer.k
+
+        def rank(n):  # the walk's order from outer
+            return (n.k < ok, n.k)
+
+        # the ray to the left: the nearest crossing, and every edge that meets it there
+        best = -math.inf
+        tied: list = []
+        seen: set = set()
+        c = self._col(hx + self.slack)
+        while c >= 0:
+            for p, q in self.down.get(r * nx + c, ()):
+                tick()
+                if p.next is not q or p.prev.next is not p or p in seen:
+                    continue
+                seen.add(p)
+                py, qy = p.y, q.y
+                if hy <= py and hy >= qy and qy != py:
+                    x = p.x + (hy - py) * (q.x - p.x) / (qy - py)
+                    if x <= hx:
+                        if x > best:
+                            best = x
+                            tied = [p]
+                        elif x == best:
+                            tied.append(p)
+            # an edge only in the columns left of c crosses left of this column's edge
+            if tied and best >= self.x0 + c * self.cw + self.slack:
+                break
+            c -= 1
+        # The walk returns at once at a point equal to the hole's, or at an edge through
+        # it (the point first, when it is that edge's end), whichever it meets first.
+        first = None
+        at = None
+        for p in self.pts.get(r * nx + self._col(hx), ()):
+            tick()
+            if p.x == hx and p.y == hy and p.prev.next is p:
+                key = (rank(p), 0)
+                if first is None or key < first:
+                    first, at = key, p
+        if best == hx:
+            for p in tied:
+                q = p.next
+                key = ((rank(q) if q is not outer else (True, math.inf)), 1)
+                if first is None or key < first:
+                    first, at = key, (p if p.x < q.x else q)
+        if at is not None:
+            return at
+        if not tied:
+            return None
+        p = min(tied, key=rank)
+        m = p if p.x < p.next.x else p.next
+        qx = best
+        # the points in the triangle of the hole, the crossing and m, in the walk's order
+        # from m
+        mx, my = m.x, m.y
+        ax, cx = (hx, qx) if hy < my else (qx, hx)
+        found = []
+        ylo, yhi = (hy, my) if hy < my else (my, hy)
+        ch, slack = self.ch, self.slack
+        for row in range(self._row(ylo - ch - slack), self._row(yhi + ch + slack) + 1):
+            # the triangle's columns over the row and one row either side
+            if hy == my:
+                xl, xr = mx, hx
+            else:
+                ya = max(ylo, self.y0 + (row - 1) * ch - slack)
+                yb = min(yhi, self.y0 + (row + 2) * ch + slack)
+                if ya > yb:
+                    continue
+                ta, tb = (ya - my) / (hy - my), (yb - my) / (hy - my)
+                t0, t1 = max(0.0, min(ta, tb)), min(1.0, max(ta, tb))
+                xl = min(mx + t0 * (qx - mx), mx + t1 * (qx - mx))
+                xr = max(mx + t0 * (hx - mx), mx + t1 * (hx - mx))
+            c0 = max(0, self._col(xl - slack) - 1)
+            c1 = min(nx - 1, self._col(xr + slack) + 1)
+            for c in range(row * nx + c0, row * nx + c1 + 1):
+                for p in self.pts.get(c, ()):
+                    tick()
+                    if (
+                        hx >= p.x >= mx
+                        and hx != p.x
+                        and p.prev.next is p
+                        and _point_in_triangle(ax, hy, mx, my, cx, hy, p.x, p.y)
+                    ):
+                        found.append(p)
+        sk = m.k
+        found.sort(key=lambda n: (n.k < sk, n.k))
+        tan_min = math.inf
+        for p in found:
+            tan = abs(hy - p.y) / (hx - p.x)
+            if _locally_inside(p, hole) and (
+                tan < tan_min
+                or (tan == tan_min and (p.x > m.x or (p.x == m.x and _sector_contains_sector(m, p))))
+            ):
+                m = p
+                tan_min = tan
+        return m
+
+
+def _grid_for(ctx: _Ctx, outer, holes):
+    """A :class:`_Bridges` over the outer ring, sized for it and ``holes``; None when a
+    coordinate is not finite (the walk then does as it always did)."""
+    x0 = y0 = math.inf
+    x1 = y1 = -math.inf
+    n = 0
+    total = 0.0  # not finite when a coordinate is not (or the sum overflows)
+    for start in (outer, *holes):
+        p = start
+        while True:
+            ctx.clock.tick()
+            x, y = p.x, p.y
+            total += x + y
+            if x < x0:
+                x0 = x
+            if x > x1:
+                x1 = x
+            if y < y0:
+                y0 = y
+            if y > y1:
+                y1 = y
+            n += 1
+            p = p.next
+            if p is start:
+                break
+    if not math.isfinite(total):
+        return None
+    return _Bridges(ctx, outer, x0, y0, x1, y1, n)
+
+
 def _hole_order(n):
     """Holes left to right; holes whose leftmost points meet, counter-clockwise (earcut 3)."""
     nx = n.next
@@ -535,8 +838,15 @@ def earcut(xy, outer, holes, pid, clock, max_steps: int = 50_000_000):
             ln.steiner = True
         queue.append(_leftmost(ln))
     queue.sort(key=_hole_order)
+    grid = _grid_for(ctx, o, queue) if len(queue) >= _GRID_HOLES else None
     try:
         for h in queue:
+            if grid is not None:
+                bridge = grid.find(h, o)
+                if bridge is None:
+                    return ctx.tris, False
+                o = grid.merge(bridge, h)
+                continue
             bridge = _find_bridge(ctx, h, o)
             if bridge is None:
                 return ctx.tris, False

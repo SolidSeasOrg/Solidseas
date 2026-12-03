@@ -1338,6 +1338,7 @@ def bom_row_data(r, warn: _Warnings) -> dict[str, Any]:
         "properties": None if r.properties is None else [property_data(p, warn) for p in r.properties],
         "values": list(r.values),
         "notes": [w.to_dict() for w in r.notes],
+        "listed_by": list(r.listed_by),
     }
 
 
@@ -3066,6 +3067,13 @@ _DEFS["bom_row"] = _obj(
         "properties": _arr(_ref("property"), nullable=True),
         "values": _arr(_STR_N),
         "notes": _arr(_ref("warning")),
+        "listed_by": {
+            "type": "array",
+            "items": _STR,
+            "description": "the file keys of the sub-assemblies whose own files list the row's instances, "
+            "as the assembly's tree does not list their components (note bom_listed_by_subassembly_file); "
+            "empty when the assembly's tree lists them all",
+        },
     },
     description="quantity: per one instance of the parent assembly (the QTY. column); total_quantity: in "
     "the whole assembly. properties null: the file was not read (notes say why).",

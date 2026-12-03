@@ -373,6 +373,7 @@ WARNING_CODES: dict[str, str] = {
     "bom_children_differ": "the instances of a sub-assembly list different components",
     "bom_part_number_may_differ": "a BOM row's configuration stores an alternate name SOLIDWORKS may show",
     "bom_limit_reached": "a limit of the BOM stopped the reading of some files",
+    "bom_listed_by_subassembly_file": "a BOM row's instances are listed by a sub-assembly's own file",
     # exports for 3D printing (docs/API.md section 3.17)
     "display_mesh_fallback": "a part has no solid bodies to export; its saved display mesh is used instead",
     "not_closed": "an exported object is not closed: some edge is not used twice, once each way",

@@ -518,10 +518,11 @@ The reader's codes (an open set):
 | `bom_properties_unread` | A BOM row's file was not found or could not be read (or a limit stopped it): its description and property columns are unknown, and the row keeps what the assembly stores (3.16) |
 | `bom_configuration_missing` | A BOM row's file lists configurations, but none of the name the assembly uses; its file-level properties are used |
 | `bom_configurations_unknown` | SolidSeas finds no configuration at all in a BOM row's file, so the one the assembly uses could not be looked up; its file-level properties are used |
-| `bom_children_missing` | A sub-assembly's components are missing from an indented or parts-only BOM: a limit or a cycle stopped the tree there, or the tree does not list them while its own file does or was not read to check |
+| `bom_children_missing` | A sub-assembly's components are missing from an indented or parts-only BOM: a limit or a cycle stopped the tree there, or the tree does not list them and they could not be read from its own file (not found, not read, a limit, a cycle, or no such configuration there) |
 | `bom_children_differ` | The instances of a sub-assembly in one configuration list different components (a damaged or crafted tree): an indented BOM lists the components of every instance under it |
 | `bom_part_number_may_differ` | A BOM row's configuration stores an alternate name (`alternate_name`) that SOLIDWORKS shows as the part number when the configuration is set to; the document name is given (3.16) |
 | `bom_limit_reached` | A limit of the BOM (`max_files`, `max_seconds`) stopped the reading of some files |
+| `bom_listed_by_subassembly_file` | A BOM row's instances are listed by a sub-assembly's own file, as the assembly's tree does not list that sub-assembly's components (`listed_by`, 3.16) |
 
 The catalog's where-used (3.18, provisional) adds these, besides the
 resolution codes its references carry:
@@ -837,7 +838,7 @@ the same name or in the same form:
 | `ComponentNode.alternate_name` | not in `components`; a `bom` row's `alternate_name` (3.16) |
 | `Bom.columns`: the property columns only | `property_columns`; `columns` is the whole header, `ITEM NO.` to the last property column |
 | `Bom.counts["seconds"]` | not sent (the `bom` kind's `counts` has the other six) |
-| `BomRow.properties`, `values`, `notes`, `instances`, `nested`: tuples | lists |
+| `BomRow.properties`, `values`, `notes`, `instances`, `nested`, `listed_by`: tuples | lists |
 
 - **Which configuration.** A name is matched exactly, then as a unique
   case-insensitive match. None means the active configuration, else the one
@@ -2322,9 +2323,8 @@ each component file once for all of them.
 - `parts` (parts only) lists every part at every level once per file and
   configuration, depth first, and leaves sub-assemblies out. A sub-assembly
   that lists nothing in the tree and nothing in its own file is no part. One
-  whose components the tree does not list (`bom_children_missing`) stays in as
-  its own row, with `doc_type` `assembly`, so that what it stands for is not
-  lost. No SOLIDWORKS parts-only table has been compared yet, so the order,
+  whose components are missing (`bom_children_missing`) stays in as its own
+  row, with `doc_type` `assembly`, so that what it stands for is not lost. No SOLIDWORKS parts-only table has been compared yet, so the order,
   grouping and quantities of this type are a HYPOTHESIS (FORMAT 12.7).
 - `quantity` is the QTY. column: the row's instances under one instance of its
   parent. `total_quantity` is the count in the whole assembly (the quantity
@@ -2385,10 +2385,43 @@ the row's gives its file-level properties and the note
 `bom_configuration_missing`; a file in which SolidSeas finds no configuration
 at all gives its file-level properties and `bom_configurations_unknown`. A
 sub-assembly whose components are missing from an indented or parts-only BOM
-(a limit or a cycle stopped the tree there, or the tree does not list them
-while the sub-assembly's own file does, or its own file was not read to check)
-carries `bom_children_missing`: SolidSeas does not yet expand a sub-assembly
-from its own file, as the display geometry does (3.14).
+(a limit or a cycle stopped the tree there, or the tree does not list them and
+they could not be read from its own file, as the next paragraph says) carries
+`bom_children_missing`.
+
+**Sub-assemblies the tree does not expand.** An assembly's tree can name a
+sub-assembly and list nothing under it. For an indented or a parts-only BOM,
+SolidSeas then reads the sub-assembly's components from its own file, as the
+display geometry does (3.14, `DisplayGeometry.expanded`): in the configuration
+the instance uses, with that file's own references resolved in the same roots
+(sharing one folder index), and the same for a sub-assembly inside it that its
+own tree does not expand. `max_instances` and `max_depth` count across those
+files as across the tree; a sub-assembly is never expanded into a document it
+lies inside; its file stays open until the BOM is built, no more of them at
+once than the process's open-file limit allows (as for the display geometry);
+and each file is opened once however many instances use it.
+
+- An instance read this way has the id of the sub-assembly instance followed by
+  its id in that file (`frame-1/plate-2`). Its file has the key of the
+  assembly's file of the same name when there is one (SOLIDWORKS has one
+  document of a name open at a time), so a parts-only BOM counts a part used
+  both ways in one row; otherwise the key is the sub-assembly's followed by the
+  file's key in the sub-assembly's file (`4/2`), as the display geometry keys
+  it.
+- A row with such instances lists in `listed_by` the file key of each
+  sub-assembly whose own file lists them, and carries the note
+  `bom_listed_by_subassembly_file` naming the file. The rows are what the
+  sub-assembly's file holds now, which is what SOLIDWORKS shows once it loads
+  that file. The note does not make the BOM incomplete.
+- A sub-assembly whose file is not found or cannot be read keeps its row as
+  before, with `bom_properties_unread` and `bom_children_missing`. One whose
+  file lists nothing is still no part. When a limit, a cycle or a configuration
+  its file does not have stops the reading, the sub-assembly keeps its row and
+  `bom_children_missing` says which; a limit also makes the BOM `truncated`,
+  and the limit on files held open also gives `bom_limit_reached`.
+- A top-level BOM lists no component of a sub-assembly, so it reads no
+  sub-assembly's tree, and a BOM with `read_properties` false opens no file at
+  all: both leave the assembly's tree as it is.
 
 **`Bom`** has `type`, `configuration`, `configuration_source`,
 `children_state`, `columns` (the property columns), `part_number_property`,
@@ -6057,7 +6090,7 @@ indented BOM, each with one of its properties:
            "properties": [{"name": "PartNo", "scope": "file", "configuration": null, "type": "text",
                            "value": "PN-123", "date": null, "text": "PN-123",
                            "expression": "PN-123", "linked": false}],
-           "values": ["PN-123"], "notes": []},
+           "values": ["PN-123"], "notes": [], "listed_by": []},
           {"item": "3.1", "level": 1, "parent": "3", "part_number": "plate",
            "part_number_source": "document_name", "alternate_name": null,
            "description": null, "quantity": 2,
@@ -6068,7 +6101,8 @@ indented BOM, each with one of its properties:
            "resolution": "missing", "location": null, "nested": [], "properties": null,
            "values": [null],
            "notes": [{"code": "bom_properties_unread", "stream": null,
-                      "message": "its file's properties are unknown: its file was not found; the row keeps what the assembly stores"}]}],
+                      "message": "its file's properties are unknown: its file was not found; the row keeps what the assembly stores"}],
+           "listed_by": []}],
  "truncated": false, "complete": false,
  "counts": {"rows": 9, "instances": 12, "files": 7, "read": 8, "unread": 1, "files_opened": 6},
  "limits": {"max_instances": 10000, "max_depth": 32, "max_files": 2000, "max_seconds": 60.0,
@@ -6105,8 +6139,11 @@ indented BOM, each with one of its properties:
 - `notes` are the row's warnings (`bom_properties_unread`,
   `bom_configuration_missing`, `bom_configurations_unknown`,
   `bom_children_missing`, `bom_children_differ`,
-  `bom_part_number_may_differ`); `warnings` the tree's, and
-  `bom_limit_reached`.
+  `bom_part_number_may_differ`, `bom_listed_by_subassembly_file`); `warnings`
+  the tree's, and `bom_limit_reached`.
+- `listed_by` holds the file key of each sub-assembly whose own file lists the
+  row's instances, because the assembly's tree does not list that
+  sub-assembly's components; it is empty when the tree lists them all (3.16).
 - `complete` is false when anything is missing or in doubt (3.16); the CLI then
   exits 4.
   `limits` is null for a part or a drawing, which have no rows and

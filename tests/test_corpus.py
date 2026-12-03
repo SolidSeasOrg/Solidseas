@@ -1131,29 +1131,51 @@ def bom_sweep(docs: list[tuple[int, str]]) -> dict:
                     for r in boms["indented"].rows
                     if r.file in tree.files and tree.files[r.file].embedded_in_subassembly
                     for i in r.instances
-                    if by_id[i].parent is not None
+                    if i in by_id and by_id[i].parent is not None
                 }
                 rec["hosts"] = len(hosts)
+                # The sub-assemblies whose components were looked for in their own files, as
+                # the tree lists none: each held open until the end, found or not.
+                unlisted = {
+                    n.file
+                    for n in tree.walk()
+                    if n.doc_type == "assembly" and n.children_state == "described" and not n.children
+                }
+                rec["own_files"] = len(
+                    {
+                        r.file
+                        for r in boms["indented"].rows
+                        if r.doc_type == "assembly" and (r.listed_by or r.file in unlisted)
+                    }
+                )
+                rec["listed_by_file"] = sum(1 for r in boms["indented"].rows if r.listed_by)
                 rec["alternate_rows"] = Counter(
                     t for t, b in boms.items() for r in b.rows if r.alternate_name is not None
                 )
                 in_bom = {k: f.instances_in_bom for k, f in tree.files.items() if f.instances_in_bom}
+                # The rows of the instances the tree lists add up to its counts; those read
+                # from sub-assemblies' own files come on top.
                 totals: Counter = Counter()
                 for r in boms["indented"].rows:
-                    totals[r.file] += r.total_quantity
+                    if not r.listed_by:
+                        totals[r.file] += r.total_quantity
                 parts: Counter = Counter()
                 for r in boms["parts"].rows:
-                    parts[r.file] += r.quantity
+                    parts[r.file] += sum(1 for i in r.instances if i in by_id)
                 top_count = sum(1 for n in tree.children if not n.suppressed and not n.excluded_from_bom)
                 rec["indented_adds_up"] = dict(totals) == in_bom
                 # Every leaf is in one parts row, but a sub-assembly the tree lists nothing under
                 # whose own file lists nothing either: an empty assembly is no part.
+                # A sub-assembly read from its own file is no leaf of the parts only BOM either:
+                # its parts are.
                 leaves = _bom_leaves(tree.children, [])
                 in_rows = [i for r in boms["parts"].rows for i in r.instances]
+                listed = [i for i in in_rows if i in by_id]
                 dropped = [n for n in leaves if n.id not in set(in_rows)]
                 rec["empty_subassemblies"] = len(dropped)
                 rec["parts_adds_up"] = (
-                    sum(parts.values()) == len(in_rows) == len(set(in_rows)) == len(leaves) - len(dropped)
+                    sum(r.quantity for r in boms["parts"].rows) == len(in_rows) == len(set(in_rows))
+                    and sum(parts.values()) == len(listed) == len(leaves) - len(dropped)
                     and all(n.doc_type == "assembly" and n.children_state == "described" for n in dropped)
                     and all(parts[k] == v for k, v in in_bom.items() if tree.files[k].doc_type == "part")
                 )
@@ -1232,7 +1254,8 @@ def test_corpus_bom(capsys):
         )
         print(
             f"  row files: {dict(sorted(status.items()))}; empty sub-assemblies left out of parts only "
-            f"{sum(r['empty_subassemblies'] for r in recs)}"
+            f"{sum(r['empty_subassemblies'] for r in recs)} (or read from their own files); indented rows "
+            f"read from sub-assemblies' own files {sum(r['listed_by_file'] for r in recs)}"
         )
         print(f"  notes: {dict(sorted(notes.items())) or 0}")
         print(
@@ -1256,8 +1279,9 @@ def test_corpus_bom(capsys):
     assert all(r["indented_adds_up"] and r["parts_adds_up"] and r["top_adds_up"] for r in recs)
     assert sum(r["unread_without_note"] for r in recs) == 0
     assert sum(r["schema_errors"] for r in recs) == 0
-    # Held open at once: the file being read and the sub-assemblies that store documents.
-    assert all(r["most_open"] <= r["hosts"] + 1 and r["left_open"] == 0 for r in recs)
+    # Held open at once: the file being read, the sub-assemblies that store documents and
+    # those whose components were looked for in their own files.
+    assert all(r["most_open"] <= r["hosts"] + r["own_files"] + 1 and r["left_open"] == 0 for r in recs)
     assert opened_changed == 0 and not changed, f"source files changed (manifest rows {changed[:20]})"
 
 
