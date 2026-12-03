@@ -485,3 +485,81 @@ def test_a_real_pipe_from_initialize_to_a_clean_exit(tmp_path):
         log.close()
     text = (tmp_path / "stderr.txt").read_text(encoding="utf-8", errors="replace")
     assert "mcp stopped" in text and "Traceback" not in text
+
+
+# Imported by every Python process started with the folder on its path: the first one (the
+# server) notes its process id, and every process it starts (the workers, and any process
+# they start) writes to descriptor 1 at once, as a native library or a child program would.
+NOISY_SITE = """\
+import os
+first = os.environ.get("SOLIDSEAS_TEST_FIRST_PID")
+if first is None:
+    os.environ["SOLIDSEAS_TEST_FIRST_PID"] = str(os.getpid())
+elif first != str(os.getpid()):
+    os.write(1, b"noise from a child process\\n")
+"""
+
+
+CLAIMING = """\
+import os, subprocess, sys
+from solidseas.mcpwire import claim_stdout
+writer = claim_stdout()
+print("printed by the server itself")
+os.write(1, b"written to descriptor 1\\n")
+subprocess.run([sys.executable, "-c", "print('printed by a child program')"], check=True)
+writer.write(b'{"jsonrpc":"2.0","id":1,"result":{}}\\n')
+writer.flush()
+"""
+
+
+def test_claiming_stdout_leaves_the_protocol_alone_on_it():
+    env = {**os.environ, "PYTHONPATH": str(SRC)}
+    done = subprocess.run([sys.executable, "-c", CLAIMING], capture_output=True, env=env, timeout=within(60))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
+    for said in (b"printed by the server itself", b"written to descriptor 1", b"printed by a child program"):
+        assert said in done.stderr
+
+
+def test_what_a_worker_prints_never_reaches_the_protocol_stream(tmp_path):
+    """Descriptor 1 is pointed at standard error before the workers start, so a worker (or
+    a native library in one) that prints lands in the log, never among the protocol's
+    lines; the server writes those to a private copy of the pipe."""
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(NOISY_SITE, encoding="utf-8")
+    (tmp_path / "jobs").mkdir()
+    shutil.copy2(fixture_path(PARTS[1]), tmp_path / "jobs" / PARTS[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(site), str(SRC)])}
+    env.pop("SOLIDSEAS_TEST_FIRST_PID", None)
+    log = open(tmp_path / "stderr.txt", "wb")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "solidseas", "mcp", "--root", f"jobs={tmp_path / 'jobs'}", "--workers", "1"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=log,
+        env=env,
+    )
+    try:
+        messages = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "document_info", "arguments": {"root": "jobs", "path": PARTS[1]}}},
+        ]  # fmt: skip
+        replies = []
+        for message in messages:
+            proc.stdin.write(json.dumps(message).encode() + b"\n")
+            proc.stdin.flush()
+            replies.append(proc.stdout.readline())
+        proc.stdin.close()
+        assert proc.wait(within(30)) == 0
+        rest = proc.stdout.read()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        log.close()
+    first, second = (json.loads(line) for line in replies)  # each a protocol line, nothing else
+    assert first["id"] == 1 and second["id"] == 2 and _ok(second["result"])["kind"] == "document_summary"
+    assert rest == b""
+    assert b"noise from a child process" in (tmp_path / "stderr.txt").read_bytes()

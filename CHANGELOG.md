@@ -14,6 +14,10 @@ while the project takes shape.
 
 - `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
 
+### Security
+
+- `solidseas mcp` keeps standard output for the protocol alone. Its worker processes used to inherit the pipe to the app as their standard output, so anything one of them, a program it started or a native library printed could land among the protocol's lines and break the conversation. The server now writes the protocol through a private copy of the pipe and points standard output at standard error, where the log is, before any worker starts.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

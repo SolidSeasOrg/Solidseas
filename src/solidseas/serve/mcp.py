@@ -43,7 +43,7 @@ from .. import __version__, model, policy
 from ..errors import WorkerJobError
 from ..formats.solidworks import SldError
 from ..formats.solidworks.preview import PNG_SIGNATURE, png_size
-from ..mcpwire import InvalidParams, StdioEndpoint, tool_result, where
+from ..mcpwire import InvalidParams, StdioEndpoint, claim_stdout, tool_result, where
 from ..roots import ROOT_ID, Roots
 from .query import Param, ServiceError, parse_arguments
 from .server import CATALOG_KINDS, LOG, PDM_KINDS, ROUTES, ServeConfig, Server, configure_logging
@@ -636,13 +636,14 @@ def serve_stdio(
     writer: BinaryIO | None = None,
 ) -> int:
     """Serve one MCP client until ``reader`` (standard input by default) ends, then end
-    the worker processes and return 0. With the real standard output, anything printed
-    goes to standard error, which also holds the log."""
+    the worker processes and return 0. With the real standard output, the protocol is
+    written to a private copy of it and anything else printed, by this process, a worker
+    or a native library, goes to standard error, which also holds the log
+    (:func:`~solidseas.mcpwire.claim_stdout`, before any worker starts)."""
     if reader is None or writer is None:
         if sys.stdin is None or sys.stdout is None:
             raise OSError("the MCP server speaks on standard input and output, and has none")
-        reader, writer = sys.stdin.buffer, sys.stdout.buffer
-        sys.stdout = sys.stderr  # standard output carries protocol lines only
+        reader, writer = sys.stdin.buffer, claim_stdout()  # standard output carries protocol lines only
     configure_logging()
     server = Server(
         ServeConfig(roots=roots, tokens={}, workers=workers, catalog=catalog, pdm=pdm), listen=False

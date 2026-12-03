@@ -91,6 +91,40 @@ def where(exc: BaseException) -> str:
     return " > ".join(chain[-20:]) or "-"
 
 
+def claim_stdout() -> BinaryIO:
+    """Standard output kept for the protocol alone. Returns the stream it was, on a
+    private copy of its descriptor that no child process inherits, and points descriptor
+    1 at standard error (at the null device when there is none), on Windows the
+    process's standard output handle too, and ``sys.stdout`` at ``sys.stderr``. Call it
+    before any worker or child process starts: one that inherits descriptor 1, or a
+    native library that writes to it, then writes to standard error, never among the
+    protocol's lines."""
+    import os
+
+    for stream in (sys.stdout, sys.__stdout__):
+        try:
+            if stream is not None:
+                stream.flush()
+        except (OSError, ValueError):
+            pass
+    private = os.dup(1)  # not inheritable (PEP 446)
+    try:
+        os.dup2(2, 1)
+    except OSError:  # no standard error: what is printed goes nowhere
+        null = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(null, 1)
+        finally:
+            os.close(null)
+    if sys.platform == "win32":  # a GUI program's descriptors do not move its standard handles
+        import ctypes
+        import msvcrt
+
+        ctypes.windll.kernel32.SetStdHandle(-11, msvcrt.get_osfhandle(1))  # STD_OUTPUT_HANDLE
+    sys.stdout = sys.stderr
+    return os.fdopen(private, "wb")
+
+
 def _say(text: str) -> None:
     try:
         sys.stderr.write(text + "\n")
@@ -309,6 +343,7 @@ __all__ = [
     "SERVER_BUSY",
     "InvalidParams",
     "StdioEndpoint",
+    "claim_stdout",
     "error_message",
     "tool_result",
     "where",
