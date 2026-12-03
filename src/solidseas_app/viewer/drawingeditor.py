@@ -91,6 +91,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
@@ -532,8 +533,8 @@ class DrawingEditor(QMainWindow):
         self._idle.setSingleShot(True)
         self._idle.timeout.connect(self._idle_forget)
         self.undo_stack = QUndoStack(self)
-        self.undo_stack.cleanChanged.connect(lambda _clean: self._update_title())
-        self.undo_stack.indexChanged.connect(lambda _i: self._update_actions())
+        self.undo_stack.cleanChanged.connect(lambda _clean: self._alive() and self._update_title())
+        self.undo_stack.indexChanged.connect(lambda _i: self._alive() and self._update_actions())
 
         self._build()
         self.resize(1400, 900)
@@ -1116,6 +1117,11 @@ class DrawingEditor(QMainWindow):
             and self.drawing.status != release.RELEASED
             and self.model_state in _MODEL_OK
         )
+
+    def _alive(self) -> bool:
+        """False once Qt has begun destroying the window: its undo stack, cleared as it goes,
+        still says its index changed, and nothing of the window may be touched then."""
+        return shiboken6.isValid(self) and shiboken6.isValid(self.undo_stack)
 
     def _update_actions(self) -> None:
         a = getattr(self, "actions_by_name", None)

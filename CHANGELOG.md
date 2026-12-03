@@ -22,6 +22,7 @@ while the project takes shape.
 
 ### Fixed
 
+- Closing a drawing's editor window with steps still to undo no longer shows "Something went wrong" messages as the window goes.
 - On Windows, turning off the local API in Settings > Connector, or closing the viewer while it runs, stops the service cleanly within about a second. The viewer has no console to send Ctrl+Break from, so it used to wait ten seconds and then end the service by force. It now closes the service's standard input, which the service takes as its signal to stop.
 - When the worker processes that read a folder's SOLIDWORKS documents cannot start, the viewer says so plainly: each document's Status says "Not read: workers did not start", and the status bar says why, once, instead of every document showing "The reader stopped". It still tries to start them again 30 seconds later; press F5 then, or select a document. Such a listing is no longer kept as the folder's index, so the next time the folder opens it is read again.
 

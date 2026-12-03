@@ -1152,3 +1152,24 @@ def test_nothing_is_written_outside_tmp_path(place, opened, tmp_path, monkeypatc
     assert child and set(child) == {"audited"}  # every child of the worker wrote nothing at all
     after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in place.parts.glob("*.SLD*")}
     assert after == before  # the parts were opened read-only
+
+
+def test_an_editor_destroyed_with_steps_to_undo_raises_nothing(place, tmp_path, monkeypatch):
+    # Qt destroys the undo stack with the window, and the stack says its index changed once
+    # more as it clears: the editor's handlers must not reach for what is already gone.
+    import shiboken6
+    from PySide6.QtGui import QUndoCommand
+
+    from solidseas_app.viewer.drawingeditor import DrawingEditor
+
+    path = drawing_file(place, tmp_path)
+    settings_path = Path(path).parent / "Drawing.json"
+    editor = DrawingEditor(place.worker, path, settings=people(), settings_path=settings_path)
+    Said(editor)
+    assert editor.wait(), "the editor did not finish opening"
+    editor.undo_stack.push(QUndoCommand("a step"))
+    raised = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: raised.append(exc))
+    shiboken6.delete(editor)
+    QApplication.processEvents()
+    assert not raised, [str(exc[1]) for exc in raised]
