@@ -14,6 +14,12 @@ while the project takes shape.
   again, instead of only until the first edit. The note goes away once you
   choose another sheet size yourself.
 
+- **The same drawing views on Windows and Linux.** The silhouette lines of
+  cylinders and cones, the centre marks of holes and the ends of an arc
+  pattern's pitch arc now use the same rounded trigonometry as the mesh, so a
+  last-bit difference between the two systems' math libraries can no longer
+  move them.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed
