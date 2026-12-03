@@ -577,6 +577,25 @@ def test_the_video_helper_encodes_frames_through_its_ffmpeg_and_never_over_a_fil
             V.encode(args)
 
 
+def test_the_packaged_video_helper_runs_only_the_ffmpeg_beside_it(tmp_path, monkeypatch):
+    """SOLIDSEAS_FFMPEG names another ffmpeg for a source checkout or a test. The packaged
+    helper ignores it: its own ffmpeg is the one whose SHA-256 the package was checked
+    against, and any program of the person's could set the variable."""
+    import sys
+
+    from solidseas_app.extensions import video_helper as V
+
+    planted = str(tmp_path / "elsewhere" / "ffmpeg.exe")
+    monkeypatch.setenv("SOLIDSEAS_FFMPEG", planted)
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert V.ffmpeg_path() == planted  # a source checkout honours it
+    package = tmp_path / "extensions" / "video"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(package / "solidseas-video.exe"))
+    own = str(package / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
+    assert V.ffmpeg_path() == own
+
+
 def test_the_video_helper_gives_h264_a_bitrate_for_the_frame_size(tmp_path, monkeypatch):
     """Without a rate, ffmpeg gives an encoder 200 kbit/s, which blurs a 720p or 1080p clip and
     leaves trails behind the parts that move: H.264 gets a tenth of a bit a pixel of each frame

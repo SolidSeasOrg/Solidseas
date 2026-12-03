@@ -931,7 +931,9 @@ test of the suite only, in no shipped code.
   at every check, and hold for Add from file (finding 63), for the packages
   beside the viewer, and for the variables a developer sets (findings 53, 62).
 - **Not reviewed here.** The video helper (ffmpeg, from an argument list, on
-  frames SolidSeas rendered; `SOLIDSEAS_FFMPEG` names another ffmpeg) and
+  frames SolidSeas rendered; `SOLIDSEAS_FFMPEG` names another ffmpeg from a
+  source checkout only, and the packaged helper runs only the ffmpeg beside it,
+  `test_the_packaged_video_helper_runs_only_the_ffmpeg_beside_it`) and
   SolidCraft (its MCP tools in the chat server, and Open in SolidCraft, which
   starts SolidCraft's program on a STEP copy outside any Job Object, so it
   outlives the viewer; no menu calls it yet) need a review of their own.

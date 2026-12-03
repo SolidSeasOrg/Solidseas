@@ -9,6 +9,7 @@ while the project takes shape.
 ### Security
 
 - Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
+- The video export package runs only the ffmpeg it carries, whose checksum SolidSeas checks before each start. It used to run whatever program the `SOLIDSEAS_FFMPEG` environment variable named, which any program on the PC could set; that variable now works only from a source checkout.
 
 ## [0.2.611] - 2026-11-17
 
