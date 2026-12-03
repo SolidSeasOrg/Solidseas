@@ -2108,6 +2108,7 @@ PDM_ACTIONS = (
     "show",
     "diff",
     "restore",
+    "deleted",
     "check",
     "projects",
     "library_candidates",
@@ -2136,8 +2137,8 @@ def build_pdm_result(action: str, library: str, payload: Any) -> dict[str, Any]:
 
 def build_pdm_answer(data: Any) -> dict[str, Any]:
     """The data of one of the service's PDM routes (provisional, ``docs/API.md`` 5.21):
-    ``pdm_status``, ``pdm_log``, ``pdm_checkins``, ``pdm_check`` or ``pdm_version``, as
-    the worker built it from the vault, every path relative to the root."""
+    ``pdm_status``, ``pdm_log``, ``pdm_checkins``, ``pdm_check``, ``pdm_version`` or
+    ``pdm_deleted``, as the worker built it from the vault, every path relative to the root."""
     return to_json_data(data)
 
 
@@ -4115,6 +4116,14 @@ _DEFS["version_label"] = _obj(
 _PDM_STATE = {"type": "string", "enum": ["new", "changed", "gone", "unchanged"]}
 _PDM_COUNTS = _obj({k: _INT for k in ("new", "changed", "gone", "unchanged")})
 _PDM_SKIPPED = _arr(_obj({"path": _STR, "reason": _STR}))
+_PDM_DELETED_FILES = _arr(
+    _obj(
+        {"path": _STR, "version": _STR, "stored_utc": _STR, "size": _INT, "removed_utc": _STR_N},
+        description="A file gone from disk that the vault keeps versions of: its newest version, when "
+        "that was stored, its size, and when a check-in recorded the file as gone (null when none has "
+        "since that version).",
+    )
+)
 _PDM_DAMAGED = _arr(
     _obj(
         {"path": _STR, "reason": _STR},
@@ -4405,6 +4414,12 @@ _PDM_SCHEMA = _obj(
             },
             nullable=True,
         ),
+        "deleted": _obj(
+            {"scope": _STR, "files": _PDM_DELETED_FILES},
+            nullable=True,
+            description="What pdm deleted found below the folder or file asked for (scope, below the "
+            "library), by path.",
+        ),
         "check": _obj(
             {
                 "scope": _STR,
@@ -4631,6 +4646,7 @@ _PDM_VERSION_SCHEMA = _obj(
         **{k: v for k, v in _PDM_SCHEMA["properties"]["show"]["properties"].items() if k != "file"},
     }
 )
+_PDM_DELETED_SCHEMA = _obj({"library": _PDM_LIBRARY, "scope": _STR, "files": _PDM_DELETED_FILES})
 _PDM_CHECKINS_SCHEMA = _obj(
     {
         "library": _PDM_LIBRARY,
@@ -5073,6 +5089,15 @@ KINDS: dict[str, KindSpec] = {
             build_pdm_answer,
             (),
             "/v1/pdm/version",
+        ),
+        _kind(
+            "pdm_deleted",
+            "SolidSeas PDM deleted files",
+            _PDM_DELETED_SCHEMA,
+            (),
+            build_pdm_answer,
+            (),
+            "/v1/pdm/deleted",
         ),
         _kind("error", "SolidSeas error", _ERROR_SCHEMA, (), error_info, (), None),
     )

@@ -119,6 +119,7 @@ def test_every_json_answer_matches_its_schema(srv, tmp_path):
             ("pdm/version", {"root": "jobs", "path": "Jobs/1042/o02_boxA.SLDPRT", "version": "latest"}),
             ("pdm/checkins", {"root": "jobs"}),
             ("pdm/check", {"root": "jobs", "path": "Jobs/1042"}),
+            ("pdm/deleted", {"root": "jobs"}),
             ("pdm/status", {"root": "jobs", "path": "Jobs/none"}),
         ):
             env = with_pdm.get(route, **params).json()

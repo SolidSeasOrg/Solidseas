@@ -246,7 +246,11 @@ needs no lock. Two versions are compared on what they hold (`versiondiff`): the
 document summary every surface builds, properties, configurations, and per
 configuration a canonical fingerprint of the B-rep that a re-save does not change,
 with volume, area and box measured where the fingerprints differ. The viewer's
-timeline, previews in it and the Git LFS guidance come next.
+History tab (`viewer.history`) lists the versions in a thread and reads each
+version's preview, for the rows in view, and each comparison in two worker
+processes of its own (`viewer.historyjobs`, a `viewer.modelpool.ModelPool` with
+the viewer's caps), so no stored version is parsed in the window's process. The
+Git LFS guidance comes next.
 
 ### 5. Conversion: `solidseas.convert`
 

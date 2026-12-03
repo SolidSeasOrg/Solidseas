@@ -371,6 +371,18 @@ _OPERATIONS: dict[str, tuple[str, str, str, str, tuple[str, ...], bool, str]] = 
         True,
         "5.21",
     ),
+    "/v1/pdm/deleted": (
+        "listPdmDeleted",
+        "pdm",
+        "List the deleted files the library keeps versions of",
+        "The tracked files below a folder of the root (or one file) that are gone from disk and have "
+        "versions in the library, by path: each with its newest version, when that was stored, its size "
+        "and when a check-in recorded it as gone, if one has. Only the library's indexes are read; "
+        "nothing is restored.",
+        _PDM,
+        True,
+        "5.21",
+    ),
 }
 
 _TAGS = (
@@ -393,7 +405,8 @@ _TAGS = (
         "pdm",
         "The history of the PDM library that holds a root's files, when the service is started with "
         "`--pdm` (provisional): what changed, each file's versions with their check-in notes, one "
-        "version's facts, recent check-ins and a project's self-contained check. Without it they "
+        "version's facts, recent check-ins, a project's self-contained check and the deleted files it "
+        "keeps versions of. Without it they "
         "answer 403 `feature_disabled`, and for a path in no library 404 `not_a_library`. Every path "
         "is relative to the root, and the library's files outside the root are left out.",
     ),
@@ -456,6 +469,8 @@ _PARAMETERS: dict[tuple[str, str] | str, str] = {
     "name a file below it. Leave it out for the whole root.",
     ("/v1/pdm/check", "path"): "A project folder, or a folder inside one, `/`-separated and relative to "
     "the root. Leave it out when the root is the project.",
+    ("/v1/pdm/deleted", "path"): "A folder or one file, `/`-separated and relative to the root. Leave it "
+    "out for the whole root. A folder that was deleted is named by its parent folder and its name.",
     "unchanged": "Also list the files that have not changed (they are always counted).",
     "version": "The version, as `/v1/pdm/log` lists it: `v1` (the oldest), `v2` and so on, `latest`, "
     "`working` (the file on disk) or the first characters of its id.",
@@ -711,7 +726,7 @@ _KIND_SECTIONS = {
         "catalog_changes",
     ),
     "5.16": ("model_summary",),
-    "5.21": ("pdm_status", "pdm_log", "pdm_version", "pdm_checkins", "pdm_check"),
+    "5.21": ("pdm_status", "pdm_log", "pdm_version", "pdm_checkins", "pdm_check", "pdm_deleted"),
 }
 
 

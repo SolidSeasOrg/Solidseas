@@ -1061,6 +1061,47 @@ def test_plain_words(capsys, lib):
     assert part.read_text() == "bracket one"
 
 
+def test_deleted_files_on_the_command_line(capsys, lib):
+    """``pdm deleted [PATH]``: the files gone from disk that the vault keeps versions of,
+    below the library, a folder (deleted or not) or one file, in words and as JSON."""
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    plate = lib / "Jobs" / "1042" / "plate.step"
+    newest = vault.log(plate)["versions"][0]["id"]
+    plate.unlink()
+    shutil.rmtree(lib / "Jobs" / "1043")
+    vault.checkin([lib / "Jobs" / "1043"], "1043 dropped")
+    before = files_of(lib)
+
+    code, env = run(capsys, "pdm", "deleted", str(lib))
+    data = check(env, "pdm_result")
+    assert code == 0 and data["action"] == "deleted" and data["status"] is None
+    assert data["deleted"]["scope"] == ""
+    files = data["deleted"]["files"]
+    assert [(f["path"], f["removed_utc"] is not None) for f in files] == [
+        ("Jobs/1042/plate.step", False),
+        ("Jobs/1043/bracket.sldprt", True),
+    ]
+    assert files[0] == vault.deleted(plate)[0].data() and files[0]["version"] == newest
+    code, env = run(capsys, "pdm", "deleted", str(lib / "Jobs" / "1043"))  # a deleted folder
+    data = check(env, "pdm_result")["deleted"]
+    assert code == 0 and data["scope"] == "Jobs/1043"
+    assert [f["path"] for f in data["files"]] == ["Jobs/1043/bracket.sldprt"]
+    code, env = run(capsys, "pdm", "deleted", str(plate))
+    assert [f["path"] for f in check(env, "pdm_result")["deleted"]["files"]] == ["Jobs/1042/plate.step"]
+    code, env = run(capsys, "pdm", "deleted", str(lib / "Jobs" / "1042" / "notes.txt"))
+    assert code == 2 and check(env, "error")["detail"]["rule"] == "not_tracked"
+
+    assert cli.main(["pdm", "deleted", str(lib)]) == 0
+    out = capsys.readouterr().out
+    assert f"Jobs/1042/plate.step  (newest version {newest}, " in out
+    assert "; not checked in as deleted)" in out and "; checked in as deleted 20" in out
+    assert "2 deleted files have versions in the library; pdm restore FILE latest puts one back" in out
+    assert cli.main(["pdm", "deleted", str(lib / "Library")]) == 0
+    assert capsys.readouterr().out == "no file deleted from Library has a version in the library\n"
+    assert files_of(lib) == before  # it only reads
+
+
 def test_a_file_left_out_ends_with_exit_code_4(capsys, lib, monkeypatch):
     """A check-in or scan that could not store a file, or a status that could not look
     at a folder, ends with exit code 4, so a scheduled scan that left something out is

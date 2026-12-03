@@ -5275,7 +5275,8 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   time a check-in recorded it as gone (None when none has since that version, which is
   when `status` lists it as gone). `data()` gives `path`, `version`, `stored_utc`,
   `size` and `removed_utc`. Only the newest-version cache and the check-in index are
-  read. `restore` puts any of them back.
+  read. `restore` puts any of them back. `solidseas pdm deleted [PATH]` lists them
+  (the `deleted` part of `pdm_result`).
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
   folder), with the library section as the library folder. A path in the library
@@ -5312,8 +5313,8 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   left out.
 
 - **Over the service.** `serve --pdm` and `mcp --pdm` answer status, a file's log, one
-  version, the recent check-ins and a project's check, read-only, with every path
-  relative to the root (8.6, kinds in 5.21).
+  version, the recent check-ins, a project's check and the deleted files, read-only,
+  with every path relative to the root (8.6, kinds in 5.21).
 
 ## 4. JSON encoding
 
@@ -5406,6 +5407,7 @@ renaming or retyping one, or changing its meaning, does. The API version is 1.
 | `pdm_version` | 1 | built, provisional | | `/v1/pdm/version` |
 | `pdm_checkins` | 1 | built, provisional | | `/v1/pdm/checkins` |
 | `pdm_check` | 1 | built, provisional | | `/v1/pdm/check` |
+| `pdm_deleted` | 1 | built, provisional | | `/v1/pdm/deleted` |
 
 `/v1/preview` is the one route that answers with an image instead of a kind.
 `model_summary` stands in for `document_summary` on `info` and `/v1/document`
@@ -6489,7 +6491,7 @@ its newest snapshot and nothing was stored), `snapshot` (that snapshot's `versio
 
 What `solidseas pdm ACTION` did (3.29): `action`, `library` (the library's folder),
 and one part per action, `init`, `status`, `checkin` (also a scan's), `log`, `show`,
-`diff`, `restore`, `check`, `projects` and, for `pdm library ACTION`, `library_candidates`,
+`diff`, `restore`, `deleted`, `check`, `projects` and, for `pdm library ACTION`, `library_candidates`,
 `library_add`, `library_list`, `library_use`, `library_updates`,
 `library_update` and `library_edit` (the action is named the same way), of which only the action's is
 not null. Paths in `check` are absolute; every other path is below the library,
@@ -6510,6 +6512,7 @@ description was last changed, or null). A version is `id`, `number`
 | `show` | `file`, `source`, `version`, `note`, `stored_by`, `labels` and `checkins` (as `log` gives them; for a Git version, `note` is its subject and the rest empty), `document` (as `version_diff`'s), `properties`, `configurations` (names), `geometry` (`reason`, and per configuration its geometry summary), `warnings` |
 | `diff` | `version_diff` data (5.19) |
 | `restore` | `file` (the file written), `path`, `from`, `version`, `replaced`, `written` (false when the file already held it), `stored_first` (`version`, `new`, `sha256` of the current file stored first, or null), `checkin` (null when nothing was written) |
+| `deleted` | `scope` (the folder or file asked for, empty for the whole library), `files` by path: each `path`, `version` (the newest version's id), `stored_utc` (when it was stored), `size`, `removed_utc` (when a check-in recorded the file as gone, or null when none has since that version) |
 | `check` | `scope` (the project, empty for every project), `copy_toolbox`, `plan`, `fix`, `self_contained` (how many projects are), `damaged_checkins` (as `status` gives it), `projects`: each `project`, `documents`, `counts` (per result: `ok`, `outside`, `needs_confirmation`, `toolbox`, `inside_parent`, `missing`, `different_document`, `ambiguous`; and `toolbox_not_found`, the `toolbox` findings found nowhere), `problems` (how many findings are problems), `self_contained`, `findings` (the problems only, each as in `pdm_check`, with absolute paths), `unreadable` (`path`, `exception`), `plan` (`rounds`, the rounds the plan took; `copies` and `present`: `source`, `destination`, `referenced_by`, `place`, `item`, `round`; `conflicts`: `source`, `destination`, `referenced_by`, `reason`, `round`; `unplaced`, references of planned copies no copy places: `document`, `source`, `name`, `reason` (`missing`, `different_document`, `ambiguous`, `unreadable` or `round_limit`), `round`, `found`, `error`; null unless asked), `fix` (`copied`: `source`, `destination`, `item`, `link`; `failed`: `source`, `destination`, `code`, `message`; `checkin`; null without `--fix`) |
 | `projects` | `search` (the words searched for, or null), `total` (the library's projects), `projects`: best match first, or most recently worked on first without a search; each a project with `files`, `modified_utc` (the newest change to one of its files), `checked_in_utc` (its newest version), `last_activity_utc` (as `modified_utc`), `pending` (files new or changed since their newest version by size and time) and `score` (how well it matched, null without a search) |
 | `library_candidates` | `documents` (parts and assemblies looked at), `hashed`, `total`, `candidates` most widely shared first (`name`: the commonest, `names`, `sha256`, `size`, `projects`, `copies`: `path`, `project`), `skipped` |
@@ -6533,6 +6536,7 @@ root (empty when it is the root), or null when it lies above the root.
 | `pdm_log` | `library`, `path`, `name`, `working`, `git` (`branch` and `head`, or null), `versions` and `warnings`, as `pdm_result`'s `log`. A warning whose text names a folder on the server has that text replaced |
 | `pdm_version` | `library`, `path`, `name`, `source` (`vault` or `git`, as asked), `version`, `note`, `stored_by`, `labels`, `checkins`, `document`, `properties`, `configurations`, `geometry` and `warnings`, as `pdm_result`'s `show` |
 | `pdm_checkins` | `library`, `scope`, `scans`, `checkins` newest first (`id`, `when_utc`, `note`, `who`, `revision`, `state`, `auto`, `files_total`, `files_truncated`, and `files`: `path`, `sha256`, `size`, `version`, `new`, `removed`, at most 100), `next_cursor` |
+| `pdm_deleted` | `library`, `scope` (the folder or file asked for), `files`, as `pdm_result`'s `deleted`. Files of the vault outside the root are left out |
 | `pdm_check` | `library`, `copy_toolbox`, then one project as `pdm_result`'s `check` gives each (one function builds both): `project` (`path`, `name`, `section`, `archived`), `documents`, `counts` (per result, and `toolbox_not_found`: the `toolbox` findings found nowhere, which are counted in `toolbox` too), `problems`, `self_contained`, `findings` (every finding, not only the problems), `unreadable` (`path`, `exception`) and `plan` (with `plan`, the copies `pdm check --plan` lists, each path a `{"root", "path"}` or null; null otherwise). Every path is relative to the root |
 
 Each finding of `pdm_check` is one reference of one document (`docs/PDM.md` 5):
@@ -6648,7 +6652,7 @@ it.
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |
-| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`. Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
+| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `deleted [PATH]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`. Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
 | `version` | | `version` |
 | `schema [KIND]` | `--data` | none: prints the JSON Schema of the kind's envelope (of its `data` alone with `--data`), or with no KIND the list of kinds |
 | `openapi` | `-o FILE`, `--force` | none: prints the service's OpenAPI description (8.19, provisional); with `-o`, writes it to FILE and prints `file_written` |
@@ -7290,6 +7294,7 @@ as HTTP/1.1 with every header of 8.11, and the connection is closed.
 | `/v1/pdm/version` | `root`\*, `path`\*, `version`\* (`v1`, `latest`, `working` or an id), `source` (`vault` or `git`) | `pdm_version` (provisional) | 60 s | 8 MiB |
 | `/v1/pdm/checkins` | `root`\*, `path` (a folder), `scans`, `limit` (1 to 500, default 50), `cursor` | `pdm_checkins` (provisional) | 60 s | 8 MiB |
 | `/v1/pdm/check` | `root`\*, `path` (a project folder or a folder in one), `copy_toolbox`, `plan` | `pdm_check` (provisional) | 180 s | 8 MiB |
+| `/v1/pdm/deleted` | `root`\*, `path` (a folder, which may be deleted itself, or one file; the root when left out) | `pdm_deleted` (provisional) | 60 s | 8 MiB |
 
 - `source` in the envelope is `{"root", "path"}`, the path in its on-disk
   spelling, plus `nested` when it was given. An error envelope's `source` names
@@ -7394,7 +7399,10 @@ as HTTP/1.1 with every header of 8.11, and the connection is closed.
   is named by root and path only when it lies in one of the service's roots, and
   otherwise only `outside_roots` says it was found. `plan` lists the copies that
   would make the project self-contained, as `pdm check --plan` does; the route never
-  makes them. The ETag is taken from the answer.
+  makes them. `/v1/pdm/deleted` lists the tracked files below the folder, or the one
+  file, that are gone from disk and have versions, as `pdm deleted` does; a folder
+  deleted with its files is named by its parent folder and its name, and nothing is
+  restored. The ETag is taken from the answer.
 - **`/v1/mesh`** (provisional) answers the GLB of 3.28: what the document
   shows, from the display data it stores, read in a worker that opens no other
   file. A GLB is served only after the service checked its frame itself
@@ -8300,8 +8308,9 @@ provisional item can change at any commit. It is:
   `unexpected_schema`; and the warning
   codes `cycle`, `low_confidence`, `quantity_unknown` and `unread_documents`.
 - The PDM over the service: the routes `/v1/pdm/status`, `/v1/pdm/log`,
-  `/v1/pdm/version`, `/v1/pdm/checkins` and `/v1/pdm/check` with `serve --pdm` and
-  `mcp --pdm`, their kinds (5.21), their MCP tools and the error code `not_a_library`.
+  `/v1/pdm/version`, `/v1/pdm/checkins`, `/v1/pdm/check` and `/v1/pdm/deleted` with
+  `serve --pdm` and `mcp --pdm`, their kinds (5.21), their MCP tools and the error code
+  `not_a_library`.
 - Model files (3.20) and rendered previews (3.21), while they are new: the
   modules `solidseas.formats` (but `solidseas.formats.solidworks`),
   `solidseas.formats.registry`, `base`, `limits`, `_source` and `stl`, and

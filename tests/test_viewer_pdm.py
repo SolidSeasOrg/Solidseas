@@ -78,8 +78,11 @@ def test_a_library_file_lists_its_check_ins(tmp_path):
         "working",
         "Changed since the newest library version, not checked in",
     )
-    diff = history.compare_work(str(path), rows[2].ref, rows[1].ref, **rows[1].options())(None, lambda: False)
-    assert history.diff_caption(diff["diff"], library=True).startswith("Changes from v1 (library version, ")
+    # the worker's job, run here: the two library versions named as the tab names them
+    from solidseas_app.viewer import historyjobs
+
+    diff = historyjobs.diff({"path": str(path), "older": rows[2].params(), "newer": rows[1].params()})
+    assert history.diff_caption(diff, library=True).startswith("Changes from v1 (library version, ")
 
 
 def test_a_library_file_with_no_check_in_lists_its_working_copy(tmp_path):

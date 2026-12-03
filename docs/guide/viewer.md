@@ -271,18 +271,19 @@ assembly, or one that was not found, has it greyed with the reason.
 ## A file's history
 
 The History tab (View > History, Ctrl+Shift+H) lists the versions of the
-selected file, newest first, with when each was made, where it comes from, its
-note and its size. In a library (see [The PDM menu](#the-pdm-menu)) the versions
-are the library's, each with the note of its check-in and the revision and state
-it was given, and the Git commits that changed the file are listed with them
-when the library is also a Git repository. Elsewhere, in a Git repository the
+selected file, newest first, with the preview image each one stores, when each
+was made, where it comes from, its note and its size. In a library (see
+[The PDM menu](#the-pdm-menu)) the versions are the library's, each with the
+note of its check-in and the revision and state it was given, and the Git
+commits that changed the file are listed with them when the library is also a
+Git repository. Elsewhere, in a Git repository the
 versions are the commits that changed the file, with their messages, and
 anywhere else they are the snapshots you take. When the file on disk differs
 from its newest version, it is listed on top as the working copy. A line under
 the buttons says when the history could not be read in full, such as a Git
 history that was cut short.
 
-Click a version to see the preview image it stores and what changed from the
+Click a version to see its preview image larger and what changed from the
 version before it: its custom and configuration properties, its configurations,
 document fields such as the material and the units, and for a part or a model
 file its geometry, with the volume, area and size that changed. Compare with
@@ -299,9 +300,13 @@ in from the PDM menu instead. Snapshots taken on the command line with
 snapshot.
 
 The tab reads the versions only while it is shown, in the background, and
-nothing it does changes the file or the repository. The same history is on the
-command line as `solidseas history`, `snapshot` and `diff` (see
-[A file's versions](command-line.md#a-files-versions)).
+nothing it does changes the file or the repository. Previews are read for the
+versions in view, so a file with hundreds of versions lists at once and fills
+in the pictures as you scroll. Each earlier version is opened in a separate
+SolidSeas process with a memory limit, as the files of a folder you list are,
+so a damaged or oversized version costs that process, never the viewer. The
+same history is on the command line as `solidseas history`, `snapshot` and
+`diff` (see [A file's versions](command-line.md#a-files-versions)).
 
 ## The PDM menu
 

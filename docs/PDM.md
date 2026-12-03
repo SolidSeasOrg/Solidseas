@@ -10,14 +10,14 @@ This document is the design. The user guide (`docs/guide/pdm.md`) covers how to 
 it.
 
 Status: steps 1 to 5 of section 8 are built (provisional, `solidseas.pdm`,
-`docs/API.md` 3.29): the vault, check-in, scan, status, log, show, diff and restore,
-`pdm check` with `--plan` and `--fix`, and the library of common parts, on the
-command line. Candidates are found from file sizes and the vault's newest versions,
+`docs/API.md` 3.29): the vault, check-in, scan, status, log, show, diff, restore and
+the list of deleted files, `pdm check` with `--plan` and `--fix`, and the library of
+common parts, on the command line. Candidates are found from file sizes and the vault's newest versions,
 not from the folder catalog. The viewer's part (step 4) is built too: the History
 tab, the PDM menu, the Library of Common Parts window and Check Project's Make
 Copies (`solidseas_app/viewer/pdmaction.py` and `pdmlibrary.py`). So is step 5:
-`serve --pdm` and `mcp --pdm` answer status, logs, versions, check-ins and the
-self-contained check, read-only (`docs/API.md` 8.6).
+`serve --pdm` and `mcp --pdm` answer status, logs, versions, check-ins, the
+self-contained check and the deleted files, read-only (`docs/API.md` 8.6).
 
 ## 1. What it is for
 
@@ -79,6 +79,7 @@ with the catalog cleared.
 | `pdm log FILE` | The file's versions, newest first, each with the note of the check-in that stored it and its revision and state labels (section 3). Git history is included when the file sits in a Git repository. |
 | `pdm show FILE VERSION` and `pdm diff FILE A B` | One version's facts, or what changed between two (`docs/VERSIONS.md` 5 and 6). |
 | `pdm restore FILE VERSION [--as NAME]` | Put a version back. The current file is stored as a version first. Without `--as` it replaces the file. With `--as` it writes a new file in the same folder; a name that starts with a dot is allowed, a name the vault never tracks (`._x`, or any dot name with `skip_hidden`) is refused. A folder deleted with the file is made again. |
+| `pdm deleted [PATH]` | Tracked files gone from disk that have versions, for the library, a folder (which may be deleted itself) or one file: each with its newest version, when that was stored, and when a check-in recorded it as gone, if one has. Reads only the vault's indexes; `pdm restore FILE latest` puts one back. |
 | `pdm check [PROJECT]` | References that leave the project, are missing, or are ambiguous (section 5). |
 | `pdm projects [PATH] [-s TEXT] [--limit N]` | The projects, most recently worked on first (the newest change to one of their files; a check-in does not count), with their file count and how many files changed since their newest version. `-s` keeps those whose name, section or path match every word, in any order, letters may be left out, best first (`pdm.search`). The viewer's Projects view shows the same. |
 | `pdm library ...` | `candidates`, `add`, `list`, `use`, `updates`, `update`, `edit` (section 6). |

@@ -117,6 +117,7 @@ JOB_NAMES = (
     "pdm_version",
     "pdm_checkins",
     "pdm_check",
+    "pdm_deleted",
 )
 DEFAULT_JOBS: dict[str, str] = {name: f"solidseas.jobs:{name}" for name in JOB_NAMES}
 # Kinds whose job returns that kind's data, for WorkerPool.run.

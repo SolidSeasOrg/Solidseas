@@ -3691,6 +3691,29 @@ def _pdm_restore(args: argparse.Namespace) -> int:
     return _pdm_done(args, vault, data)
 
 
+def _pdm_deleted(args: argparse.Namespace) -> int:
+    from . import pdm
+
+    vault = pdm.open(args.path)
+    files = [d.data() for d in vault.deleted(args.path)]
+    scope = vault.relative(args.path)
+    if not args.json:
+        for f in files:
+            gone = (
+                f"checked in as deleted {_when(f['removed_utc'])}"
+                if f["removed_utc"]
+                else "not checked in as deleted"
+            )
+            _say(f"{f['path']}  (newest version {f['version']}, {_when(f['stored_utc'])}; {gone})")
+        where = scope or "the library"
+        if files:
+            what = "1 deleted file has" if len(files) == 1 else f"{len(files):,} deleted files have"
+            _say(f"{what} versions in the library; pdm restore FILE latest puts one back")
+        else:
+            _say(f"no file deleted from {where} has a version in the library")
+    return _pdm_done(args, vault, {"scope": scope, "files": files})
+
+
 _CHECK_WORDS = {
     "outside": "outside",
     "needs_confirmation": "to confirm",
@@ -3898,6 +3921,7 @@ PDM_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
     "show": _pdm_show,
     "diff": _pdm_diff,
     "restore": _pdm_restore,
+    "deleted": _pdm_deleted,
     "check": _pdm_check,
     "projects": _pdm_projects,
     "library": _pdm_library,
@@ -4639,9 +4663,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--pdm",
         action="store_true",
         default=None,
-        help="answer /v1/pdm/status, /v1/pdm/log, /v1/pdm/version, /v1/pdm/checkins and /v1/pdm/check "
-        "from the PDM library that holds the roots (provisional): file history, check-in notes and "
-        "project checks",
+        help="answer /v1/pdm/status, /v1/pdm/log, /v1/pdm/version, /v1/pdm/checkins, /v1/pdm/check and "
+        "/v1/pdm/deleted from the PDM library that holds the roots (provisional): file history, check-in "
+        "notes, project checks and deleted files",
     )
     sp.add_argument(
         "--formats",
@@ -4682,8 +4706,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument(
         "--pdm",
         action="store_true",
-        help="offer pdm_status, file_history, file_version, recent_checkins and check_project from the PDM "
-        "library that holds the roots (provisional)",
+        help="offer pdm_status, file_history, file_version, recent_checkins, check_project and "
+        "deleted_files from the PDM library that holds the roots (provisional)",
     )
     sp.add_argument(
         "--formats",
@@ -5127,6 +5151,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="NAME",
         help="write the version as a new file of this name in the same folder (never over a file)",
+    )
+    ap = pdm_action(
+        "deleted", "files gone from disk that the library keeps versions of, with each one's newest version"
+    )
+    ap.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        metavar="PATH",
+        help="the library, a folder in it (which may be deleted itself) or one file (default: the current "
+        "folder)",
     )
     ap = pdm_action(
         "check",
