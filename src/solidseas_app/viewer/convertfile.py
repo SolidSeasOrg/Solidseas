@@ -1,17 +1,26 @@
-"""File > Convert's workings, without Qt: the document shown, written as IGES, BREP or
-STEP through :mod:`solidseas.convert` (the OCCT backend extension), run in the export's
-own process (:func:`.printing.export_in_process`, job ``convert``).
+"""File > Convert's workings, without Qt: the document shown, written as STEP, IGES or
+BREP through :mod:`solidseas.convert`, run in the export's own process
+(:func:`.printing.export_in_process`, job ``convert``).
 
-The document is opened read-only as Export STEP opens it (:func:`.printing._opened`). An
-IGES, BREP or STEP file goes to the backend as it is; a SOLIDWORKS part or assembly, or a
-Parasolid file, goes as the STEP File > Export STEP writes of it
-(:func:`.stepexport.step_of`): the configuration the details panel shows, an assembly's
-components found in the opened folder, a part of surfaces only as its surfaces. The
-backend's file is written to ``.<name>.<token>.part`` beside the file the user chose
-(created new) and then given that file's name, as Export STEP's is
-(:func:`.stepexport.part_path`), so a process stopped while writing leaves no file under
-that name. The file must lie outside the opened folder and the document's own folder,
-as every export of the viewer does.
+What a document converts to comes from the conversion engine: the formats a route of its
+backends reaches from the document's format (:func:`solidseas.convert.routes`), never
+its own format, and STEP not for a SOLIDWORKS document or a Parasolid file, which File >
+Export STEP writes (:func:`targets`). Convert is in the File menu while a backend beyond
+SolidSeas' own can run here (:func:`offered`): it is the OCCT backend extension's front
+(``docs/EXTENSIONS.md`` section 9).
+
+The document is opened read-only as Export STEP opens it (:func:`.printing._opened`). A
+SOLIDWORKS part or assembly, or a Parasolid file, goes as the STEP File > Export STEP
+writes of it (:func:`.stepexport.step_of`): the configuration the details panel shows, an
+assembly's components found in the opened folder, a part of surfaces only as its
+surfaces; that STEP then takes the rest of its route. Any other file goes to the engine
+as it is, along the route :func:`solidseas.convert.route` picks: an IGES file to the OCCT
+backend, an ACIS or Alibre Design part through the STEP SolidSeas writes of it. The
+file made is written to ``.<name>.<token>.part`` beside the file the user chose (created
+new) and then given that file's name, as Export STEP's is (:func:`.stepexport.part_path`),
+so a process stopped while writing leaves no file under that name. The file must lie
+outside the opened folder and the document's own folder, as every export of the viewer
+does.
 """
 
 import os
@@ -23,29 +32,18 @@ from solidseas.errors import OutputRefusedError
 from . import reading, stepexport
 
 TITLE = "Convert"
-# The formats Convert writes, by the names solidseas.convert takes, each with its save
-# dialog's file type and the extension a name without one gets.
+# The formats Convert writes, by the names solidseas.convert takes, in the order the save
+# dialog lists them, each with its file type and the extension a name without one gets.
+OFFERED = ("step", "iges", "brep")
 NAMES = {"iges": "IGES", "brep": "BREP", "step": "STEP"}
 FILTERS = {
     "iges": "IGES files (*.igs *.iges)",
     "brep": "BREP files (*.brep)",
     "step": "STEP files (*.step *.stp)",
 }
-# What each kind of document converts to: never its own format, and a SOLIDWORKS document or
-# a Parasolid file not to STEP, which File > Export STEP writes with its assembly structure.
-TARGETS = {
-    "solidworks": ("iges", "brep"),
-    "parasolid": ("iges", "brep"),
-    "step": ("iges", "brep"),
-    "iges": ("step", "brep"),
-    "occt_brep": ("step", "iges"),
-}
 DRAWING = "IGES, BREP and STEP hold 3D models, not drawings: convert the model the drawing shows instead"
 MESH = "{name} files hold triangles, not the exact faces and edges IGES and BREP are made of"
-OTHER = (
-    "SolidSeas converts IGES, BREP and STEP files, SOLIDWORKS parts and assemblies and Parasolid "
-    "files, not {name} files"
-)
+OTHER = "SolidSeas converts {formats} files, not {name} files"
 
 
 def extensions(name: str) -> tuple[str, ...]:
@@ -58,14 +56,37 @@ def extensions(name: str) -> tuple[str, ...]:
 
 def targets(content: str | None) -> tuple[str, ...]:
     """The formats a document whose content is ``content`` (a registry id; None for a
-    SOLIDWORKS document) converts to here, in the order the save dialog lists them."""
-    return TARGETS.get(content or "solidworks", ())
+    SOLIDWORKS document) converts to, in the order the save dialog lists them: those a
+    route of the conversion engine reaches (module notes)."""
+    from solidseas import convert
+
+    from .printing import STEP_SOURCES
+
+    source = content or "solidworks"
+    return tuple(
+        name
+        for name in OFFERED
+        if convert.TARGETS[name] != source
+        and not (name == "step" and source in STEP_SOURCES)
+        and convert.routes(source, convert.TARGETS[name])
+    )
+
+
+def offered() -> bool:
+    """Whether File > Convert is in the File menu: while a conversion backend beyond
+    SolidSeas' own can run here (the OCCT backend extension, switched on)."""
+    from solidseas import convert
+
+    return any(
+        b.unavailable() is None for name, b in convert.backends().items() if name != convert.NATIVE
+    )
 
 
 def unavailable(content: str | None, doc_type: str | None) -> str | None:
     """Why File > Convert is off for a document, said for its tooltip, from what the
     listing says of it before anything is read: ``content`` is its registry id (None or
     ``solidworks`` for a SOLIDWORKS document). None when it converts."""
+    from solidseas import convert
     from solidseas.formats import registry
 
     if doc_type == "drawing":
@@ -76,7 +97,8 @@ def unavailable(content: str | None, doc_type: str | None) -> str | None:
     name = spec.name if spec is not None else str(content)
     if spec is not None and spec.kind == "mesh":
         return MESH.format(name=name)
-    return OTHER.format(name=name)
+    every = set().union(*(convert.sources(convert.TARGETS[f]) for f in OFFERED))
+    return OTHER.format(formats=convert.names(every), name=name)
 
 
 def format_of_name(path: str, offered: tuple[str, ...]) -> str | None:
@@ -104,20 +126,19 @@ def convert_file(
 ) -> dict[str, Any]:
     """Write the document at ``path`` (opened read-only ``within`` the opened ``folder``, or
     the nested document ``nested`` leads to) as ``format`` (``iges``, ``brep`` or ``step``)
-    to ``target``, through the backend that writes it; an assembly's component files are
-    found as Export STEP finds them, without ``outside`` in the opened folder alone
-    (:func:`.stepexport.step_of`). Returns what was written, for the
-    window; raises what :func:`solidseas.convert.convert_document` raises
-    (``FormatNotSupportedError`` with rule ``needs_extension`` when the backend is not
-    there, ``UnsupportedOperationError`` for a document no backend converts), what the
-    STEP of a SOLIDWORKS document raises (``NotRepresentableError`` naming each body
-    refused, unless ``allow_partial``), and ``OutputRefusedError``."""
+    to ``target``, along the route the conversion engine picks (module notes); an
+    assembly's component files are found as Export STEP finds them, without ``outside``
+    in the opened folder alone (:func:`.stepexport.step_of`). Returns what was written,
+    for the window; raises what :func:`solidseas.convert.convert_document` raises
+    (``FormatNotSupportedError`` with rule ``needs_extension`` when a backend the route
+    needs is not there, ``UnsupportedOperationError`` for a document no backend
+    converts), what SolidSeas' own STEP of it raises (``NotRepresentableError`` naming
+    each body refused, unless ``allow_partial``), and ``OutputRefusedError``."""
     from solidseas import convert
     from solidseas.formats import open_model
-    from solidseas.formats.base import ModelDocument
     from solidseas.step import step_bytes
 
-    from .printing import _opened
+    from .printing import STEP_SOURCES, _opened
 
     fmt = convert.target_format(format)
     target = _cli.check_output_file(
@@ -140,8 +161,8 @@ def convert_file(
     left_out: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
     with _opened(path, within or folder, nested) as doc:
-        source = doc.format if isinstance(doc, ModelDocument) else "solidworks"
-        if source in ("solidworks", "parasolid"):
+        source = convert.source_format(doc)
+        if source in STEP_SOURCES:  # SolidSeas' own STEP of it, as Export STEP writes it
             model = stepexport.step_of(
                 doc, path, folder, nested, configuration, allow_partial=allow_partial, outside=outside
             )
@@ -154,7 +175,9 @@ def convert_file(
             with open_model(step_bytes(model), name=stem + ".step") as step_doc:
                 result = convert.convert_document(step_doc, part, format)
         else:
-            result = convert.convert_document(doc, part, format)
+            result = convert.convert_document(doc, part, format, allow_partial=allow_partial)
+            left_out = list(result.report.get("left_out") or [])[: stepexport.MAX_LISTED]
+            warnings = [{"code": w.code, "message": w.message} for w in result.warnings]
     try:
         stepexport._claim(part, target, overwrite)
     except BaseException:
@@ -183,10 +206,12 @@ def written_lines(data: dict[str, Any]) -> list[str]:
         for k, label in (("solids", "solid(s)"), ("faces", "face(s)"))
         if isinstance(r.get(k), int)
     )
+    from solidseas.convert import made_by
+
     name = NAMES.get(data.get("format"), str(data.get("format")))
     lines = [
         f"Wrote {data['file']}  ({reading.size_text(data['bytes'])})",
-        f"{name} through Open CASCADE" + (f": {what}" if what else ""),
+        f"{name} {made_by(str(data.get('backend')))}" + (f": {what}" if what else ""),
     ]
     left = int(r.get("open_shells") or 0) + int(r.get("free_faces") or 0)
     if left and data.get("source_format") == "iges":

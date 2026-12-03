@@ -1,21 +1,23 @@
 """File > Convert: the Qt side of :mod:`.convertfile`.
 
-Convert writes the part or assembly the details panel shows, or the IGES, BREP or STEP
-file it shows, as another of those formats through the OCCT backend extension
-(``docs/EXTENSIONS.md`` section 9), to a file the user picks in a save dialog whose file
-types are the formats that document converts to (:func:`.convertfile.targets`). It is
-that extension's front: the window shows the menu item only while the backend is
-available (:meth:`.MainWindow.extensions_changed` asks again when a switch changes),
-and the action is off, its tooltip saying why, for a drawing or a file of a format it
-does not convert (:func:`.convertfile.unavailable`).
+Convert writes the part or assembly the details panel shows, or the file of another
+format it shows, as STEP, IGES or BREP through the backends the conversion engine picks
+(:mod:`solidseas.convert`: SolidSeas' own STEP writer where it can, the OCCT backend
+extension of ``docs/EXTENSIONS.md`` section 9 for the rest), to a file the user picks in
+a save dialog whose file types are the formats that document converts to
+(:func:`.convertfile.targets`). It is that extension's front: the window shows the menu
+item only while a backend beyond SolidSeas' own is available
+(:func:`.convertfile.offered`; :meth:`.MainWindow.extensions_changed` asks again when a
+switch changes), and the action is off, its tooltip saying why, for a drawing or a file
+of a format it does not convert (:func:`.convertfile.unavailable`).
 
 It works as File > Export STEP does (:class:`.stepaction.StepController`, which this
 controller is with its own dialog, words and result): the name typed decides the format
 when its extension is one of them, else the file type chosen does, and a name without an
 extension gets that format's; the conversion runs in the export's own process
 (:func:`.printing.export_in_process`, job ``convert``), whose Cancel ends it at once;
-and a SOLIDWORKS part whose bodies STEP cannot hold without loss asks whether to write
-the file without them. Every message is plain text.
+and a part whose bodies STEP cannot hold without loss asks whether to write the file
+without them. Every message is plain text.
 """
 
 import os
@@ -29,8 +31,8 @@ from .stepaction import StepController
 TITLE = convertfile.TITLE
 TEXT = experimental.tagged("Con&vert...", experimental.extension_stage("occt"))
 TIP = (
-    "Write the model as IGES, BREP or STEP through the OCCT backend extension (Open CASCADE), "
-    "to a file you choose"
+    "Write the model as STEP, IGES or BREP to a file you choose: STEP by SolidSeas where it can, "
+    "the rest through the OCCT backend extension (Open CASCADE)"
 )
 
 

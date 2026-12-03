@@ -3055,12 +3055,13 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def convert_offered() -> bool:
-        """Whether File > Convert is in the File menu: while the OCCT backend can run here,
-        the front of its extension (``docs/EXTENSIONS.md`` section 9)."""
+        """Whether File > Convert is in the File menu: while a conversion backend beyond
+        SolidSeas' own can run here (:func:`.convertfile.offered`), the front of the OCCT
+        backend extension (``docs/EXTENSIONS.md`` section 9)."""
         try:
-            from solidseas.convert import backend
+            from . import convertfile
 
-            return backend("occt").unavailable() is None
+            return convertfile.offered()
         except Exception:
             return False
 
@@ -3277,8 +3278,8 @@ class MainWindow(QMainWindow):
         self.step.start()
 
     def convert_file(self) -> None:
-        """Write what the details panel shows as IGES, BREP or STEP through the OCCT backend,
-        to a file the user picks (.convertaction)."""
+        """Write what the details panel shows as STEP, IGES or BREP through the backends the
+        conversion engine picks, to a file the user picks (.convertaction)."""
         if self.convert_offered():
             self.convert.start()
 
