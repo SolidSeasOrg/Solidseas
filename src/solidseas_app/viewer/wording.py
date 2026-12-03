@@ -276,11 +276,14 @@ def status_short(entry: dict[str, Any]) -> str:
         return error_short(entry.get("error"), size)
     if status == "not_solidworks":
         return _NOT_SOLIDWORKS_SHORT.get(entry.get("detected") or "", "Not a SOLIDWORKS file")
+    if status == "pending":
+        return "Reading"  # the listing has yet to read it
     if status == "skipped":
         return {
             "lock_file": "SOLIDWORKS lock file",
             "not_regular_file": "Not a regular file",
             "max_depth": "Too deep, not listed",
+            "not_read": "Not read, listing stopped",
         }.get(reason or "", "Skipped")
     if status == "link":
         return "Link, not followed"

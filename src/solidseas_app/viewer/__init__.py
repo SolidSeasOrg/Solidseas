@@ -2,12 +2,14 @@
 folder of SOLIDWORKS documents and other 3D files, built on the ``solidseas``
 library: its public and provisional API (``docs/API.md``), and two private helpers
 of :mod:`solidseas.jobs` (``_open_model`` and ``_param``) that :mod:`.modeljobs`
-shares so its jobs open a file exactly as the library's own jobs do. The viewer
+and :mod:`.listingpool` share so their jobs open a file and check their parameters
+exactly as the library's own jobs do. The viewer
 ships from the same repository; a change to those helpers changes both.
 
 * :mod:`.reading` reads what the window shows, and writes exports through the
   CLI's write guards. It imports no Qt, so it is tested on its own.
-* :mod:`.workers` runs every file read off the UI thread.
+* :mod:`.workers` runs every file read off the UI thread. A folder's listing reads
+  its SOLIDWORKS documents in :mod:`.listingpool`'s worker processes.
 * :mod:`.documents` holds the document list model and its thumbnails,
   :mod:`.details` the details tabs, :mod:`.window` the main window.
   :mod:`.quickfilter` is the row of type buttons under the list's name filter,

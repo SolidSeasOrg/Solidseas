@@ -50,10 +50,22 @@ class ModelPool:
     """A :class:`~solidseas.workers.WorkerPool` started on first use (see the module notes).
     :meth:`call` is safe from any thread; :meth:`restart` ends the workers and lets the
     next call start new ones; :meth:`close` ends them for good, and a call after it raises
-    :class:`~solidseas.errors.WorkerCrashedError`."""
+    :class:`~solidseas.errors.WorkerCrashedError`. ``helpers`` fixes how many processes
+    each worker may start (None: one while the OCCT backend can run), and ``jobs`` the
+    viewer's jobs its workers run besides the library's (:data:`.modeljobs.JOBS`)."""
 
-    def __init__(self, *, workers: int = WORKERS, memory_mb: int = MEMORY_MB, timeout_s: float = TIMEOUT_S):
+    def __init__(
+        self,
+        *,
+        workers: int = WORKERS,
+        memory_mb: int = MEMORY_MB,
+        timeout_s: float = TIMEOUT_S,
+        helpers: int | None = None,
+        jobs: dict[str, str] | None = None,
+    ):
         self.workers, self.memory_mb, self.timeout_s = workers, memory_mb, timeout_s
+        self._helpers = helpers  # None: decided when the pool starts (_helpers)
+        self._jobs = JOBS if jobs is None else jobs
         self._lock = threading.Lock()
         self._pool: Any = None
         self._closed = False
@@ -80,13 +92,13 @@ class ModelPool:
                         self.workers,
                         timeout_s=self.timeout_s,
                         memory_mb=self.memory_mb,
-                        jobs=JOBS,
+                        jobs=self._jobs,
                         priority="below_normal",
                         # an IGES or BREP file's worker starts the OCCT backend's helper,
                         # which runs in a Job Object of its own inside the pool's; only
                         # while that backend is there, so a pool without it keeps its
                         # workers from starting any process
-                        helpers_per_worker=_helpers(),
+                        helpers_per_worker=_helpers() if self._helpers is None else self._helpers,
                     )
                 except Exception as exc:
                     self._failed = (time.monotonic(), exc)
@@ -125,7 +137,7 @@ class ModelPool:
         pool started now would: the OCCT backend was switched on or off since it started."""
         with self._lock:
             running, helpers = self._pool is not None, self.helpers
-        return running and helpers != _helpers()
+        return running and self._helpers is None and helpers != _helpers()
 
     def restart(self) -> bool:
         """End the running workers, if any, so the next call starts a new pool, which

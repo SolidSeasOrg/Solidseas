@@ -1,0 +1,278 @@
+"""The window's worker processes for the SOLIDWORKS documents of the folder it lists.
+
+The listing (:func:`.workers.listing_work`) reads every SOLIDWORKS document of the
+folder in these workers, never in the window's own process, as files of other
+formats are read in :mod:`.modelpool`'s: a crafted document whose preview inflates to
+hundreds of megabytes costs a worker, held to :data:`.modelpool.MEMORY_MB` and
+:data:`.modelpool.TIMEOUT_S`, never the window (security review, finding 73). Each
+worker is a spawned process below normal priority that may start no other process
+(on Windows, through its Job Object); what comes back is JSON and a thumbnail PNG
+the worker drew, never a pickle, and the document's own image is decoded only there.
+The parsing and the thumbnails then run on other cores, below the window's priority
+and outside its interpreter lock: read in the window's own threads, a listing of
+thousands of documents held the window for seconds at a time.
+
+On a network share most of a document's time is round trips to the server, so each
+worker reads :data:`BATCH` documents at once, in threads (the job :func:`entries`):
+:data:`WORKERS` workers keep that many times more reads in flight, and on a local
+disk they parse on as many cores.
+
+:meth:`ListingPool.reader` is what a listing passes to :func:`solidseas.scan` as its
+``pool``: it takes the ``listing_entry`` calls the scan makes from its threads, one
+document each, and the pool sends them to a worker a batch at a time. When a batch
+fails as a whole (a document that hangs past the deadline, a worker that crashes, an
+answer too long) or a document in it runs out of memory, each of those documents is
+read again alone, so a bad file costs its own entry only. The pool starts on the first
+call and ends with the window. Qt is imported only in a worker, to draw thumbnails.
+"""
+
+import os
+import threading
+from typing import Any
+
+from solidseas.errors import InvalidArgumentError, WorkerCrashedError
+from solidseas.jobs import _param
+from solidseas.listing import MAX_THREADS
+from solidseas.workers import WorkerResult
+
+from .modelpool import MEMORY_MB, TIMEOUT_S, ModelPool
+
+JOB = "viewer_listing_entries"
+WORKERS = max(2, min(4, (os.cpu_count() or 2) // 2))
+BATCH = 4  # documents a worker reads at once
+MAX_BATCH = 16
+GATHER_SECONDS = 0.05  # how long a call waits for others to fill its batch before it goes alone
+THUMB_SIDES = (16, 1024)  # the thumbnail sizes a worker draws, in pixels a side
+_threads = None  # a worker's threads for a batch's documents, made on its first batch
+
+
+class Thumbnail(bytes):
+    """A thumbnail PNG a listing worker drew, of the size the listing asked for: shown as it
+    is, not made into a thumbnail again."""
+
+
+def _thumb_size(value: Any) -> tuple[int, int] | None:
+    if value is None:
+        return None
+    low, high = THUMB_SIDES
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not all(type(v) is int and low <= v <= high for v in value)
+    ):
+        raise InvalidArgumentError(
+            f"thumb is a width and a height from {low} to {high}", detail={"parameter": "thumb"}
+        )
+    return value[0], value[1]
+
+
+def _read(params: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
+    """One document's entry (the library's ``listing_entry`` job) and, when ``thumb`` (a
+    width and a height) is given, its image as a thumbnail of that size."""
+    from solidseas.jobs import listing_entry
+
+    params = dict(params)
+    size = _thumb_size(params.pop("thumb", None))
+    entry, image = listing_entry(params)
+    if image is not None and size is not None:
+        from .workers import thumbnail  # Qt, in the worker only
+
+        image = thumbnail(image, size)
+    return entry, image
+
+
+def entries(params: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
+    """The listing entries of ``files`` (each the parameters of the library's
+    ``listing_entry`` job, with ``thumb``, a thumbnail's width and height), read at once in
+    threads of this worker: ``entries`` in their order, and ``images``, the length of each
+    one's image (a thumbnail PNG when ``thumb`` is given) in the binary frame, which holds
+    them one after another (None: no image)."""
+    global _threads
+    files = _param(params, "files", (list,), required=True)
+    if not 1 <= len(files) <= MAX_BATCH or not all(isinstance(f, dict) for f in files):
+        raise InvalidArgumentError(
+            f"files holds 1 to {MAX_BATCH} documents' parameters", detail={"parameter": "files"}
+        )
+    if len(files) == 1:
+        read = [_read(files[0])]
+    else:
+        if _threads is None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            # The worker's own threads, kept for its life: Qt's image classes keep data
+            # for each thread that uses them, which a thread made for one batch left behind.
+            _threads = ThreadPoolExecutor(MAX_BATCH, thread_name_prefix="solidseas-listing")
+        read = list(_threads.map(_read, files))
+    images = [image for _, image in read if image is not None]
+    data = {
+        "entries": [entry for entry, _ in read],
+        "images": [None if i is None else len(i) for _, i in read],
+    }
+    return data, b"".join(images) if images else None
+
+
+def _split(result: WorkerResult, n: int) -> list[WorkerResult] | None:
+    """The answer of :func:`entries` as one result a document; None when the answer is not
+    one of ``n`` documents."""
+    data, payload = result.data, result.payload or b""
+    if not isinstance(data, dict):
+        return None
+    found, sizes = data.get("entries"), data.get("images")
+    if not isinstance(found, list) or not isinstance(sizes, list) or len(found) != n or len(sizes) != n:
+        return None
+    if not all(isinstance(e, dict) for e in found):
+        return None
+    if not all(s is None or (type(s) is int and s >= 0) for s in sizes):
+        return None
+    if sum(s or 0 for s in sizes) != len(payload):
+        return None
+    out, at = [], 0
+    for entry, size in zip(found, sizes, strict=True):
+        image = None if size is None else payload[at : at + size]
+        at += size or 0
+        out.append(WorkerResult(entry, image))
+    return out
+
+
+def _out_of_memory(entry: dict[str, Any]) -> bool:
+    error = entry.get("error")
+    return (
+        entry.get("status") == "error" and isinstance(error, dict) and error.get("code") == "limit_exceeded"
+    )
+
+
+class _Call:
+    __slots__ = ("alone", "done", "error", "params", "result")
+
+    def __init__(self, params: dict[str, Any]) -> None:
+        self.params = params
+        self.done = threading.Event()
+        self.result: WorkerResult | None = None
+        self.error: BaseException | None = None
+        self.alone = False  # read it again by itself
+
+
+class ListingPool:
+    """The listing's workers (see the module notes). :meth:`reader` gives what a listing
+    scans with; :meth:`close` ends the workers with the window."""
+
+    def __init__(
+        self,
+        *,
+        workers: int = WORKERS,
+        batch: int = BATCH,
+        memory_mb: int = MEMORY_MB,
+        timeout_s: float = TIMEOUT_S,
+    ) -> None:
+        if not 1 <= batch <= MAX_BATCH:
+            raise ValueError(f"batch is 1 to {MAX_BATCH}")
+        self.batch = batch
+        self.timeout_s = timeout_s  # a call's deadline, unless it names its own
+        # Twice the reads in flight, so a worker's next batch is waiting when it answers.
+        self.threads = max(1, min(MAX_THREADS, workers * batch * 2))
+        # SOLIDWORKS documents need no helper program: these workers may start none.
+        self.pool = ModelPool(
+            workers=workers,
+            memory_mb=memory_mb,
+            timeout_s=timeout_s,
+            helpers=0,
+            jobs={JOB: f"{__name__}:entries"},
+        )
+        self._lock = threading.Lock()
+        self._waiting: list[_Call] = []
+
+    @property
+    def running(self) -> bool:
+        return self.pool.running
+
+    def alive(self) -> int:
+        return self.pool.alive()
+
+    def worker_pids(self) -> list[int]:
+        return self.pool.worker_pids()
+
+    def close(self) -> None:
+        self.pool.close()
+
+    def reader(self, thumb_size: tuple[int, int] | None = None) -> "Reader":
+        """What one listing passes to :func:`solidseas.scan` as its ``pool``, with the
+        thumbnails it shows drawn in the workers at ``thumb_size``."""
+        return Reader(self, thumb_size)
+
+    def read(self, params: dict[str, Any], *, timeout: float | None = None) -> WorkerResult:
+        """One document's entry (``params`` as the ``listing_entry`` job takes them, and
+        ``thumb``), read in a batch with others waiting: ``params`` waits up to
+        :data:`GATHER_SECONDS` for them. Raises what :meth:`.ModelPool.call` raises."""
+        mine = _Call(params)
+        with self._lock:
+            self._waiting.append(mine)
+            batch = self._claim(mine, full=True)
+        if batch is None and not mine.done.wait(GATHER_SECONDS):
+            with self._lock:
+                batch = self._claim(mine, full=False)
+        if batch is not None:
+            self._send(batch, timeout)
+        mine.done.wait()
+        if mine.alone:
+            single = _Call(params)
+            self._send([single], timeout)
+            mine = single
+        if mine.error is not None:
+            raise mine.error
+        assert mine.result is not None
+        return mine.result
+
+    def _claim(self, mine: _Call, *, full: bool) -> list[_Call] | None:
+        """Under the lock: ``mine`` and the oldest calls waiting with it, for its caller to
+        send; None when another caller took it already, or when ``full`` and there are
+        fewer than a batch."""
+        if mine not in self._waiting or (full and len(self._waiting) < self.batch):
+            return None
+        batch = [mine, *[c for c in self._waiting if c is not mine][: self.batch - 1]]
+        for c in batch:
+            self._waiting.remove(c)
+        return batch
+
+    def _send(self, batch: list[_Call], timeout: float | None) -> None:
+        """Read ``batch`` in one worker. Alone, a call gets the result or the error; in a
+        batch that failed, or that ran out of memory, a call is marked to be read alone."""
+        try:
+            try:
+                answer = self.pool.call(JOB, {"files": [c.params for c in batch]}, timeout=timeout)
+                results = _split(answer, len(batch))
+                if results is None:
+                    raise WorkerCrashedError("the listing worker's answer did not hold its documents")
+            except Exception as exc:
+                if len(batch) == 1:  # the entry's error, as the scan makes it
+                    batch[0].error = exc
+                return  # each is read alone, so only a bad file gets an error
+            for c, r in zip(batch, results, strict=True):
+                if len(batch) > 1 and _out_of_memory(r.data):  # another read may have used it up
+                    continue
+                drawn = r.payload is not None and c.params.get("thumb") is not None
+                c.result = WorkerResult(r.data, Thumbnail(r.payload)) if drawn else r
+        finally:
+            for c in batch:
+                if c.result is None and c.error is None:
+                    c.alone = True
+                c.done.set()
+
+
+class Reader:
+    """One listing's view of a :class:`ListingPool`, what :func:`solidseas.scan` takes as a
+    ``pool``: its ``listing_entry`` calls are read in batches, with thumbnails of
+    ``thumb_size``; any other job runs alone."""
+
+    def __init__(self, pool: ListingPool, thumb_size: tuple[int, int] | None) -> None:
+        self._pool = pool
+        self.thumb = list(thumb_size) if thumb_size is not None else None
+        self.threads = pool.threads
+        self.timeout_s = pool.timeout_s
+
+    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None) -> WorkerResult:
+        if job != "listing_entry":
+            return self._pool.pool.call(job, params, timeout=timeout)
+        return self._pool.read({**params, "thumb": self.thumb}, timeout=timeout)
+
+
+__all__ = ["BATCH", "JOB", "WORKERS", "ListingPool", "Reader", "Thumbnail", "entries"]

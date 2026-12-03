@@ -6,6 +6,15 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Changed
+
+- Opening a folder of thousands of documents shows every file's name, size and date at once, each document's Status saying Reading, and fills in the details and thumbnails as each document is read. The window stays responsive while it does: documents are read several at a time in worker processes below normal priority, and their thumbnails are drawn there. On a test folder of 3,000 documents the first rows came in 0.1 to 0.3 s instead of 0.3 to 1 s, the whole folder in 6 to 8 s instead of 16 to 22 s, and the window no longer stopped answering for 3 to 5 s at a time. A cancelled listing marks the documents it had not read "Not read, listing stopped"; select one to read it.
+- `Scan.unordered()` (provisional) gives a listing as a file browser shows it: every name at once, a document still to be read as an entry with status `pending`, then each document's entry as its read ends. A scan given both a `pool` and a `foreign_pool` reads SOLIDWORKS documents in the first and other formats in the second.
+
+### Security
+
+- **The viewer reads the SOLIDWORKS documents of a folder it lists in worker processes,** each held to 2 GiB and 60 s, never in the window's own process. A crafted part whose preview inflates to hundreds of megabytes now costs a worker, not the window (security review, finding 73).
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

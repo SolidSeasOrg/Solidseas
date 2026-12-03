@@ -153,9 +153,9 @@ process and the exports their own process, and the window receives only JSON,
 PNG images SolidSeas wrote and vertex buffers. The workers start the first time
 such a file is listed and end with the window.
 
-The one exception is a compound file wearing a SOLIDWORKS extension, such as a
-renamed Alibre file: the listing reads it as the SOLIDWORKS document its name
-says, as it always has.
+A compound file wearing a SOLIDWORKS extension, such as a renamed Alibre file,
+is listed as the SOLIDWORKS document its name says, as it always has, by the
+workers that read the folder's SOLIDWORKS documents.
 
 The viewer's self-test checks every format end to end; see
 [`--self-test-formats`](building.md#checking-every-format).

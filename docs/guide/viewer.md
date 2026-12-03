@@ -98,6 +98,14 @@ for one you opened before. A folder opened before shows its last list at once
 (see [Folders and their indexes](settings.md#folders-and-their-indexes)). File >
 Open File... opens one file of any format SolidSeas reads.
 
+The list fills in two passes. Every file's name, size and date shows as soon as
+the folder has been read, with each document's Status saying Reading; its
+details and thumbnail then fill in as it is read, several documents at a time,
+in worker processes of the viewer's below normal priority. You can select,
+sort and filter while the list fills in. When you cancel a listing, the
+documents it had not read yet say "Not read, listing stopped" and are read when
+you select one.
+
 ## The file list and its quick filter
 
 Under the filter box sits a row of small toggle buttons, one for each type of
