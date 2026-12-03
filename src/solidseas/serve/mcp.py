@@ -27,10 +27,10 @@ named by id and paths relative to them, and nothing outside the roots is read.
   ``LocalProviderOnly`` every tool refuses; under ``DisableImages`` so do ``preview``
   and a listing's ``preview_data``.
 * **The PDM tools** (``solidseas mcp --pdm``, provisional): ``pdm_status``,
-  ``file_history``, ``file_version``, ``recent_checkins`` and ``check_project`` read
-  the history of the PDM library that holds a root's files, as the ``/v1/pdm/...``
-  routes do. They are offered only when the server was started with ``--pdm``, since
-  they send check-in notes and the facts of earlier versions of a file.
+  ``file_history``, ``file_version``, ``recent_checkins``, ``check_project`` and
+  ``deleted_files`` read the history of the PDM library that holds a root's files, as
+  the ``/v1/pdm/...`` routes do. They are offered only when the server was started with
+  ``--pdm``, since they send check-in notes and the facts of earlier versions of a file.
 """
 
 from __future__ import annotations
@@ -369,6 +369,22 @@ TOOLS: tuple[Tool, ...] = (
         },
         pdm=True,
     ),
+    Tool(
+        "deleted_files",
+        "/v1/pdm/deleted",
+        "List deleted files",
+        "From the PDM library's history: the CAD files below a folder (or one file) that are gone from "
+        "disk and still have versions in the library, by path, each with its newest version (an id "
+        "file_history and file_version take), when that was stored, its size, and when a check-in "
+        "recorded the file as gone (null when none has). A folder that was deleted with its files can "
+        "be named too. Nothing is restored: the person puts a file back from SolidSeas.",
+        {
+            "root": _ROOT,
+            "path": "A folder (which may be deleted itself) or one file, relative to the root, with / "
+            "between folder names; the root itself when left out.",
+        },
+        pdm=True,
+    ),
 )
 TOOL_NAMES = frozenset(t.name for t in TOOLS)
 
@@ -518,11 +534,12 @@ class FileConnector:
             else ""
         )
         pdm = (
-            f"\n{7 if self.catalog else 6}. pdm_status, file_history, file_version, recent_checkins and "
-            "check_project read the PDM library's history of the files: what changed since the last "
-            "check-in, every version of a file with its check-in notes, one version's facts, the recent "
-            "check-ins and whether a project holds every file it uses. A root that is not inside a "
-            "library answers not_a_library."
+            f"\n{7 if self.catalog else 6}. pdm_status, file_history, file_version, recent_checkins, "
+            "check_project and deleted_files read the PDM library's history of the files: what changed "
+            "since the last check-in, every version of a file with its check-in notes, one version's "
+            "facts, the recent check-ins, whether a project holds every file it uses and the deleted "
+            "files the library keeps versions of. A root that is not inside a library answers "
+            "not_a_library."
             if self.pdm
             else ""
         )

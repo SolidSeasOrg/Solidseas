@@ -160,9 +160,18 @@ checked in with a note that says which version it came from.
 
 A file you deleted keeps its history, even when its whole folder went with it: `log`
 lists its versions, and `restore` puts it back, making the folder again when it is
-gone. In SolidSeas Desktop, PDM > Deleted Files lists the deleted files of the chosen
-folder that have versions, including those a check-in has already recorded as
-deleted, and puts the one you choose back.
+gone. To see which deleted files the library can put back:
+
+```bash
+solidseas pdm deleted D:\CAD\Jobs\1042
+```
+
+It lists every file below the folder that is gone from disk and has versions, with
+its newest version, when that was stored, and whether a check-in has recorded it as
+deleted yet. The folder may be one you deleted too, and you can name the library or a
+single file instead. It only reads the library; `solidseas pdm restore FILE latest`
+puts one back. In SolidSeas Desktop, PDM > Deleted Files lists the same files for the
+chosen folder and puts the one you choose back.
 
 ## Check that a project holds everything it uses
 
@@ -339,8 +348,9 @@ solidseas serve --root jobs=D:\CAD\Jobs --pdm
 solidseas mcp --root jobs=D:\CAD\Jobs --pdm
 ```
 
-They then answer what `status`, `log` and `show` print, the recent check-ins and
-`pdm check`'s findings for a project, for the library that holds each root (the root
+They then answer what `status`, `log`, `show` and `deleted` print, the recent
+check-ins and `pdm check`'s findings for a project, for the library that holds each
+root (the root
 itself, a folder above it or one inside it). Every path in an answer is relative to the
 root, and the history of files outside the root is left out. The routes are off unless
 you ask for them, because they send your check-in notes and the facts of earlier

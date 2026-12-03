@@ -1891,6 +1891,7 @@ ROUTE_MIX = [
     ("pdm/version", {"root": "lib", "path": "Jobs/1/o02_boxA.SLDPRT", "version": "v1"}),
     ("pdm/checkins", {"root": "lib"}),
     ("pdm/check", {"root": "lib", "path": "Jobs/1"}),
+    ("pdm/deleted", {"root": "lib"}),
 ]
 
 

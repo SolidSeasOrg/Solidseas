@@ -78,12 +78,13 @@ meets them:
     the first scan has finished they answer 503 ``busy``, and without
     ``--catalog`` 403 ``feature_disabled``.
 11. **The PDM** (``--pdm``, provisional). ``/v1/pdm/status``, ``/v1/pdm/log``,
-    ``/v1/pdm/version``, ``/v1/pdm/checkins`` and ``/v1/pdm/check`` read the history
-    of the PDM library (:mod:`solidseas.pdm`) that holds the requested path, in a
-    worker, with a deadline (:mod:`.pdm`). The library may be the root, a folder above
-    it or one inside it; every path in an answer is relative to the root, and the
-    vault's files outside the root are left out. A path in no library answers 404
-    ``not_a_library``, and without ``--pdm`` every one of them 403 ``feature_disabled``.
+    ``/v1/pdm/version``, ``/v1/pdm/checkins``, ``/v1/pdm/check`` and
+    ``/v1/pdm/deleted`` read the history of the PDM library (:mod:`solidseas.pdm`) that
+    holds the requested path, in a worker, with a deadline (:mod:`.pdm`). The library
+    may be the root, a folder above it or one inside it; every path in an answer is
+    relative to the root, and the vault's files outside the root are left out. A path
+    in no library answers 404 ``not_a_library``, and without ``--pdm`` every one of
+    them 403 ``feature_disabled``.
 12. **Logging.** One line per request: time, request id, client (the token's
     name), peer, method, route, root id, status, error code, refusal rule and
     component index, duration and bytes. Never a path, a query, a token or
@@ -727,6 +728,14 @@ ROUTES: dict[str, Route] = {
             deadline="pdm_check",
             cap="pdm",
         ),
+        Route(
+            "/v1/pdm/deleted",
+            "pdm_deleted",
+            {"root": _ROOT, "path": Param("path", default="")},
+            job="pdm_deleted",
+            deadline="pdm",
+            cap="pdm",
+        ),
     )
 }
 # The catalog's pages: a page over the route's size cap is asked for again with fewer rows.
@@ -739,6 +748,7 @@ PDM_TARGETS = {
     "pdm_version": "file",
     "pdm_checkins": "folder",
     "pdm_check": "folder",
+    "pdm_deleted": "any",  # a folder, which may be gone itself, or one file
 }
 PDM_KINDS = tuple(PDM_TARGETS)
 # the worker job's parameters, from the route's query parameters
@@ -1164,10 +1174,11 @@ class Server:
     def pdm_answer(
         self, route: Route, q: dict[str, Any], canonical, started: float, if_none_match: str | None
     ) -> "_Answer":
-        """``/v1/pdm/status``, ``/v1/pdm/log``, ``/v1/pdm/version``, ``/v1/pdm/checkins``
-        and ``/v1/pdm/check`` (provisional, ``--pdm``): the vault of the library that holds
-        the path, read in a worker (:mod:`.pdm`), every path relative to the root. The
-        answer depends on the vault, not on one file, so its tag is taken from the answer."""
+        """``/v1/pdm/status``, ``/v1/pdm/log``, ``/v1/pdm/version``, ``/v1/pdm/checkins``,
+        ``/v1/pdm/check`` and ``/v1/pdm/deleted`` (provisional, ``--pdm``): the vault of the
+        library that holds the path, read in a worker (:mod:`.pdm`), every path relative to
+        the root. The answer depends on the vault, not on one file, so its tag is taken from
+        the answer."""
         from ..pdm import find_library
         from .pdm import not_a_library
 

@@ -1,7 +1,7 @@
 """The service's PDM routes (provisional, ``docs/API.md`` 8.6 and 5.21): a library's
-status, a file's history and one of its versions, the recent check-ins and a
-project's self-contained check, read from the vault (:mod:`solidseas.pdm`) in a
-worker process.
+status, a file's history and one of its versions, the recent check-ins, a project's
+self-contained check and the files deleted from disk that the vault keeps versions of,
+read from the vault (:mod:`solidseas.pdm`) in a worker process.
 
 The functions here run in the worker (:mod:`solidseas.jobs` calls them after its
 ``within`` check), so the server process never reads the vault or a CAD file. Each
@@ -33,7 +33,7 @@ from ..errors import InvalidArgumentError, PathRefusedError
 from ..formats.solidworks._io import relative_parts
 from .query import ServiceError
 
-ACTIONS = ("status", "log", "version", "checkins", "check")
+ACTIONS = ("status", "log", "version", "checkins", "check", "deleted")
 MAX_CHECKIN_FILES = 100  # the files one check-in lists in an answer; files_total counts them all
 WITHHELD = "The text of this warning names a folder on the server, so it is not sent."
 # An absolute path in a warning's text: /..., C:\... or \\server\..., at the start of a word.
@@ -182,6 +182,20 @@ def version(params: dict[str, Any]) -> dict[str, Any]:
     out["source"] = "vault" if data["source"] == "snapshots" else data["source"]  # as the request names it
     out["warnings"] = scope.warnings(data["warnings"])
     return out
+
+
+def deleted(params: dict[str, Any]) -> dict[str, Any]:
+    """The tracked files below the folder (which may be deleted itself), or the one file,
+    that are gone from disk and have versions in the vault (:meth:`Vault.deleted`), by
+    path; those outside the root are left out."""
+    vault, scope, host = _open(params)
+    files = []
+    for d in vault.deleted(host):
+        row = d.data()
+        rel = scope.to_root(row["path"])
+        if rel is not None:
+            files.append({**row, "path": rel})
+    return {"library": scope.library, "scope": scope.path_in_root(host) or "", "files": files}
 
 
 def checkins(params: dict[str, Any]) -> dict[str, Any]:

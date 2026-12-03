@@ -42,11 +42,11 @@ output folder, under the command line's write guards. It is not in the default
 job table (:data:`solidseas.workers.JOB_NAMES`): only the command line's pool
 adds it, so the service's workers can never run it.
 
-Five jobs serve the service's PDM routes (``--pdm``, provisional): :func:`pdm_status`,
-:func:`pdm_log`, :func:`pdm_version`, :func:`pdm_checkins` and :func:`pdm_check` read
-the vault of the library that holds a path below the root ``within`` (and the
-project's documents, for the check) and answer with paths relative to that root
-(:mod:`solidseas.serve.pdm`). They write nothing.
+Six jobs serve the service's PDM routes (``--pdm``, provisional): :func:`pdm_status`,
+:func:`pdm_log`, :func:`pdm_version`, :func:`pdm_checkins`, :func:`pdm_check` and
+:func:`pdm_deleted` read the vault of the library that holds a path below the root
+``within`` (and the project's documents, for the check) and answer with paths relative
+to that root (:mod:`solidseas.serve.pdm`). They write nothing.
 
 Four jobs read model files, any 3D format SolidSeas reads other than SOLIDWORKS
 (:func:`solidseas.formats.open_model`, provisional): :func:`model_summary`
@@ -606,6 +606,10 @@ def pdm_check(params: dict[str, Any]) -> dict[str, Any]:
     return _pdm("check", params)
 
 
+def pdm_deleted(params: dict[str, Any]) -> dict[str, Any]:
+    return _pdm("deleted", params)
+
+
 __all__ = [
     "batch_document",
     "catalog_document",
@@ -625,6 +629,7 @@ __all__ = [
     "path_report",
     "pdm_check",
     "pdm_checkins",
+    "pdm_deleted",
     "pdm_log",
     "pdm_status",
     "pdm_version",

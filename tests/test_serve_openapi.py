@@ -325,6 +325,7 @@ CALLS = {
     "/v1/pdm/version": {"root": "jobs", "path": "o02_boxA.SLDPRT", "version": "v1"},
     "/v1/pdm/checkins": {"root": "jobs"},
     "/v1/pdm/check": {"root": "jobs"},
+    "/v1/pdm/deleted": {"root": "jobs"},
 }
 
 

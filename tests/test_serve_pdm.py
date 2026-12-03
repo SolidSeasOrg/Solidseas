@@ -24,7 +24,14 @@ from support import FIXTURES
 pytestmark = pytest.mark.usefixtures("outbound_guard")
 XB_A = FIXTURES / "o02_boxA.x_b"  # SOLIDWORKS' own Parasolid export, a public fixture
 CT = 1_700_000_000
-PDM_TOOLS = {"pdm_status", "file_history", "file_version", "recent_checkins", "check_project"}
+PDM_TOOLS = {
+    "pdm_status",
+    "file_history",
+    "file_version",
+    "recent_checkins",
+    "check_project",
+    "deleted_files",
+}
 
 
 def write(path: Path, data: bytes | str) -> Path:
@@ -257,6 +264,44 @@ def test_check_has_the_shape_of_pdm_check_json_and_plans_without_copying(srv, li
     no_host_paths(srv, planned.body, lib)
 
 
+def test_deleted_lists_the_files_gone_from_disk_with_their_newest_version(srv, lib):
+    env = ok(srv.get("pdm/deleted", root="cad"))
+    data = env["data"]
+    assert env["kind"] == "pdm_deleted" and env["source"] == {"root": "cad", "path": ""}
+    assert data["library"] == "" and data["scope"] == ""
+    assert [f["path"] for f in data["files"]] == ["Jobs/1043/old.step"]
+    gone = data["files"][0]
+    newest = ok(srv.get("pdm/log", root="cad", path="Jobs/1043/old.step"))["data"]["versions"][0]
+    assert gone["version"] == newest["id"] and gone["size"] == len("soon gone")
+    assert gone["removed_utc"] is None  # no check-in has recorded it as gone
+    assert ok(srv.get("pdm/deleted", root="cad", path="Jobs/1043"))["data"]["files"] == [gone]
+    one = ok(srv.get("pdm/deleted", root="cad", path="Jobs/1043/old.step"))["data"]
+    assert one["scope"] == "Jobs/1043/old.step" and one["files"] == [gone]
+    assert ok(srv.get("pdm/deleted", root="cad", path="Jobs/1042"))["data"]["files"] == []
+    inside = ok(srv.get("pdm/deleted", root="outer", path="CAD/Jobs"))["data"]
+    assert inside["library"] == "CAD" and [f["path"] for f in inside["files"]] == ["CAD/Jobs/1043/old.step"]
+    below = ok(srv.get("pdm/deleted", root="job"))["data"]
+    assert below["library"] is None and below["files"] == []  # the other job's file is outside the root
+    no_host_paths(srv, srv.responses[-2].body, lib)
+    err = error(srv.get("pdm/deleted", root="cad", path="Jobs/1043/notes.txt"), 400, "invalid_argument")
+    assert err["detail"]["rule"] == "not_tracked"
+
+
+def test_a_deleted_folder_is_named_by_its_parent_and_its_name(tmp_path):
+    """The worker's job, run here: a folder deleted with its files lists them, with every
+    path relative to the root."""
+    from solidseas import jobs
+
+    cad = tmp_path / "CAD"
+    write(cad / "Jobs" / "1050" / "plate.step", "plate")
+    write(cad / "Jobs" / "1050" / "sub" / "nut.sldprt", "nut")
+    pdm.init(cad).checkin([cad], "first")
+    shutil.rmtree(cad / "Jobs" / "1050")
+    data = jobs.pdm_deleted({"path": str(cad / "Jobs" / "1050"), "within": str(cad / "Jobs")})
+    assert data["library"] is None and data["scope"] == "1050"
+    assert [f["path"] for f in data["files"]] == ["1050/plate.step", "1050/sub/nut.sldprt"]
+
+
 def test_refusals(srv, lib):
     assert (
         error(srv.get("pdm/status", root="plain"), 404, "not_a_library")["detail"]["rule"] == "not_a_library"
@@ -303,6 +348,7 @@ def test_the_routes_are_off_without_pdm(lib):
             ("pdm/version", {"path": "Jobs/1042/bracket.sldprt", "version": "v1"}),
             ("pdm/checkins", {}),
             ("pdm/check", {"path": "Jobs/2001"}),
+            ("pdm/deleted", {}),
         ):
             error(running.get(route, root="cad", **params), 403, "feature_disabled")
         assert not running.server.dispatched  # nothing was read
@@ -322,6 +368,7 @@ def test_nothing_is_written(lib, srv):
     ok(srv.get("pdm/status", root="cad"))
     ok(srv.get("pdm/check", root="cad", path="Jobs/2001"))
     ok(srv.get("pdm/checkins", root="cad"))
+    ok(srv.get("pdm/deleted", root="cad"))
     assert snapshot() == before
 
 
@@ -355,6 +402,7 @@ def test_the_tools_are_offered_only_with_pdm(connector, lib):
         ("file_version", "pdm/version", {"path": "Jobs/1042/model.x_b", "version": "latest"}),
         ("recent_checkins", "pdm/checkins", {"limit": 2}),
         ("check_project", "pdm/check", {"path": "Jobs/2001"}),
+        ("deleted_files", "pdm/deleted", {"path": "Jobs/1043"}),
     ],
 )
 def test_each_tool_answers_what_its_route_answers(connector, srv, tool, route, args):

@@ -29,8 +29,9 @@ solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--worker
   does, and adds the catalog's tools. Until its first scan has finished they answer `busy`.
 - `--pdm` adds the PDM tools (provisional), which read the history of the PDM library that
   holds the folders (`docs/guide/pdm.md`): what changed since the last check-in, a file's
-  versions with their check-in notes, one version's facts, the recent check-ins and a
-  project's self-contained check. A folder in no library answers `not_a_library`.
+  versions with their check-in notes, one version's facts, the recent check-ins, a
+  project's self-contained check and the deleted files the library keeps versions of. A
+  folder in no library answers `not_a_library`.
 - `--formats` says which files the server reads, as for `solidseas serve`: `solidworks`
   (the default), `all`, or format ids such as `step,stl` (provisional). A STEP, STL or
   other model file then has its own summary in `document_info` (its format, units,
@@ -139,6 +140,7 @@ path relative to that root, with `/` between folder names, as `list_folder` give
 | `file_version` | `/v1/pdm/version` | With `--pdm`: one version's document, properties, configurations and geometry. |
 | `recent_checkins` | `/v1/pdm/checkins` | With `--pdm`: the check-ins below a folder, newest first, a page at a time. |
 | `check_project` | `/v1/pdm/check` | With `--pdm`: references that leave the project, are missing or are ambiguous. |
+| `deleted_files` | `/v1/pdm/deleted` | With `--pdm`: files gone from disk that the library keeps versions of, with each one's newest version. |
 
 A tool answers with the SolidSeas envelope (`docs/API.md` section 4), as text and as
 structured content, and adds a sentence when the answer was cut short: a page with more to
