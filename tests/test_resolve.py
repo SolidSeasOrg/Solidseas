@@ -691,6 +691,40 @@ def test_one_cache_serves_many_documents(tmp_path, monkeypatch):
     assert len(walks) == 1 and len(cache.identities) == 1
 
 
+def test_a_cache_s_loader_gives_an_index_made_elsewhere_and_only_when_one_is_needed(tmp_path, monkeypatch):
+    folder = tmp_path / "Doc"
+    write(folder / "p.SLDPRT", part())
+    doc = write(folder / "a.SLDASM", assembly([("Q:\\Old\\p.SLDPRT", CT)]))
+    root = Root("document", str(folder))
+    made = Gateway().build_index(root, max_examined=1000, deadline=None)
+    elsewhere = Gateway().build_index(Root("document", str(tmp_path)), max_examined=1000, deadline=None)
+    walks: list[str] = []
+    real = gateway_mod._Walk
+
+    def walk(*args, **kwargs):
+        walks.append(args[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gateway_mod, "_Walk", walk)
+    asked: list[str] = []
+
+    def loader(index):
+        def load(r):
+            asked.append(r.path)
+            return index
+
+        return load
+
+    assert resolve(write(folder / "q.SLDPRT", part()), cache=IndexCache(load=loader(made))).results == {}
+    assert asked == []  # a part references nothing: no index is needed, and none asked for
+    cache = IndexCache(load=loader(made))
+    assert resolve(doc, cache=cache).results["2"].status == "moved"
+    assert asked == [root.path] and walks == [] and cache.indexes[IndexCache.key_of(root)] is made
+    for given in (None, elsewhere):  # none, or another folder's: the root is walked
+        assert resolve(doc, cache=IndexCache(load=loader(given))).results["2"].status == "moved"
+    assert len(walks) == 2
+
+
 # --------------------------------------------------------------------------- identity
 def test_creation_times_outside_the_window_are_unknown():
     now = time.time()
@@ -791,6 +825,71 @@ def test_suffix_scores_and_index_lookups_fold_names():
     files, nfc = index.lookup(("SUB",), "p.SldPrt")
     assert sorted(f.rel for f in files) == ["Sub/P.SLDPRT", "Sub/p.sldprt"] and not nfc
     assert index.documents == 2 and index.by_name("NOTES.TXT") == ([], False)
+
+
+def _same_index(a: FolderIndex, b: FolderIndex) -> None:
+    assert (a.root, a.host, a.partial, a.unreadable, a.examined, a.documents) == (
+        b.root,
+        b.host,
+        b.partial,
+        b.unreadable,
+        b.examined,
+        b.documents,
+    )
+    assert a._folders == b._folders and a._by_name == b._by_name and a._by_nfc == b._by_nfc
+    assert list(a._folders) == list(b._folders)  # the walk's order, which lookups answer in
+
+
+def test_a_folder_index_survives_its_data_and_data_that_is_no_index_of_the_root_is_refused(tmp_path):
+    """What the viewer's listing workers hand each other instead of each walking the opened
+    folder (bead SolidSeas-tcu1): the index as JSON data, the same index again from it,
+    and an error for data that is not an index of that root within the bounds asked."""
+    import json
+
+    folder = tmp_path / "Proj"
+    for rel in ("a.SLDPRT", "Sub/p.sldprt", "Sub/P.SLDPRT", "Sub/deep/q.x_t", "O/n.txt", "O/c.SLDASM"):
+        write(folder / rel, b"")
+    nfd = unicodedata.normalize("NFD", "Pièces")
+    write(folder / nfd / "é.SLDPRT", b"")
+    (folder / "Empty").mkdir()
+    root = Root("folder", str(folder))
+    index = Gateway().build_index(root, max_examined=1000, deadline=None)
+    data = json.loads(json.dumps(index.to_data()))
+    again = FolderIndex.from_data(root, data)
+    _same_index(index, again)
+    assert again.lookup(("sub",), "p.SLDPRT") == index.lookup(("sub",), "p.SLDPRT")
+    assert again.by_name(unicodedata.normalize("NFC", "é.SLDPRT")) == index.by_name("é.SLDPRT")
+    cut = Gateway().build_index(root, max_examined=3, deadline=None)  # a partial index stays partial
+    assert cut.partial == "max_examined"
+    _same_index(cut, FolderIndex.from_data(root, json.loads(json.dumps(cut.to_data()))))
+    with pytest.raises(InvalidArgumentError, match="entries"):
+        FolderIndex.from_data(root, data, max_entries=5)
+
+    def changed(**edit):
+        return {**data, **edit}
+
+    folders, files = data["folders"], data["files"]
+    for bad in (
+        changed(version=2),
+        changed(root=str(tmp_path)),  # another folder's index
+        changed(recursive=False),
+        changed(folders=folders + ["Sub/../.."]),
+        changed(folders=folders + ["Nowhere/x"]),  # a folder whose parent it does not hold
+        changed(folders=folders + [""]),
+        changed(files=files + [["../escape.SLDPRT", 1, 1, False]]),
+        changed(files=files + [["Nowhere/x.SLDPRT", 1, 1, False]]),
+        changed(files=files + [files[0]]),  # one file twice, which a lookup would find twice
+        changed(files=files + [["a.SLDPRT", "big", 1, False]]),
+        changed(files=files + [["a.SLDPRT", 1, 1, "no"]]),
+        changed(files=files + [["a.SLDPRT", 1]]),
+        changed(files=files + [["x" * 300 + ".SLDPRT", 1, 1, False]]),
+        changed(partial="whenever"),
+        changed(examined=-1),
+        changed(files="all"),
+        [],
+    ):
+        with pytest.raises(InvalidArgumentError):
+            FolderIndex.from_data(root, bad)
 
 
 # --------------------------------------------------------------------------- command line

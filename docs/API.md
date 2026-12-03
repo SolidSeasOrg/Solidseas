@@ -1008,6 +1008,18 @@ def resolve_references(
   An index is a snapshot of its root: make a new cache to see later changes.
   Identities are keyed by path, size and modification time. Without a cache
   each call walks its roots afresh, as the REST service does for each request.
+  `cache.indexes[IndexCache.key_of(root)]` is a root's index (provisional).
+  `FolderIndex.to_data()` gives an index as JSON data and
+  `FolderIndex.from_data(root, data, max_entries=250_000)` the same index again,
+  so processes that search one folder can walk it once, as the viewer's listing
+  workers do (provisional). `from_data` checks the data as input from elsewhere
+  and raises `InvalidArgumentError` when it indexes another folder, when an
+  entry leaves the root or names a folder it does not hold, or when it holds
+  more than `max_entries` folders and files. `IndexCache(load=...)` takes a
+  function that gives a root's index made elsewhere, or None to walk the root;
+  a resolution asks it only when it needs an index the cache does not hold, so
+  a part's references never do, and an index of another folder is not used
+  (provisional).
 - `skip_unavailable_roots=True` searches without a root whose folder cannot be
   walked (gone, or access denied) instead of raising: that root is listed in
   `roots` with `index_partial` true and `truncated_reason` `unavailable`, and

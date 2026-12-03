@@ -10,6 +10,7 @@ while the project takes shape.
 
 - `solidseas pdm deleted [PATH]` lists the deleted files that PDM > Deleted Files shows, on the command line, for the library, a folder (which may be deleted itself) or one file: each with its newest version, when that was stored, and whether a check-in has recorded it as deleted. With `--json` they are in the new `deleted` part of `pdm_result`. It only reads the library; `pdm restore FILE latest` puts one back.
 - `solidseas serve --pdm` answers `/v1/pdm/deleted` and `solidseas mcp --pdm` offers the tool `deleted_files` (provisional), with the same list read-only and every path relative to the root. The answer's kind is `pdm_deleted`.
+- For the Python library, a folder index for reference resolution can be walked in one process and used in another (provisional): `FolderIndex.to_data()` gives it as JSON data, `FolderIndex.from_data(root, data)` gives it back after checking that it indexes that folder and stays inside it, and `IndexCache(load=...)` asks for such an index before walking a folder, only when a resolution needs one.
 
 ### Changed
 
