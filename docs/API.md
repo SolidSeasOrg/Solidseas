@@ -5161,7 +5161,8 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 
 - **Settings.** `vault.json` is checked field by field when the library is opened: a
   field that does not hold up is `invalid_argument`, rule `vault_settings`, with
-  `detail.parameter` naming the field. A path in no library is `invalid_argument`,
+  `detail.parameter` naming the field and the message naming the file. Nothing is
+  written then, and `init` does not write over it. A path in no library is `invalid_argument`,
   rule `not_a_library`; `init` inside another library is rule `inside_library`.
 - **Tracked files.** CAD formats SolidSeas lists (`formats.registry.extensions`), PDF
   and DXF, and the settings' `tracked` extensions, below no tool's folder

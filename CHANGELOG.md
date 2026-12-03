@@ -14,6 +14,7 @@ while the project takes shape.
 - A scan that runs while you check in the same files no longer stores them a second time: just before it records a version it looks again for one another program stored meanwhile, and names that one. Two runs that record the same file at the very same moment can still both keep a version of it, with the same content. Storing a file now reads only its newest record, not its whole history.
 - Checking in a list of files reads the newest-version cache once, not once per file: checking in 20 files of a 20,000-file library took 9.6 seconds and now takes about 1.
 - The Library window opens quicker when its items have many copies: each item's versions are numbered once, not once per copy. With 1,200 copies, listing them took 1.2 seconds and now takes 0.14.
+- An error in `vault.json` names the file's full path and says nothing was changed, instead of "vault.json: vault.json is not valid JSON".
 - `pdm projects --limit` refuses 0 and negative numbers; `--limit -1` used to list every project but one.
 
 ## [0.2.611] - 2026-11-17

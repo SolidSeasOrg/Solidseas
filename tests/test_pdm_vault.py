@@ -129,10 +129,16 @@ def test_sections_and_projects(lib):
 )
 def test_malformed_settings_are_refused(lib, settings):
     pdm.init(lib)
-    (lib / ".solidseas" / "vault" / "vault.json").write_text(settings)
+    path = lib / ".solidseas" / "vault" / "vault.json"
+    path.write_text(settings)
+    before = files_of(lib)
     with pytest.raises(InvalidArgumentError) as err:
         pdm.open(lib)
     assert err.value.detail["rule"] == "vault_settings"
+    assert str(err.value).startswith(f"{path}: ") and "vault.json: vault.json" not in str(err.value)
+    with pytest.raises(InvalidArgumentError):
+        pdm.init(lib)  # never written over
+    assert path.read_text() == settings and files_of(lib) == before
 
 
 def test_tracked(lib):

@@ -1576,7 +1576,14 @@ def _read_settings(root: str) -> Settings:
         _refuse_link(cur, "a folder of the vault")
     with open_readonly(path, within=root) as fh:
         data = fh.read(2 << 20)
-    return Settings.loads(data)
+    try:
+        return Settings.loads(data)
+    except InvalidArgumentError as exc:  # name the file, so the person knows which library's
+        message = str(exc).removeprefix(f"{SETTINGS_NAME}: ")
+        raise InvalidArgumentError(
+            f"{path}: {message}. Nothing was changed: correct the file, or put back a copy from a backup",
+            detail=exc.detail,
+        ) from None
 
 
 def _has_vault(folder: str) -> bool:
