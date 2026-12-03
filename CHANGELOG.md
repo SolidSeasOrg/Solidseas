@@ -31,6 +31,7 @@ while the project takes shape.
 
 ### Fixed
 
+- The SolidCraft package carries the licence texts of the four fonts built into SolidCraft's window (Ubuntu Light, Hack, Noto Emoji and emoji-icon-font), which SolidCraft's own third-party list leaves out.
 - `pdm library add` takes a file below a folder whose name starts with a dot, such as `.old`, and `pdm library use --to` may name one, as the rest of the PDM already tracks them. A program's own folder, such as `.git`, is still refused, and with `skip_hidden` so is every dot name. The Library window says why when it refuses one.
 - `pdm restore --as` accepts a new name that starts with a dot.
 - A file deleted together with its folder keeps its history: `pdm log` lists its versions and `pdm restore` puts it back, making the folder again, where both used to stop with "No such file or directory". `pdm status` and `pdm checkin` accept a deleted folder and list its files as gone.

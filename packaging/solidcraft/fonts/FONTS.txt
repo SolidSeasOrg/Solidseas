@@ -1,0 +1,13 @@
+Fonts built into solidcraft.exe
+
+SolidCraft draws its window with egui, which builds these four fonts into the program from
+the Rust crate epaint_default_fonts 0.36.2 (crates.io, SHA-256 of the crate
+773fa9c96dd0dbef887e39d0ed6177f141cce4d68e6041df77570aa3702dfa13). The licence files
+beside this one are that crate's own, unchanged.
+
+  Font                      Copyright                                  Licence
+  Ubuntu Light 0.83         Copyright 2011 Canonical Ltd.              Ubuntu Font Licence 1.0, UFL.txt
+  Hack Regular 3.003        Copyright (c) 2018 Source Foundry Authors, MIT and the Bitstream Vera
+                            Copyright (c) 2003 by Bitstream, Inc.      licence, Hack-Regular.txt
+  Noto Emoji Regular 1.05   Copyright 2013 Google Inc.                 SIL Open Font License 1.1, OFL.txt
+  emoji-icon-font 1.1       Copyright (c) 2014 John Slegers            MIT, emoji-icon-font-mit-license.txt

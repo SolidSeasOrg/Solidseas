@@ -69,8 +69,9 @@ def test_every_licence_file_the_notices_name_is_in_the_repository():
     named = set(re.findall(r"\b[\w.-]+\.txt\b", notices())) - MADE_BY_THE_BUILD
     named -= {"THIRD_PARTY_NOTICES.txt", "build-windows.txt", "occt-helper.txt"}  # two in requirements/
     assert named
+    fonts = ROOT / "packaging" / "solidcraft" / "fonts"  # the SolidCraft package's font licences
     for name in named:
-        assert (LICENCES / name).is_file() or (ROOT / name).is_file(), name
+        assert (LICENCES / name).is_file() or (ROOT / name).is_file() or (fonts / name).is_file(), name
     for name in ("LICENSE", "NOTICE"):
         assert (ROOT / name).is_file()
 

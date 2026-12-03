@@ -242,7 +242,12 @@ try {
         $pointer = Join-Path $work 'solidcraft-third-party.txt'
         'The licences of the third-party code in solidcraft-cli.exe and solidcraft.exe are in THIRD-PARTY-LICENSES.txt in this package.' |
             Set-Content -LiteralPath $pointer -Encoding UTF8
-        $notices = @('NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE' | ForEach-Object { Join-Path $folder $_ }) + @($pointer)
+        # The fonts built into solidcraft.exe, whose licences SolidCraft's own list leaves out:
+        # their licence texts, from the font crate it builds them from, travel with the package.
+        $fonts = @('FONTS.txt', 'UFL.txt', 'Hack-Regular.txt', 'OFL.txt', 'emoji-icon-font-mit-license.txt') |
+            ForEach-Object { Join-Path $root "packaging\solidcraft\fonts\$_" }
+        Copy-Licences $folder $fonts
+        $notices = @('NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE' | ForEach-Object { Join-Path $folder $_ }) + @($pointer) + $fonts
         Invoke-Package 'solidcraft' $folder $notices 4096
     }
     if ('occt' -in $Only) {

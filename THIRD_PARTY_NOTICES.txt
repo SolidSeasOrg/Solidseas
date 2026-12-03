@@ -290,13 +290,17 @@ to ask for any of them that is missing.
                               BSD, ISC, Zlib, Unicode-3.0,
                               BSL-1.0, CDLA-Permissive-2.0,
                               OFL-1.1 for fonts)
-  Fonts in solidcraft.exe     OFL-1.1 (Liberation Sans,      THIRD-PARTY-LICENSES.txt
-                              Noto Emoji), Ubuntu Font
-                              Licence 1.0 (Ubuntu Light),
-                              MIT and Bitstream Vera (Hack)
+  Fonts in solidcraft.exe     OFL-1.1 (Liberation Sans)      THIRD-PARTY-LICENSES.txt
+  Fonts egui builds in        Ubuntu Font Licence 1.0        licenses/FONTS.txt, UFL.txt,
+                              (Ubuntu Light), MIT and        Hack-Regular.txt, OFL.txt,
+                              Bitstream Vera (Hack),         emoji-icon-font-mit-license.txt
+                              OFL-1.1 (Noto Emoji), MIT
+                              (emoji-icon-font)
 
 The package carries SolidCraft's portable release unchanged (checked by its SHA-256) with
-all four of SolidCraft's licence files. Where a SolidCraft dependency offers a choice of
+all four of SolidCraft's licence files, and, in its licenses folder, the licence texts of
+the four fonts egui builds into solidcraft.exe, which SolidCraft's own list leaves out
+(packaging/solidcraft/fonts). Where a SolidCraft dependency offers a choice of
 licences that includes the LGPL or the GPL, the permissive choice applies.
 
 3.4 occt-<version>.zip (the OCCT backend)
