@@ -332,7 +332,7 @@ and Open CASCADE's notices (beads SolidSeas-3he, SolidSeas-7r8 and SolidSeas-e2z
   SolidSeas' own.
 
 **SolidCraft** (packaged). SolidCraft is a free parametric CAD program (MIT or Apache-2.0,
-github.com/bherbruck/solidcraft). Its package carries `solidcraft-cli.exe` from SolidCraft's
+github.com/tangency-labs/solidcraft). Its package carries `solidcraft-cli.exe` from SolidCraft's
 portable Windows zip, at a release pinned in `scripts/build-extensions.ps1` and checked by that
 zip's SHA-256, with its licence texts: MIT, Apache-2.0 and the NOTICE as notices, and the 800 KB
 list of third-party licences as a file of the package the notices point to. On, SolidSeas' chat

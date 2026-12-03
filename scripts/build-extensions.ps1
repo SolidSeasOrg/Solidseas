@@ -117,7 +117,7 @@ if ('video' -in $Only) {
 # the release's SHA256SUMS.txt lists it. A new release is taken by changing these together.
 $solidCraftVersion = '0.11.1'
 $solidCraftSha256 = '6c5e285d3d6ee3bbdaa39de9019b5a36fd894c4a335f92de7193e1340996727d'
-$solidCraftUrl = "https://github.com/bherbruck/solidcraft/releases/download/v$solidCraftVersion/solidcraft-$solidCraftVersion-windows-x64-portable.zip"
+$solidCraftUrl = "https://github.com/tangency-labs/solidcraft/releases/download/v$solidCraftVersion/solidcraft-$solidCraftVersion-windows-x64-portable.zip"
 $solidCraftLicences = @('LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt')
 
 # The Open CASCADE and OCP that the wheel requirements\occt-helper.txt pins carries, as the OCCT
