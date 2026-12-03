@@ -49,7 +49,9 @@ BIND = "127.0.0.1"
 TOKEN_FOLDER = "Connector"
 TOKEN_NAME = "serve-tokens"
 MCP_NAME = "solidseas-files"
-STOP_WAIT_S = 5.0  # the service waits up to 5 s for requests in flight, then ends itself
+# The service waits up to 5 s for requests in flight, then ends itself; the viewer waits longer
+# than that before it kills the service, so a slow machine still sees it end on its own.
+STOP_WAIT_S = 10.0
 STDERR_LINES = 20  # of the service's standard error, kept for the details box
 MAX_OUTPUT_CHARS = 64 * 1024  # of its standard output after the ready line
 

@@ -198,6 +198,7 @@ def test_turning_it_on_starts_the_service_and_off_stops_it(app, tmp_path):
         page.deleteLater()
 
 
+@needs_qt  # connectorsvc imports PySide6
 def test_the_command_is_this_executable_with_cli_when_frozen():
     from solidseas_app.viewer import connectorsvc as svc
 
@@ -252,6 +253,7 @@ def test_closing_the_window_stops_the_service(app, tmp_path):
     assert launcher.procs == [proc], "it does not start again once the window closes"
 
 
+@needs_qt  # connectorsvc imports PySide6
 def test_the_token_file_sits_beside_the_settings_file(tmp_path):
     from solidseas_app.viewer import connectorsvc as svc
 
@@ -259,6 +261,7 @@ def test_the_token_file_sits_beside_the_settings_file(tmp_path):
     assert svc.token_file_path(str(ini)) == str(tmp_path / "SolidSeas" / "Connector" / "serve-tokens")
 
 
+@needs_qt  # connectorsvc imports PySide6
 def test_a_service_that_ignores_the_signal_is_killed(tmp_path):
     from solidseas_app.viewer import connectorsvc as svc
 
@@ -380,6 +383,7 @@ def test_the_buttons_copy_show_and_save_without_reading_the_token(app, tmp_path)
 
 
 # --------------------------------------------------------------------------- AI apps
+@needs_qt  # connectorsvc imports PySide6
 def test_the_mcp_configuration_frozen_and_from_source():
     from solidseas_app.viewer import connectorsvc as svc
 

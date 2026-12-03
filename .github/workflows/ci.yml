@@ -9,7 +9,7 @@ name: CI
 #
 # Every push to main runs on the project's own Linux machine (a self-hosted
 # runner labelled solidseas-vm), which costs no Actions minutes. GitHub's Linux
-# and Windows runners run for every pull request, once a day and on demand.
+# and Windows runners run for every pull request and on demand.
 #
 # The repository is public, so the self-hosted runner never runs code from a
 # pull request. A pull request, from a fork or not, could run anything on the
@@ -23,8 +23,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 7 * * *"
   workflow_dispatch:
 
 permissions:
