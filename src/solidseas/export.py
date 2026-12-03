@@ -502,6 +502,88 @@ def mesh_measures(positions: array, triangles: array) -> dict[str, Any]:
     return {"volume_m3": vol / 6.0, "area_m2": area, "box": box}
 
 
+def _axis_aligned(r) -> bool:
+    """Whether every entry of the rotation ``r`` is 0, 1 or -1, so that a box's corners,
+    turned, still bound what they bounded."""
+    return all(v in (0.0, 1.0, -1.0) for row in r for v in row)
+
+
+def _signed_volume(p: array, t: array, check: Any) -> float:
+    """The signed tetrahedron sum of the triangles ``t`` over the points ``p`` (m^3):
+    the volume they enclose when they are closed and face outward."""
+    vol = 0.0
+    for k in range(0, len(t), 3):
+        i, j, m = 3 * t[k], 3 * t[k + 1], 3 * t[k + 2]
+        ax, ay, az = p[i], p[i + 1], p[i + 2]
+        bx, by, bz = p[j], p[j + 1], p[j + 2]
+        cx, cy, cz = p[m], p[m + 1], p[m + 2]
+        vol += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+        if not k % 196_608:
+            check()
+    return vol / 6.0
+
+
+def scene_measures(scene, *, deadline: float | None = None) -> dict[str, Any]:
+    """The box and the enclosed volume of what a model file's scene
+    (:class:`~solidseas.formats.base.Scene`) places, in metres.
+
+    Each object is welded by exact coordinates (:func:`weld`), measured once and
+    counted for each item that places it. ``volume_m3`` is each object's signed
+    tetrahedron sum taken positive (a mesh whose triangles all face inward still gives
+    its volume), times how much its placement scales; ``closed`` says whether every
+    object placed is closed once welded (:func:`oriented_closed`), which is when that
+    sum is the volume it encloses. ``box`` is ((low), (high)) over every placed
+    vertex, None when nothing is placed. ``deadline`` (a ``time.perf_counter()``
+    value) raises :class:`~solidseas.errors.SldLimitError` with ``detail["limit"]``
+    ``seconds`` once passed."""
+
+    def check() -> None:
+        if deadline is not None and time.perf_counter() > deadline:
+            raise SldLimitError("measuring the model took too long", detail={"limit": "seconds"})
+
+    per: dict[int, tuple[array, float, bool, list]] = {}
+    volume = 0.0
+    closed = True
+    low = [math.inf] * 3
+    high = [-math.inf] * 3
+    for item in scene.items:
+        check()
+        got = per.get(item.object)
+        if got is None:
+            positions, triangles = weld(scene.objects[item.object])
+            check()
+            shut = oriented_closed(triangles, len(positions) // 3)
+            check()
+            corners = []
+            if positions:  # every welded point is a triangle's corner
+                xs, ys, zs = positions[0::3], positions[1::3], positions[2::3]
+                spans = ((min(xs), max(xs)), (min(ys), max(ys)), (min(zs), max(zs)))
+                corners = [(x, y, z) for x in spans[0] for y in spans[1] for z in spans[2]]
+            volume_m3 = _signed_volume(positions, triangles, check)
+            got = per[item.object] = (positions, volume_m3, shut, corners)
+        positions, signed, shut, corners = got
+        if not positions:  # no triangle left: nothing placed, as an export leaves it out
+            continue
+        closed = closed and shut
+        r = item.placement.rotation
+        volume += abs(signed) * abs(_det(r))
+        if _axis_aligned(r):  # the box's corners, turned and moved, bound the points exactly
+            points: Any = corners
+        else:
+            points = (positions[i : i + 3] for i in range(0, len(positions), 3))
+        for n, p in enumerate(points):
+            q = item.placement.apply(p)
+            for k in range(3):
+                if q[k] < low[k]:
+                    low[k] = q[k]
+                if q[k] > high[k]:
+                    high[k] = q[k]
+            if not n % 65_536:
+                check()
+    box = (tuple(low), tuple(high)) if all(math.isfinite(v) for v in (*low, *high)) else None
+    return {"box": box, "volume_m3": volume, "closed": closed and box is not None}
+
+
 _WELD_CHUNK = 65_536  # vertices whose coordinates are copied out at a time, to key them
 
 

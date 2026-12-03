@@ -912,6 +912,52 @@ def test_bitmaps_become_pngs(bpp, height):
     assert raw[1:4] == bytes((200, stored_row * 20, 0))
 
 
+def _bmp8(width: int, height: int, palette: list[tuple[int, int, int]], *, used: int | None = None) -> bytes:
+    """An uncompressed 8-bit bitmap whose pixel (x, y) is palette entry (x + y) % len(palette),
+    the colour table stored B, G, R, 0, and its biClrUsed ``used`` (default: the table's size)."""
+    stride = (width + 3) // 4 * 4
+    pixels = bytearray(stride * abs(height))
+    for y in range(abs(height)):
+        for x in range(width):
+            pixels[y * stride + x] = (x + y) % len(palette)
+    table = b"".join(bytes((b, g, r, 0)) for r, g, b in palette)
+    offset = 54 + len(table)
+    header = b"BM" + struct.pack("<IHHI", offset + len(pixels), 0, 0, offset)
+    count = len(palette) if used is None else used
+    info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 8, 0, len(pixels), 0, 0, count, 0)
+    return header + info + table + bytes(pixels)
+
+
+@pytest.mark.parametrize("height", [3, -3])
+def test_256_colour_bitmaps_become_pngs(height):
+    palette = [(200, 10, 0), (0, 150, 30), (5, 6, 255), (255, 255, 255)]
+    png, w, h = src.bmp_to_png(_bmp8(5, height, palette), Limits())
+    assert (w, h) == (5, 3)
+    src.sanitize_png(png, Limits())
+    raw = zlib.decompress(png[png.index(b"IDAT") + 4 : -16])
+    # filter byte, then RGB: the top row is stored last bottom-up, first top-down
+    top = 2 if height > 0 else 0
+    assert raw[1:4] == bytes(palette[top % 4]) and raw[4:7] == bytes(palette[(top + 1) % 4])
+
+
+def test_a_256_colour_bitmap_with_a_short_or_missing_table():
+    """biClrUsed 0 means all 256 entries; an index past a shorter table is black."""
+    full = [(k, 255 - k, k // 2) for k in range(256)]
+    png, _w, _h = src.bmp_to_png(_bmp8(4, -1, full, used=0), Limits())
+    raw = zlib.decompress(png[png.index(b"IDAT") + 4 : -16])
+    assert raw[1:13] == b"".join(bytes(full[k]) for k in range(4))
+    two = _bmp8(4, -1, [(9, 9, 9), (1, 2, 3), (7, 7, 7), (8, 8, 8)], used=2)  # pixels 0 to 3
+    png, _w, _h = src.bmp_to_png(two, Limits())
+    raw = zlib.decompress(png[png.index(b"IDAT") + 4 : -16])
+    assert raw[1:13] == bytes((9, 9, 9, 1, 2, 3, 0, 0, 0, 0, 0, 0))
+    for bad in (
+        _bmp8(4, 1, [(1, 1, 1)], used=257),  # more colours than 8 bits can name
+        _bmp8(4, 1, [(1, 1, 1)], used=200),  # a table that runs into the pixels
+    ):
+        with pytest.raises(SldFormatError):
+            src.bmp_to_png(bad, Limits())
+
+
 def test_hostile_bitmaps_are_refused():
     for bad in (
         _bmp(5, 3, 24, claimed=10**9),

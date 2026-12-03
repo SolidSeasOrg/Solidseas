@@ -6,6 +6,12 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- `solidseas info` on a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) gives its overall size, the box it fills and its volume, in millimetres whatever unit the file uses, for packing and weight estimates. The size covers everything the file places, such as every object on a 3MF build plate. The volume is that of a solid only when the mesh is closed; for an open mesh `info` still gives the sum and says the mesh is not closed. With `--json` the numbers are in the summary's new `measures`, which the REST service's `/v1/document` sends too.
+- `solidseas mcp --formats` reads STEP, STL and the other model formats, as `solidseas serve --formats` does (provisional). An AI app can then list those files, read their summaries and properties, and see their pictures. `list_folder` lists every format the server reads unless its new `formats` argument names fewer.
+- Both MCP servers, `solidseas mcp` and the modeling assistant's `--mcp`, speak protocol version 2026-07-28, which has no opening handshake: each request names its version and the client's capabilities, and `server/discover` says what the server speaks. Apps on the older versions (2025-06-18, 2025-03-26 and 2024-11-05) connect with `initialize` as before.
+
 ### Changed
 
 - Every release carries the source of the Qt and Qt for Python that SolidSeas bundles and, with the video export package, of its FFmpeg, as their LGPL licence asks. The release build now stops before building anything when one of those archives is not attached, and `scripts/check-release-assets.py` checks a release's files before it is published.
@@ -22,6 +28,10 @@ while the project takes shape.
 - An error in `vault.json` names the file's full path and says nothing was changed, instead of "vault.json: vault.json is not valid JSON".
 - `pdm projects --limit` refuses 0 and negative numbers; `--limit -1` used to list every project but one.
 
+- A preview stored as a 256-colour bitmap, as some SOLIDWORKS files keep it, now comes back as a PNG from the `preview` tool of `solidseas mcp` and wherever else SolidSeas converts a stored bitmap itself, instead of being reported as no picture.
+
+- `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
+
 ### Security
 
 - Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
@@ -30,6 +40,10 @@ while the project takes shape.
 - The chat no longer sees the path of SolidCraft's folder, which holds your Windows user name. It writes paths there as `%SOLIDCRAFT%/name.step`, SolidSeas fills in the folder, and SolidCraft's tools and answers name the folder as `%SOLIDCRAFT%` and anything else under your profile as `%USERPROFILE%`. When SolidCraft fails or will not start, the chat is told so in plain fixed words instead of SolidCraft's own error output.
 - A script you run in the assistant's Review mode starts only once it is inside its Job Object, and its memory cap (2 GB by default) now holds the script and every program it starts together, where before each of up to 16 processes could take that much.
 - A release's extension packages are the ones its tagged source lists by SHA-256 (`packaging/extensions/SHA256SUMS.txt`). The release build refuses a zip that differs from that list, or one the list does not name, so a package swapped on the release page is never built into the viewer as one it accepts. Before, the packages were checked only against a list attached to the release beside them, which whoever could swap a zip could swap too.
+
+- `solidseas mcp` keeps standard output for the protocol alone. Its worker processes used to inherit the pipe to the app as their standard output, so anything one of them, a program it started or a native library printed could land among the protocol's lines and break the conversation. The server now writes the protocol through a private copy of the pipe and points standard output at standard error, where the log is, before any worker starts.
+- A file's Git history no longer hangs on a crafted repository. A pack of a few kilobytes could make SolidSeas copy for hours to rebuild one version from a long chain of deltas; rebuilding one version now stops after 30 seconds with `limit_exceeded`. Histories Git wrote take a few seconds at most.
+- The Windows build installs setuptools 84.2.1 instead of 84.0.0 (requirements/build-windows.txt), past GHSA-xmj3-9gf7-h52w: a crafted wheel could make older releases write a file outside the folder it installs into on Windows.
 
 ## [0.2.611] - 2026-11-17
 

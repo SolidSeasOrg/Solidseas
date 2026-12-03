@@ -1110,18 +1110,31 @@ def bmp_size(data: bytes) -> tuple[int, int] | None:
     return (w, abs(h)) if w > 0 and h else None
 
 
+def _bmp_palette(data: bytes, header_size: int, pixel_offset: int) -> tuple[bytes, bytes, bytes]:
+    """The colour table of an 8-bit bitmap as three 256-byte translation tables (red,
+    green, blue by index). ``biClrUsed`` 0 means all 256 entries; an index past a shorter
+    table is black, and a table that does not fit before the pixels is refused."""
+    (used,) = struct.unpack_from("<I", data, 46)
+    count = used or 256
+    start = 14 + header_size
+    if count > 256 or start + 4 * count > pixel_offset:
+        raise SldFormatError("the bitmap's colour table does not fit before its pixels")
+    table = data[start : start + 4 * count] + bytes(4 * (256 - count))  # stored B, G, R, unused
+    return table[2::4], table[1::4], table[0::4]
+
+
 def bmp_to_png(data: bytes, limits: Limits) -> tuple[bytes, int, int]:
-    """A stored Windows bitmap (``BM``, a ``BITMAPINFOHEADER`` or larger, one plane, 24 or
-    32 bits a pixel, uncompressed) as an RGB PNG SolidSeas writes: ``(png, width,
-    height)``. Every size and offset is checked against the data first; anything
-    else raises :class:`SldFormatError`."""
+    """A stored Windows bitmap (``BM``, a ``BITMAPINFOHEADER`` or larger, one plane, 8 bits
+    a pixel through its colour table, or 24 or 32 bits, uncompressed) as an RGB PNG
+    SolidSeas writes: ``(png, width, height)``. Every size and offset is checked against
+    the data first; anything else raises :class:`SldFormatError`."""
     if len(data) < 54 or data[:2] != b"BM":
         raise SldFormatError("not a Windows bitmap")
     (file_size,) = struct.unpack_from("<I", data, 2)
     (pixel_offset,) = struct.unpack_from("<I", data, 10)
     header_size, width, height, planes, bpp, compression = struct.unpack_from("<IiiHHI", data, 14)
-    if header_size < 40 or planes != 1 or bpp not in (24, 32) or compression != 0:
-        raise SldFormatError("the bitmap is not an uncompressed 24- or 32-bit image")
+    if header_size < 40 or planes != 1 or bpp not in (8, 24, 32) or compression != 0:
+        raise SldFormatError("the bitmap is not an uncompressed 8-, 24- or 32-bit image")
     if file_size > len(data):
         raise SldFormatError("the bitmap's header claims more bytes than it has")
     rows = abs(height)
@@ -1134,6 +1147,7 @@ def bmp_to_png(data: bytes, limits: Limits) -> tuple[bytes, int, int]:
     stride = ((width * bpp + 31) // 32) * 4
     if pixel_offset < 14 + header_size or pixel_offset + stride * rows > len(data):
         raise SldFormatError("the bitmap's pixels lie outside its data")
+    palette = _bmp_palette(data, header_size, pixel_offset) if bpp == 8 else None
     out = bytearray(width * 3 * rows)
     line = width * 3
     for y in range(rows):
@@ -1141,6 +1155,12 @@ def bmp_to_png(data: bytes, limits: Limits) -> tuple[bytes, int, int]:
         start = pixel_offset + src_row * stride
         row = data[start : start + width * step]
         dst = y * line
+        if palette is not None:  # each byte an index into the colour table
+            red, green, blue = palette
+            out[dst : dst + line : 3] = row.translate(red)
+            out[dst + 1 : dst + line : 3] = row.translate(green)
+            out[dst + 2 : dst + line : 3] = row.translate(blue)
+            continue
         out[dst : dst + line : 3] = row[2::step]
         out[dst + 1 : dst + line : 3] = row[1::step]
         out[dst + 2 : dst + line : 3] = row[0::step]

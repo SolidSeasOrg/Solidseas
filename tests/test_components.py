@@ -919,6 +919,26 @@ def test_cli_text_output(capsys):
     assert "o02_boxA.SLDPRT  2 in BOM of 2" in capsys.readouterr().out
     assert cli.main(["components", str(fixture_path(PARTS[1]))]) == 0
     assert "no components" in capsys.readouterr().out
+    assert cli.main(["references", str(fixture_path(PARTS[1]))]) == 0
+    assert "no references: the document is a part" in capsys.readouterr().out
+
+
+def test_cli_text_lists_a_parts_external_files(capsys, tmp_path):
+    """A part with external files lists them in text, as it does in JSON, rather than
+    saying it has no references."""
+    from builders import part_with_externals
+
+    part = tmp_path / "p.SLDPRT"
+    part.write_bytes(
+        part_with_externals(
+            [("C:\\Jobs\\base.SLDPRT", "PART", "Stock"), ("C:\\Jobs\\top.SLDASM", "ASSEMBLY", None)]
+        )
+    )
+    assert cli.main(["references", str(part)]) == 0
+    out = capsys.readouterr().out
+    assert "no references" not in out
+    assert "base.SLDPRT  (base part)" in out and "top.SLDASM  (in context)" in out
+    assert "2 referenced files" in out
 
 
 def test_transform_text_helper_round_trips():

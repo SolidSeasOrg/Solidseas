@@ -359,10 +359,10 @@ def _open_model(params: dict[str, Any]):
 
 def model_summary(params: dict[str, Any]) -> dict[str, Any]:
     """``model_summary`` data of one model file (``include``: the optional parts,
-    default all three). A reference's ``resolution.path`` is relative to the
-    document's folder; one that is not (an Alibre component found under a further
-    root, which the service never passes) is sent as null, so no answer holds a
-    path on this machine."""
+    default all four, a mesh's measures within their default bounds). A reference's
+    ``resolution.path`` is relative to the document's folder; one that is not (an
+    Alibre component found under a further root, which the service never passes) is
+    sent as null, so no answer holds a path on this machine."""
     include = _param(params, "include", (list,), list(model.MODEL_SUMMARY_PARTS))
     with _open_model(params) as doc:
         data = model.build_model_summary(doc, include=tuple(include))

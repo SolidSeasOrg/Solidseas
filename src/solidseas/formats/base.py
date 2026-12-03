@@ -827,8 +827,9 @@ class ModelDocument:
 
     def summary(self, include: Collection[str] = ("properties", "tree")) -> dict[str, Any]:
         """``model_summary`` data (``docs/API.md`` 5.16), exactly what the CLI and REST
-        send. ``include`` names the optional parts: ``properties``, ``tree`` and
-        ``references``; a part left out is null."""
+        send. ``include`` names the optional parts: ``properties``, ``tree``,
+        ``references`` and ``measures`` (a mesh's box and volume, which reads the whole
+        mesh); a part left out is null."""
         from .. import model
 
         return model.build_model_summary(self, include=include)

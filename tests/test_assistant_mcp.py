@@ -19,6 +19,7 @@ import pytest
 from automatic_support import DEPTH, DOCUMENT, FILLET, FINISH, WindowLive, block
 from solidseas import __version__, policy
 from solidseas.ai.factory import AISettings
+from solidseas.mcpwire import LEGACY_VERSIONS
 from solidseas_app.assistant import mcp_server
 from solidseas_app.assistant.mcp_server import (
     AUTOMATIC_OFF,
@@ -118,7 +119,7 @@ def test_initialize_answers_with_the_version_and_the_vocabulary_and_reaches_no_s
     ):
         assert needed in result["instructions"], needed
     later = s.handle(request("initialize", {**asked, "protocolVersion": "1999-01-01"}))["result"]
-    assert later["protocolVersion"] == PROTOCOL_VERSIONS[0]
+    assert later["protocolVersion"] == LEGACY_VERSIONS[0]  # initialize never agrees a modern version
     assert s.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
     assert s.handle(request("ping"))["result"] == {}
     tools = s.handle(request("tools/list"))["result"]["tools"]
@@ -155,6 +156,47 @@ def test_initialize_answers_with_the_version_and_the_vocabulary_and_reaches_no_s
         "gridfinity_preview_bin": True,
         "gridfinity_make_bin": False,
     }
+
+
+MODERN = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+}
+
+
+def test_a_2026_07_28_client_needs_no_handshake():
+    """The 2026-07-28 specification has no initialize: each request names its version and
+    the client's capabilities in _meta, and server/discover says what the server speaks."""
+    s = server_on(WindowLive(block()))
+    found = s.handle(request("server/discover", {"_meta": MODERN}))["result"]
+    assert found["resultType"] == "complete" and found["supportedVersions"][0] == "2026-07-28"
+    assert set(LEGACY_VERSIONS) <= set(found["supportedVersions"]) == set(PROTOCOL_VERSIONS)
+    assert found["capabilities"] == {"tools": {"listChanged": False}}
+    assert found["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "solidseas"
+    assert "keep_run" in found["instructions"] and (found["ttlMs"], found["cacheScope"]) == (0, "private")
+    listed = s.handle(request("tools/list", {"_meta": MODERN}, rid=2))["result"]
+    assert listed["resultType"] == "complete" and listed["ttlMs"] == 0
+    assert [t["name"] for t in listed["tools"]] == [t["name"] for t in s.tools()]
+    reply = s.handle(request("tools/call", {"name": "cad_sessions", "arguments": {}, "_meta": MODERN}, rid=3))
+    assert reply["result"]["resultType"] == "complete" and data(reply["result"])
+    assert reply["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"] == __version__
+    assert s.handle(request("ping", {"_meta": MODERN}, rid=4))["error"]["code"] == -32601  # no ping now
+
+
+def test_a_version_the_server_does_not_speak_is_refused_with_the_ones_it_does():
+    s = server_on(WindowLive(block()))
+    asked = {**MODERN, "io.modelcontextprotocol/protocolVersion": "2099-01-01"}
+    error = s.handle(request("tools/list", {"_meta": asked}))["error"]
+    assert error["code"] == -32022 and error["message"] == "Unsupported protocol version"
+    assert error["data"] == {"supported": list(PROTOCOL_VERSIONS), "requested": "2099-01-01"}
+    no_capabilities = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+    assert s.handle(request("tools/list", {"_meta": no_capabilities}))["error"]["code"] == -32602
+    assert s.handle(request("server/discover"))["error"]["code"] == -32602  # it names no version
+    # an older client, which knows no _meta, is answered as before
+    assert "resultType" not in s.handle(request("tools/list"))["result"]
+    old = s.handle(request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}}))["result"]
+    assert old["protocolVersion"] == "2025-06-18"
 
 
 def test_protocol_errors_are_answered_and_the_server_goes_on():
@@ -530,6 +572,9 @@ def test_the_server_speaks_over_a_real_pipe(tmp_path):
     )
     try:
         messages = [
+            # a 2026-07-28 client first, with no handshake; then an older one, on the same pipe
+            request("server/discover", {"_meta": MODERN}, "probe"),
+            request("tools/list", {"_meta": MODERN}, "list"),
             request(
                 "initialize",
                 {
@@ -548,9 +593,11 @@ def test_the_server_speaks_over_a_real_pipe(tmp_path):
             proc.kill()
     assert proc.returncode == 0, err.decode(errors="replace")
     replies = [json.loads(line) for line in out.decode("ascii").splitlines()]
-    assert [r["id"] for r in replies] == [1, 2]
-    assert replies[0]["result"]["serverInfo"]["version"] == __version__
-    assert len(replies[1]["result"]["tools"]) == 13
+    assert [r["id"] for r in replies] == ["probe", "list", 1, 2]
+    assert replies[0]["result"]["supportedVersions"][0] == "2026-07-28"
+    assert len(replies[1]["result"]["tools"]) == 13 and replies[1]["result"]["resultType"] == "complete"
+    assert replies[2]["result"]["serverInfo"]["version"] == __version__
+    assert len(replies[3]["result"]["tools"]) == 13
     assert b"MCP server on standard input and output" in err
 
 

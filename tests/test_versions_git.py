@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from solidseas.errors import (
     VersionUnavailableError,
 )
 from solidseas.versions import gitrepo
+from support import within
 
 GIT = shutil.which("git")
 needs_git = pytest.mark.skipif(GIT is None, reason="git is not installed")
@@ -715,3 +717,113 @@ def test_reading_a_repository_changes_nothing_in_it(tmp_path):
     versions.history(root / "p.bin")
     versions.read_version(root / "p.bin", "v1")
     assert snapshot() == before
+
+
+# --------------------------------------------------------------------------- a crafted pack
+def _pack_entry(typ: int, size: int, extra: bytes, data: bytes) -> bytes:
+    first = (typ << 4) | (size & 15)
+    size >>= 4
+    head = bytearray()
+    while True:
+        head.append(first | (0x80 if size else 0))
+        if not size:
+            break
+        first, size = size & 0x7F, size >> 7
+    return bytes(head) + extra + zlib.compress(data)
+
+
+def _ofs(distance: int) -> bytes:
+    """git's encoding of how far back an OFS_DELTA's base starts."""
+    out = [distance & 0x7F]
+    distance >>= 7
+    while distance:
+        distance -= 1
+        out.insert(0, 0x80 | (distance & 0x7F))
+        distance >>= 7
+    return bytes(out)
+
+
+def _copy_all(size: int) -> bytes:
+    """A delta instruction copying the first ``size`` bytes of the base (under 16 MiB)."""
+    flags, args = 0x80, bytearray()
+    for i in range(3):
+        if (size >> (8 * i)) & 0xFF:
+            flags |= 0x10 << i
+            args.append((size >> (8 * i)) & 0xFF)
+    return bytes([flags]) + bytes(args)
+
+
+def _chained_pack(git_dir: Path, base: bytes, deltas: int) -> list[tuple[str, bytes]]:
+    """A pack (and its version 2 index) holding ``base`` as a blob and ``deltas`` blobs each
+    made by a delta that copies the whole of the one before and adds a byte: the shape of
+    a chain that makes its reader copy the base again and again. ``(id, content)`` of each,
+    base first."""
+    pack = bytearray(b"PACK" + (2).to_bytes(4, "big") + (deltas + 1).to_bytes(4, "big"))
+    objects, offsets = [], []
+    content = base
+    for k in range(deltas + 1):
+        at = len(pack)
+        if k == 0:
+            pack += _pack_entry(3, len(base), b"", base)
+        else:
+            new = content + bytes([k % 256])
+            delta = _delta(content, _copy_all(len(content)) + bytes([1, k % 256]), len(new))
+            pack += _pack_entry(6, len(delta), _ofs(at - offsets[-1]), delta)
+            content = new
+        offsets.append(at)
+        objects.append((hashlib.sha1(f"blob {len(content)}".encode() + b"\0" + content).hexdigest(), content))
+    pack += hashlib.sha1(pack).digest()
+    order = sorted(range(len(objects)), key=lambda i: objects[i][0])
+    fan = [0] * 256
+    for i in order:
+        fan[int(objects[i][0][:2], 16)] += 1
+    for i in range(1, 256):
+        fan[i] += fan[i - 1]
+    idx = bytearray(b"\xfftOc" + (2).to_bytes(4, "big"))
+    idx += b"".join(n.to_bytes(4, "big") for n in fan)
+    idx += b"".join(bytes.fromhex(objects[i][0]) for i in order)
+    idx += b"\0\0\0\0" * len(order)  # CRC-32s, which the reader does not check
+    idx += b"".join(offsets[i].to_bytes(4, "big") for i in order)
+    idx += pack[-20:]
+    idx += hashlib.sha1(idx).digest()
+    folder = git_dir / "objects" / "pack"
+    folder.mkdir(parents=True)
+    (folder / "pack-crafted.pack").write_bytes(pack)
+    (folder / "pack-crafted.idx").write_bytes(idx)
+    return objects
+
+
+def _open(git_dir: Path) -> gitrepo.Repository:
+    return gitrepo.Repository(str(git_dir.parent), str(git_dir), str(git_dir))
+
+
+def test_a_chain_of_deltas_reads_back_and_its_rebuild_has_a_time_budget(tmp_path):
+    """A pack the test writes: every delta copies the whole of the object before it. The
+    chain reads back byte for byte; with the budget spent, a delta is refused while an
+    object stored whole still reads."""
+    git_dir = tmp_path / "small" / ".git"
+    objects = _chained_pack(git_dir, b"base content " * 100, 20)
+    with _open(git_dir) as repo:
+        for oid, data in objects:
+            assert repo.read_blob(oid, limit=1 << 20) == data
+    with _open(git_dir) as repo:
+        repo.object_seconds = 0.0
+        assert repo.read_blob(objects[0][0], limit=1 << 20) == objects[0][1]
+        with pytest.raises(Exception) as err:
+            repo.read_blob(objects[-1][0], limit=1 << 20)
+    assert model.error_code(err.value) == "limit_exceeded" and err.value.detail == {"limit": "seconds"}
+
+
+def test_a_long_chain_that_copies_its_base_again_and_again_stops_near_its_budget(tmp_path):
+    """2,000 deltas over a 1 MiB base would copy about 2 GB to rebuild the last object (the
+    second security review's 74 KB pack took 14.6 s for one object); the read stops once
+    its budget is spent, one delta later at most."""
+    git_dir = tmp_path / "long" / ".git"
+    objects = _chained_pack(git_dir, bytes(1 << 20), 2_000)
+    with _open(git_dir) as repo:
+        repo.object_seconds = 0.2
+        started = time.monotonic()
+        with pytest.raises(Exception) as err:
+            repo.read_blob(objects[-1][0], limit=8 << 20)
+        assert time.monotonic() - started < 0.2 + within(1.0)
+    assert model.error_code(err.value) == "limit_exceeded" and err.value.detail == {"limit": "seconds"}

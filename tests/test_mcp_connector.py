@@ -149,12 +149,60 @@ def test_tools_list_their_routes_bounds_and_hints(conn):
 
 def test_initialize_names_the_roots_by_id_and_never_their_paths(conn, root):
     result = conn.rpc("initialize", {"protocolVersion": "2099-01-01"})["result"]
-    assert result["protocolVersion"] == mcpwire.PROTOCOL_VERSIONS[0]
+    assert result["protocolVersion"] == mcpwire.LEGACY_VERSIONS[0]  # initialize never agrees a modern one
     assert result["capabilities"] == {"tools": {"listChanged": False}}
     assert "jobs (project)" in result["instructions"] and str(root) not in result["instructions"]
     assert (
         conn.rpc("initialize", {"protocolVersion": "2024-11-05"})["result"]["protocolVersion"] == "2024-11-05"
     )
+
+
+MODERN = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+}
+
+
+def test_a_2026_07_28_client_needs_no_handshake(conn, root):
+    """The 2026-07-28 specification has no initialize: each request names its version and
+    the client's capabilities in _meta, and server/discover says what the server speaks."""
+    found = conn.rpc("server/discover", {"_meta": MODERN})["result"]
+    assert found["resultType"] == "complete" and found["supportedVersions"] == list(mcpwire.PROTOCOL_VERSIONS)
+    assert found["supportedVersions"][0] == "2026-07-28"
+    assert found["capabilities"] == {"tools": {"listChanged": False}}
+    assert found["_meta"] == {"io.modelcontextprotocol/serverInfo": conn.endpoint.info}
+    assert "jobs (project)" in found["instructions"] and str(root) not in found["instructions"]
+    assert (found["ttlMs"], found["cacheScope"]) == (0, "private")
+    listed = conn.rpc("tools/list", {"_meta": MODERN})["result"]
+    assert listed["resultType"] == "complete" and (listed["ttlMs"], listed["cacheScope"]) == (0, "private")
+    assert listed["tools"] == conn.rpc("tools/list")["result"]["tools"]
+    answer = conn.rpc("tools/call", {"name": "roots", "arguments": {}, "_meta": MODERN})["result"]
+    assert answer["resultType"] == "complete" and _ok(answer)["kind"] == "roots"
+    assert answer["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == mcp.SERVER_NAME
+    refused = conn.rpc("tools/call", {"name": "nope", "arguments": {}, "_meta": MODERN})["error"]
+    assert refused["code"] == mcpwire.INVALID_PARAMS
+    assert conn.rpc("ping", {"_meta": MODERN})["error"]["code"] == mcpwire.METHOD_NOT_FOUND  # no ping now
+
+
+def test_a_version_the_server_does_not_speak_is_refused_with_the_ones_it_does(conn):
+    asked = {**MODERN, "io.modelcontextprotocol/protocolVersion": "2099-01-01"}
+    error = conn.rpc("tools/call", {"name": "roots", "_meta": asked})["error"]
+    assert error["code"] == mcpwire.UNSUPPORTED_PROTOCOL_VERSION == -32022
+    assert error["message"] == "Unsupported protocol version"
+    assert error["data"] == {"supported": list(mcpwire.PROTOCOL_VERSIONS), "requested": "2099-01-01"}
+    for meta in (
+        {"io.modelcontextprotocol/protocolVersion": "2026-07-28"},  # no client capabilities
+        {**MODERN, "io.modelcontextprotocol/protocolVersion": 2026},
+    ):
+        assert conn.rpc("tools/list", {"_meta": meta})["error"]["code"] == mcpwire.INVALID_PARAMS
+    assert conn.rpc("server/discover")["error"]["code"] == mcpwire.INVALID_PARAMS  # it names no version
+    # an older client, which names no version or a legacy one, is answered as before
+    assert "resultType" not in conn.rpc("tools/list")["result"]
+    legacy = {**MODERN, "io.modelcontextprotocol/protocolVersion": "2025-06-18"}
+    assert "resultType" not in conn.rpc("tools/list", {"_meta": legacy})["result"]
+    old = conn.rpc("initialize", {"protocolVersion": "2025-06-18"})["result"]
+    assert old["protocolVersion"] == "2025-06-18"
 
 
 @pytest.mark.parametrize(
@@ -438,6 +486,96 @@ def test_the_catalog_tools_answer_with_catalog(root, rest):
         c.close()
 
 
+def test_with_formats_the_model_files_are_listed_read_and_shown(tmp_path):
+    """--formats, as for serve: a mesh and a STEP file the test writes, beside a SOLIDWORKS
+    part. Without it they are no documents; with it list_folder lists every format the
+    server reads unless told which, and document_info and preview read them."""
+    import p21_writers as W
+    from model_writers import box, stl_binary
+
+    base = tmp_path / "models"
+    base.mkdir()
+    (base / "block.stl").write_bytes(stl_binary(box(10, 20, 30)))
+    f, _ids = W.part_file(lambda f: [W.box_brep(f)])
+    (base / "block.step").write_bytes(f.bytes())
+    shutil.copy2(fixture_path(PARTS[1]), base / PARTS[1])
+
+    def names(c, **args):
+        return sorted(e["path"] for e in _ok(c.call("list_folder", root="jobs", **args))["data"]["entries"])
+
+    plain = Connector(base)
+    try:
+        tools = {t["name"]: t for t in plain.rpc("tools/list")["result"]["tools"]}
+        assert "formats" not in tools["list_folder"]["inputSchema"]["properties"]
+        assert names(plain) == [PARTS[1]]
+        assert _error(plain.call("document_info", root="jobs", path="block.stl"))["code"] == "path_refused"
+        assert "STEP" not in plain.rpc("initialize", {})["result"]["instructions"]
+    finally:
+        plain.close()
+
+    c = Connector(base, formats="solidworks,stl,step")
+    try:
+        tools = {t["name"]: t for t in c.rpc("tools/list")["result"]["tools"]}
+        assert set(tools) == CORE_TOOLS
+        asked = tools["list_folder"]["inputSchema"]["properties"]["formats"]
+        assert asked["type"] == "string" and "step" in asked["description"]
+        assert "step, stl" in c.rpc("initialize", {})["result"]["instructions"]
+
+        assert names(c) == sorted([PARTS[1], "block.step", "block.stl"])
+        assert names(c, formats="stl") == ["block.stl"] and names(c, formats="solidworks") == [PARTS[1]]
+        assert _error(c.call("list_folder", root="jobs", formats="iges"))["detail"]["parameter"] == "formats"
+
+        mesh = _ok(c.call("document_info", root="jobs", path="block.stl"))
+        assert mesh["kind"] == "model_summary" and mesh["data"]["format"] == "stl"
+        assert mesh["data"]["measures"]["volume_mm3"] == pytest.approx(6000.0, rel=1e-6)
+        step = _ok(c.call("document_info", root="jobs", path="block.step"))
+        assert step["kind"] == "model_summary" and step["data"]["format"] == "step"
+        assert _error(c.call("components", root="jobs", path="block.step"))["code"] == "not_implemented"
+
+        shown = c.call("preview", root="jobs", path="block.stl")  # rendered: an STL stores no picture
+        assert shown["isError"] is False and base64.b64decode(shown["content"][1]["data"]).startswith(PNG)
+    finally:
+        c.close()
+
+
+def test_the_command_passes_formats_on_and_refuses_an_unknown_one(capsys, tmp_path, monkeypatch):
+    got = {}
+
+    def serve(roots, **kwargs):
+        got.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(mcp, "serve_stdio", serve)
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}", "--formats", "stl,step"]) == 0
+    assert got["formats"] == "stl,step"
+    got.clear()
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}"]) == 0
+    assert got["formats"] == "solidworks"
+    got.clear()
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}", "--formats", "dwg"]) == 2
+    out, err = capsys.readouterr()
+    assert got == {} and out == "" and "formats takes all or ids" in err
+
+
+def test_a_256_colour_bitmap_preview_is_sent_as_a_png(conn):
+    """SOLIDWORKS stores some previews as 8-bit bitmaps with a colour table; the preview
+    tool converts them as it does 24- and 32-bit ones."""
+    import struct
+    from types import SimpleNamespace
+
+    width, rows = 4, 2
+    table = bytes((0, 0, 255, 0, 0, 255, 0, 0))  # entry 0 red, entry 1 green (stored B, G, R, 0)
+    pixels = bytes((0, 1, 0, 1, 1, 0, 1, 0))
+    offset = 54 + len(table)
+    bmp = b"BM" + struct.pack("<IHHI", offset + len(pixels), 0, 0, offset)
+    bmp += struct.pack("<IiiHHIIiiII", 40, width, rows, 1, 8, 0, len(pixels), 0, 0, 2, 0) + table + pixels
+    result = conn.connector._picture(SimpleNamespace(body=bmp, source={"root": "jobs", "path": PARTS[1]}))
+    assert result["isError"] is False
+    meta = result["structuredContent"]
+    assert meta["converted_from_bitmap"] is True and (meta["width"], meta["height"]) == (4, 2)
+    assert base64.b64decode(result["content"][1]["data"]).startswith(PNG)
+
+
 def test_the_command_checks_its_roots_before_it_serves(capsys, tmp_path):
     assert cli.main(["mcp"]) == 2
     assert mcp.main(["--root", f"jobs={tmp_path / 'gone'}", "--json"]) == 1
@@ -466,6 +604,10 @@ def test_a_real_pipe_from_initialize_to_a_clean_exit(tmp_path):
             assert reply["id"] == rid
             return reply["result"]
 
+        # a 2026-07-28 client first, with no handshake; then an older one, on the same pipe
+        assert ask("probe", "server/discover", {"_meta": MODERN})["supportedVersions"][0] == "2026-07-28"
+        modern = ask("now", "tools/call", {"name": "roots", "arguments": {}, "_meta": MODERN})
+        assert modern["resultType"] == "complete" and _ok(modern)["data"]["roots"][0]["id"] == "jobs"
         assert ask(1, "initialize", {"protocolVersion": "2025-06-18"})["protocolVersion"] == "2025-06-18"
         proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         assert {t["name"] for t in ask(2, "tools/list")["tools"]} == CORE_TOOLS
@@ -485,3 +627,81 @@ def test_a_real_pipe_from_initialize_to_a_clean_exit(tmp_path):
         log.close()
     text = (tmp_path / "stderr.txt").read_text(encoding="utf-8", errors="replace")
     assert "mcp stopped" in text and "Traceback" not in text
+
+
+# Imported by every Python process started with the folder on its path: the first one (the
+# server) notes its process id, and every process it starts (the workers, and any process
+# they start) writes to descriptor 1 at once, as a native library or a child program would.
+NOISY_SITE = """\
+import os
+first = os.environ.get("SOLIDSEAS_TEST_FIRST_PID")
+if first is None:
+    os.environ["SOLIDSEAS_TEST_FIRST_PID"] = str(os.getpid())
+elif first != str(os.getpid()):
+    os.write(1, b"noise from a child process\\n")
+"""
+
+
+CLAIMING = """\
+import os, subprocess, sys
+from solidseas.mcpwire import claim_stdout
+writer = claim_stdout()
+print("printed by the server itself")
+os.write(1, b"written to descriptor 1\\n")
+subprocess.run([sys.executable, "-c", "print('printed by a child program')"], check=True)
+writer.write(b'{"jsonrpc":"2.0","id":1,"result":{}}\\n')
+writer.flush()
+"""
+
+
+def test_claiming_stdout_leaves_the_protocol_alone_on_it():
+    env = {**os.environ, "PYTHONPATH": str(SRC)}
+    done = subprocess.run([sys.executable, "-c", CLAIMING], capture_output=True, env=env, timeout=within(60))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
+    for said in (b"printed by the server itself", b"written to descriptor 1", b"printed by a child program"):
+        assert said in done.stderr
+
+
+def test_what_a_worker_prints_never_reaches_the_protocol_stream(tmp_path):
+    """Descriptor 1 is pointed at standard error before the workers start, so a worker (or
+    a native library in one) that prints lands in the log, never among the protocol's
+    lines; the server writes those to a private copy of the pipe."""
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(NOISY_SITE, encoding="utf-8")
+    (tmp_path / "jobs").mkdir()
+    shutil.copy2(fixture_path(PARTS[1]), tmp_path / "jobs" / PARTS[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(site), str(SRC)])}
+    env.pop("SOLIDSEAS_TEST_FIRST_PID", None)
+    log = open(tmp_path / "stderr.txt", "wb")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "solidseas", "mcp", "--root", f"jobs={tmp_path / 'jobs'}", "--workers", "1"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=log,
+        env=env,
+    )
+    try:
+        messages = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "document_info", "arguments": {"root": "jobs", "path": PARTS[1]}}},
+        ]  # fmt: skip
+        replies = []
+        for message in messages:
+            proc.stdin.write(json.dumps(message).encode() + b"\n")
+            proc.stdin.flush()
+            replies.append(proc.stdout.readline())
+        proc.stdin.close()
+        assert proc.wait(within(30)) == 0
+        rest = proc.stdout.read()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        log.close()
+    first, second = (json.loads(line) for line in replies)  # each a protocol line, nothing else
+    assert first["id"] == 1 and second["id"] == 2 and _ok(second["result"])["kind"] == "document_summary"
+    assert rest == b""
+    assert b"noise from a child process" in (tmp_path / "stderr.txt").read_bytes()

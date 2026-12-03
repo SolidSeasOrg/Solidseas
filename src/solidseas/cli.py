@@ -385,7 +385,14 @@ def _model_info(args: argparse.Namespace, doc: ModelDocument) -> int:
         raise InvalidArgumentError(
             "--nested applies to SOLIDWORKS assemblies", detail={"parameter": "nested"}
         )
-    data = model.build_model_summary(doc, include=model.MODEL_SUMMARY_PARTS)
+    from .export import DEFAULT_MAX_SECONDS, DEFAULT_MAX_TRIANGLES
+
+    data = model.build_model_summary(
+        doc,
+        include=model.MODEL_SUMMARY_PARTS,
+        measure_triangles=DEFAULT_MAX_TRIANGLES,
+        measure_seconds=DEFAULT_MAX_SECONDS,
+    )
     if args.json:
         return _emit(args, "model_summary", data)
     variant = f" ({data['variant']})" if data["variant"] else ""
@@ -410,9 +417,33 @@ def _model_info(args: argparse.Namespace, doc: ModelDocument) -> int:
     else:
         can = ", can be rendered" if pv["renderable"] else ""
         _say(f"preview:         none stored{can}")
+    _say_measures(data["measures"])
     for w in data["warnings"]:
         _say(f"warning: {w['code']}: {w['message']}")
     return EXIT_OK
+
+
+def _say_measures(m: dict[str, Any] | None) -> None:
+    """A mesh file's size and volume, as ``info`` prints them."""
+    if m is None:
+        return
+    if not m["measured"]:
+        _say(f"size:            not measured ({m['reason']})")
+        return
+    box = m["box_mm"]
+    _say(f"size:            {' x '.join(f'{v:,.3f}' for v in box['size'])} mm")
+    _say(
+        "bounds:          from ("
+        + ", ".join(f"{v:,.3f}" for v in box["min"])
+        + ") to ("
+        + ", ".join(f"{v:,.3f}" for v in box["max"])
+        + ") mm"
+    )
+    volume = m["volume_mm3"]
+    note = "" if m["closed"] else " (the mesh is not closed, so this is not the volume of a solid)"
+    _say(f"volume:          {volume:,.3f} mm3, {volume / 1000:,.3f} cm3{note}")
+    if not m["complete"]:
+        _say("measures:        some items the file places were left out")
 
 
 def cmd_info(args: argparse.Namespace, doc: Document) -> int:
@@ -1330,7 +1361,7 @@ def cmd_references(args: argparse.Namespace, doc: Document) -> int:
     code = EXIT_PARTIAL if resolution is not None and resolution.index_partial else EXIT_OK
     if args.json:
         return _emit(args, "references", data, code)
-    if data["children_state"] == "none" and data["sheets"] is None:
+    if data["children_state"] == "none" and data["sheets"] is None and not data["files"]:
         _say(f"no references: the document is a {doc.doc_type or 'document of unknown type'}")
         return EXIT_OK
     if data["configuration"] is not None:
@@ -1338,8 +1369,9 @@ def cmd_references(args: argparse.Namespace, doc: Document) -> int:
     for f in data["files"]:
         counts = "" if f["instances"] is None else f"  {f['instances_in_bom']} in BOM of {f['instances']}"
         where = "" if f["direct"] is not False else "  (inside a sub-assembly)"
+        relation = f"  ({f['relation'].replace('_', ' ')})" if f["relation"] else ""
         embedded = f"  [{f['embedded']}]" if f["embedded"] else ""
-        _say(f"{f['key']:<12}{f['file_name'] or '?'}{counts}{where}{embedded}")
+        _say(f"{f['key']:<12}{f['file_name'] or '?'}{counts}{where}{relation}{embedded}")
         r = f["resolution"]
         if r is not None:
             how = f"{r['rule']}, {r['confidence']} confidence, identity {r['identity']}" if r["rule"] else "-"
@@ -2058,8 +2090,14 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     args.json = False
     projects = _root_args(args.root, "project", "--root")
     roots = _service_roots(projects + _root_args(args.library, "library", "--library"), "mcp")
+    formats = args.formats or registry.SOLIDWORKS
+    registry.select(formats)  # an unknown id stops here, before standard output is the protocol's
     return serve_stdio(
-        Roots(roots), workers=args.workers or DEFAULT_WORKERS, catalog=bool(args.catalog), pdm=bool(args.pdm)
+        Roots(roots),
+        workers=args.workers or DEFAULT_WORKERS,
+        catalog=bool(args.catalog),
+        pdm=bool(args.pdm),
+        formats=formats,
     )
 
 
@@ -4602,6 +4640,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="offer pdm_status, file_history, file_version, recent_checkins and check_project from the PDM "
         "library that holds the roots (provisional)",
+    )
+    sp.add_argument(
+        "--formats",
+        default=None,
+        metavar="IDS",
+        help="which files the server reads, as for serve: solidworks (default), all, or comma-separated "
+        "format ids such as step,stl",
     )
 
     def add_catalog_choice(sp: argparse.ArgumentParser) -> None:

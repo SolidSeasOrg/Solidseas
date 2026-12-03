@@ -69,7 +69,11 @@ refuses by name (3.6).
   in the SHA-1 and the SHA-256 object formats, and in the object folders `alternates`
   names. Every object is checked as it is decoded: a delta that copies from beyond its
   base, an inflated size that differs from the one stored, a chain of deltas longer
-  than 10,000.
+  than 10,000. Rebuilding one object from its chain of deltas has 30 s: each delta may
+  copy the whole of its base, so a pack of a few kilobytes could otherwise ask for hours
+  of copying. Past that the read stops with `limit_exceeded` (`detail.limit`
+  `seconds`), one delta later at most; a chain Git wrote, 50 deltas of a 100 MB file,
+  takes a few seconds, and an object stored whole is never timed.
 - **`shallow`**, where a shallow clone's history stops.
 - **Git LFS pointers** and the LFS objects already on this machine (3.5).
 

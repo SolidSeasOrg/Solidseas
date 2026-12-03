@@ -18,7 +18,7 @@ with `--pdm` the history a PDM library keeps of the files. Every answer is the J
 request.
 
 ```
-solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--workers N] [--catalog] [--pdm]
+solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--workers N] [--catalog] [--pdm] [--formats IDS]
 ```
 
 - Each `--root` is a folder read with its subfolders, and each `--library` a library folder
@@ -31,6 +31,13 @@ solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--worker
   holds the folders (`docs/guide/pdm.md`): what changed since the last check-in, a file's
   versions with their check-in notes, one version's facts, the recent check-ins and a
   project's self-contained check. A folder in no library answers `not_a_library`.
+- `--formats` says which files the server reads, as for `solidseas serve`: `solidworks`
+  (the default), `all`, or format ids such as `step,stl` (provisional). A STEP, STL or
+  other model file then has its own summary in `document_info` (its format, units,
+  products and, for a mesh, its size and volume), its properties and a preview (the
+  picture it stores, else one rendered from its geometry); the other tools answer
+  `not_implemented` for it. `list_folder` lists every format the server reads unless its
+  `formats` argument names fewer.
 
 The app starts SolidSeas itself and talks to it over standard input and output. SolidSeas
 listens on no port and needs no token. It stops, and ends its worker processes, when the
@@ -113,7 +120,7 @@ path relative to that root, with `/` between folder names, as `list_folder` give
 | Tool | Route | What it answers |
 |---|---|---|
 | `roots` | `/v1/roots` | The folders by id, their role, whether each is ready and how many documents it holds. |
-| `list_folder` | `/v1/list` | A folder's documents and subfolders, a page at a time (`root`, `path`, `recursive`, `include`, `limit`, `cursor`). |
+| `list_folder` | `/v1/list` | A folder's documents and subfolders, a page at a time (`root`, `path`, `recursive`, `include`, `limit`, `cursor`, and with `--formats` also `formats`). |
 | `document_info` | `/v1/document` | A document's summary. |
 | `properties` | `/v1/properties` | Its custom properties: effective, the file's or a configuration's. |
 | `configurations` | `/v1/configurations` | Its configurations. |
@@ -137,8 +144,9 @@ A tool answers with the SolidSeas envelope (`docs/API.md` section 4), as text an
 structured content, and adds a sentence when the answer was cut short: a page with more to
 come (call again with its `next_cursor`), a tree at its limit. The size limits are the REST
 routes'. An error is the error envelope, with its code and message. `preview` sends the
-stored PNG; a document that stores its picture only as a bitmap is converted when it is a
-24- or 32-bit one, and otherwise the answer says there is no picture to send.
+stored PNG; a document that stores its picture only as a bitmap is converted when it is an
+uncompressed 8-bit (256-colour), 24-bit or 32-bit one, and otherwise the answer says there
+is no picture to send.
 
 ### What the chat can read, and what leaves your PC
 
@@ -165,10 +173,15 @@ model off this PC. Under `DisableImages`, `preview` refuses and so does `list_fo
 ### The protocol
 
 The same as the assistant's (below): JSON-RPC 2.0, one message per line, protocol versions
-2025-06-18, 2025-03-26 and 2024-11-05 (the newest when the app asks for another). A tool
+2026-07-28 (no handshake, each request naming its version) and the older 2025-06-18,
+2025-03-26 and 2024-11-05 (agreed by `initialize`). A tool
 call runs on a thread of its own, so a ping or a cancellation is read meanwhile; a cancelled
 call's answer is not sent. Four calls run at once and 32 more may wait; a call past those is
-answered at once with error -32000, to be sent again later. Diagnostics and the log go to standard error. The code is
+answered at once with error -32000, to be sent again later. Diagnostics and the log go to standard error. Before
+the worker processes start, the server keeps a private copy of standard output for the
+protocol and points the process's own standard output at standard error, so anything a
+worker, a program it starts or a native library prints lands in the log and never among
+the protocol's lines. The code is
 `solidseas/serve/mcp.py` (the tools) and `solidseas/mcpwire.py` (the protocol), and
 `tests/test_mcp_connector.py` checks every tool against the REST route, the refusals and a
 run over a real pipe.
@@ -311,9 +324,26 @@ standard error, nor its own error message.
 
 ### The protocol
 
-JSON-RPC 2.0, one message per line on standard input and output, ASCII JSON out, UTF-8 in;
-protocol versions 2025-06-18, 2025-03-26 and 2024-11-05 (the newest when the client asks for
-another). Diagnostics go to standard error. A tool call runs on a worker thread, so a ping or
+JSON-RPC 2.0, one message per line on standard input and output, ASCII JSON out, UTF-8 in.
+Diagnostics go to standard error. Both servers speak two generations of the protocol, chosen
+by each request as the 2026-07-28 specification asks of a server that keeps older clients
+working (`solidseas/mcpwire.py`):
+
+- **2026-07-28**, with no handshake. Each request names its protocol version and the
+  client's capabilities in `_meta` (`io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities`; a request without the capabilities is
+  refused as invalid params). `server/discover` gives the versions the server speaks, its
+  capabilities, its name and its instructions; `tools/list` and `tools/call` answer as
+  before. Every result carries `resultType` `complete` and the server's name and version in
+  `_meta` (`io.modelcontextprotocol/serverInfo`), and a discovery or a tool list carries
+  `ttlMs` 0 (fetch it again whenever it is needed) and `cacheScope` `private`. `ping` is
+  gone from this version. A request that names a version the server does not speak is
+  refused with error -32022, `Unsupported protocol version`, whose `data.supported` lists
+  every version it does and `data.requested` the one asked for.
+- **2025-06-18, 2025-03-26 and 2024-11-05**, agreed by `initialize` (the newest of the
+  three when the client asks for another), with `ping`, as before. A request that names no
+  version, or one of these, is answered this way.
+ A tool call runs on a worker thread, so a ping or
 a cancellation is read meanwhile; a cancelled `run_plan` never starts, or stops after the
 step in hand. When the client goes away the server stops runs after their step, keeps the
 finished ones, lets SOLIDWORKS go, and exits. A call whose `_meta` holds a `progressToken`

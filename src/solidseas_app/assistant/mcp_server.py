@@ -56,6 +56,15 @@ from solidseas.ai.errors import AIError
 from solidseas.ai.factory import AISettings
 from solidseas.ai.http import Cancel
 from solidseas.ai.prompts import VOCABULARY_VERSION, Plan, _vocabulary_text, parse_plan
+from solidseas.mcpwire import (
+    LEGACY_VERSIONS,
+    PROTOCOL_VERSIONS,
+    ProtocolError,
+    complete,
+    discover_result,
+    legacy_version,
+    request_version,
+)
 
 from ..extensions import BRIDGE
 from ..gridfinity import connector as gridfinity
@@ -67,9 +76,9 @@ from .session import LiveDocument, LiveSession
 FLAG = "--mcp"
 NAMES_FLAG = "--send-names"
 SERVER_NAME = "solidseas"
-# Protocol versions this server speaks, newest first; a client asking for another is
-# answered with the newest.
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+SERVER_INFO = {"name": SERVER_NAME, "title": "SolidSeas", "version": __version__}
+# The protocol versions this server speaks are solidseas.mcpwire's, newest first: the
+# 2026-07-28 one named in each request's _meta, and the legacy ones agreed by initialize.
 MAX_LINE = 8 << 20  # bytes in one message
 SUMMARY_CHARS = 100_000  # a summary the chat's model reads; the assistant's own cap is 20,000
 CONFIRM_CHARS = 3_000  # of a plan shown in the confirmation box
@@ -272,8 +281,11 @@ class ToolRefused(RuntimeError):
     """A tool that cannot do what it was asked: said to the model as the tool's result."""
 
 
-def _error(rid: Any, code: int, message: str) -> dict:
-    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+def _error(rid: Any, code: int, message: str, data: Any = None) -> dict:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": rid, "error": error}
 
 
 def _is_id(rid: Any) -> bool:
@@ -382,7 +394,7 @@ class McpServer:
         self.send_names = send_names
         self.confirm = confirm
         self.settings = settings
-        self.protocol = PROTOCOL_VERSIONS[0]
+        self.protocol = LEGACY_VERSIONS[0]  # the version initialize agreed, for a legacy client
         self._lock = threading.RLock()
         self._documents: dict[str, tuple[LiveSession, LiveDocument]] = {}
         self._document_ids: dict[tuple[int, str], str] = {}
@@ -514,7 +526,18 @@ class McpServer:
             return _error(rid, INVALID_PARAMS, "params must be an object")
         params = params or {}
         try:
-            if method == "initialize":
+            # A request that names a 2026-07-28 version in its _meta is answered on its own,
+            # with no handshake (solidseas.mcpwire); any other as the legacy versions are.
+            if request_version(method, params) is not None:
+                if method == "server/discover":
+                    result = discover_result(SERVER_INFO, self.instructions())
+                elif method == "tools/list":
+                    result = complete({"tools": self.tools()}, SERVER_INFO, cacheable=True)
+                elif method == "tools/call":
+                    result = complete(self._call_tool(params, rid), SERVER_INFO)
+                else:
+                    return _error(rid, METHOD_NOT_FOUND, f"this server has no method {method[:64]!r}")
+            elif method == "initialize":
                 result = self._initialize(params)
             elif method == "ping":
                 result = {}
@@ -524,6 +547,8 @@ class McpServer:
                 result = self._call_tool(params, rid)
             else:
                 return _error(rid, METHOD_NOT_FOUND, f"this server has no method {method[:64]!r}")
+        except ProtocolError as exc:
+            return _error(rid, exc.code, str(exc), exc.data)
         except InvalidParams as exc:
             return _error(rid, INVALID_PARAMS, str(exc))
         except Exception as exc:  # a fault of the server's own: said, and the server goes on
@@ -532,12 +557,11 @@ class McpServer:
         return {"jsonrpc": "2.0", "id": rid, "result": result}
 
     def _initialize(self, params: dict) -> dict:
-        asked = params.get("protocolVersion")
-        self.protocol = asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+        self.protocol = legacy_version(params.get("protocolVersion"))
         return {
             "protocolVersion": self.protocol,
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": SERVER_NAME, "title": "SolidSeas", "version": __version__},
+            "serverInfo": dict(SERVER_INFO),
             "instructions": self.instructions(),
         }
 
