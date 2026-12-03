@@ -161,7 +161,9 @@ SQLite, it needs no lock that a share could break (4.2).
   SolidSeas version that took it.
 
 No file is ever rewritten. Two programs, or two people sharing a project's store, never
-lose each other's snapshots, and no lock is needed.
+lose each other's snapshots, and no lock is needed for that. The PDM vault's store
+takes a short lock only so that two programs storing the same file at once record one
+version (4.6).
 
 ### 4.3 Taking one
 
@@ -262,6 +264,30 @@ changed opened 60,789 files and took 2.4 to 2.8 s with the page cache warm and 6
 after the store's pages were dropped from it (inodes still cached); with the index it
 opened 792 files and took 0.7 to 1.0 s either way. The index of 20,000 files is
 6.9 MB.
+
+### 4.6 Two programs storing the same file in the PDM vault
+
+Before it creates a record, a store reads the file's newest record again, so a version
+another program stored since its first look is named rather than stored twice. Two
+programs that reach the same file at the very same instant would both find no such
+record and both create one, with the same content. So the PDM vault's store holds a
+lock while it reads the newest record again and creates its own:
+
+- There is one lock for each first byte of a record folder's key, 256 in all, the
+  first byte of `store/locks/<2 hex>.lock` (an empty file, made on first use and kept).
+  Two files of the same shard wait for each other for the few milliseconds a record
+  takes.
+- A threading lock keeps out the program's other threads, and a lock of that byte the
+  other programs: `msvcrt.locking` on Windows, `fcntl.lockf` elsewhere, which a network
+  share that takes byte-range locks passes on to the server.
+- The system lets go of such a lock when the program that holds it ends or crashes, so
+  a library is never left locked and there is nothing stale to clear.
+- A lock still held after 30 s fails that file alone (`busy`, rule `store_locked`),
+  which a check-in or scan lists with the other files it could not store. A file system
+  that offers no locks is used without them, as before.
+
+On the development VM a first scan of 3,000 new files took the same time, 2.4 to 2.6 s,
+with the locks and without them.
 
 ## 5. What a version tells
 

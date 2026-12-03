@@ -5,7 +5,9 @@ printing one strict JSON document per action."""
 import hashlib
 import json
 import os
+import pathlib
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -588,6 +590,141 @@ def test_content_another_program_stored_meanwhile_is_not_stored_again(lib, monke
     assert len(store_state(lib)[0]) == 3  # one record per file
     log = vault.log(lib / "Jobs" / "1042" / "bracket.sldprt")
     assert [(v["number"], v["note"]) for v in log["versions"]] == [(1, "the other program")]
+
+
+# A program that checks in one file once a gate file appears, slowed down between looking
+# for the file's newest version and writing its own record, so that runs started at the
+# same instant overlap there.
+RACER = """
+import os, sys, time
+from solidseas import pdm
+
+lib, part, gate, ready = sys.argv[1:5]
+real = pdm.VaultStore._write_record
+
+def slow(self, full, snap):
+    time.sleep(0.4)
+    return real(self, full, snap)
+
+pdm.VaultStore._write_record = slow
+vault = pdm.open(lib)
+open(ready, "w").close()
+while not os.path.exists(gate):
+    time.sleep(0.002)
+print(vault.checkin([part], "at once").data()["stored"])
+"""
+
+# A program that takes the lock of a file's store shard and holds it until it is killed.
+HOLDER = """
+import sys, time
+from solidseas import pdm
+
+lib, key, ready = sys.argv[1:4]
+with pdm.open(lib).store._record_lock(key):
+    open(ready, "w").close()
+    time.sleep(600)
+"""
+
+
+def python_child(code: str, *args) -> subprocess.Popen:
+    import solidseas
+
+    src = str(pathlib.Path(solidseas.__file__).resolve().parents[1])
+    env = dict(os.environ, PYTHONPATH=src)
+    return subprocess.Popen(
+        [sys.executable, "-c", code, *map(str, args)],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def wait_for(paths, timeout: float = 60.0) -> None:
+    end = time.monotonic() + timeout
+    while not all(p.exists() for p in paths):
+        assert time.monotonic() < end, "a child program did not start"
+        time.sleep(0.01)
+
+
+def test_check_ins_reaching_the_same_file_at_once_record_one_version(lib, tmp_path):
+    """Three programs check in the same changed file at the same instant. Each holds a
+    short lock of the file's store shard while it looks for the file's newest version and
+    writes its own, so one records the version and the others find it and name it."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    gate = tmp_path / "go"
+    ready = [tmp_path / f"ready{n}" for n in range(3)]
+    children = [python_child(RACER, lib, part, gate, r) for r in ready]
+    try:
+        wait_for(ready)
+        gate.touch()
+        outs = [c.communicate(timeout=120) for c in children]
+    finally:
+        for c in children:
+            c.kill()
+    assert [c.returncode for c in children] == [0, 0, 0], [err for _out, err in outs]
+    assert sorted(int(out) for out, _err in outs) == [0, 0, 1]
+    log = vault.log(part)
+    assert [v["number"] for v in log["versions"]] == [2, 1]
+    assert [c["note"] for c in log["versions"][0]["checkins"]] == ["at once"]
+    assert len(vault.checkins()) == 4  # every run wrote its check-in, naming the one version
+
+
+def test_check_ins_in_two_threads_record_one_version(lib, monkeypatch):
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    real = pdm.VaultStore._write_record
+    monkeypatch.setattr(
+        pdm.VaultStore, "_write_record", lambda self, full, snap: time.sleep(0.3) or real(self, full, snap)
+    )
+    results: list = []
+    start = threading.Barrier(2)
+
+    def run() -> None:
+        v = pdm.open(lib)
+        start.wait()
+        results.append(v.checkin([part], "at once").data()["stored"])
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert sorted(results) == [0, 1]
+    assert [v["number"] for v in vault.log(part)["versions"]] == [2, 1]
+
+
+def test_a_lock_held_too_long_fails_the_file_and_a_crash_releases_it(lib, tmp_path, monkeypatch):
+    from solidseas.pdm import vault as vault_mod
+
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "bracket two")
+    bump(part)
+    ready = tmp_path / "ready"
+    holder = python_child(HOLDER, lib, vault.store.key_of("Jobs/1042/bracket.sldprt"), ready)
+    try:
+        wait_for([ready])
+        monkeypatch.setattr(vault_mod, "LOCK_WAIT_SECONDS", 0.5)
+        data = vault.checkin([part], "while it is held").data()
+        assert data["stored"] == 0 and [(f["path"], f["code"]) for f in data["failed"]] == [
+            ("Jobs/1042/bracket.sldprt", "busy")
+        ]
+    finally:
+        holder.kill()  # a crash: the system lets go of its lock
+        holder.communicate(timeout=60)
+    t0 = time.perf_counter()
+    data = vault.checkin([part], "after the crash").data()
+    assert data["stored"] == 1 and data["failed"] == []
+    assert time.perf_counter() - t0 < 5
 
 
 def test_a_copy_that_cannot_be_flushed_is_not_stored(lib, monkeypatch):

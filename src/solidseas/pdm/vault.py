@@ -28,8 +28,10 @@ user's like any other, unless the settings' ``skip_hidden`` says otherwise.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import datetime
+import errno
 import fnmatch
 import hashlib
 import json
@@ -38,6 +40,8 @@ import re
 import secrets
 import stat
 import sys
+import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -93,6 +97,11 @@ _MARK_NAME = re.compile(r"(\d{8}T\d{12}Z)-([0-9a-f]{12})\.(pending|json)\Z")
 _MARK_ID = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{12}\Z")
 _MARK_STALE_SECONDS = 24 * 3600
 _MAX_MARK_BYTES = 1 << 20
+_LOCKS = "locks"
+LOCK_WAIT_SECONDS = 30.0
+_LOCK_HELD = {errno.EACCES, errno.EAGAIN, errno.EDEADLK, getattr(errno, "EDEADLOCK", errno.EDEADLK)}
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
 CHECKIN_INDEX_NAME = "checkin-index.json"
 CHECKIN_INDEX_VERSION = 1
 _MAX_CHECKIN_INDEX_BYTES = 512 << 20
@@ -349,6 +358,12 @@ class VaultStore(snapstore.SnapshotStore):
         except OSError:
             pass  # it stays pending, and is taken in once it is a day old
 
+    def _record_lock(self, key: str) -> contextlib.AbstractContextManager[Any]:
+        """The lock of the store shard that holds the record folder ``key``
+        (:func:`_shard_lock`), held while a check-in, scan or restore reads the file's
+        newest record again and writes its own."""
+        return _shard_lock(self._folders(_LOCKS, create=True), key[:2])
+
     def note_seen(self, seen: list[tuple[snapstore.Snapshot, int, int]]) -> None:
         """Note that each file, found with ``(size, mtime_ns)``, still holds its newest
         version ``snapshot`` (a status hashed it and compared), so that the next status
@@ -394,6 +409,92 @@ class VaultStore(snapstore.SnapshotStore):
             cache.save(self)
         except (OSError, SolidSeasError):
             pass  # a cache not updated is read again from the records
+
+
+@contextlib.contextmanager
+def _shard_lock(folder: str, shard: str) -> Iterator[None]:
+    """A short-lived lock of one shard of the store (``locks/<2 hex>.lock``, one for each
+    first byte of a record folder's key), so that two programs, or two threads, storing
+    the same file at the same instant write one record: the second finds the first's
+    record once it has the lock. A threading lock keeps out the other threads of this
+    program, and a lock of the file's first byte (``msvcrt.locking`` on Windows,
+    ``fcntl.lockf`` elsewhere) the other programs, also on a network share that takes
+    locks. The system lets go of that lock when a program ends or crashes, so a library
+    is never left locked; the lock file stays, empty, and is used again.
+
+    A lock still held after :data:`LOCK_WAIT_SECONDS` is ``busy`` (rule
+    ``store_locked``) for that file alone; a holder keeps it for a few milliseconds. On
+    a file system that offers no locks the store goes on without one, reading the newest
+    record again just before it writes, as it did before."""
+    path = os.path.join(folder, f"{shard}.lock")
+    wait = LOCK_WAIT_SECONDS
+    with _THREAD_LOCKS_GUARD:
+        held = _THREAD_LOCKS.setdefault(os.path.normcase(os.path.abspath(path)), threading.Lock())
+    deadline = time.monotonic() + wait
+    if not held.acquire(timeout=wait):
+        raise _store_locked()
+    try:
+        _refuse_link(path, "a lock file of the vault")
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | _O_BINARY | _O_NOFOLLOW | _O_CLOEXEC, 0o600)
+        try:
+            locked = _lock_file(fd, deadline)
+            try:
+                yield
+            finally:
+                if locked:
+                    _unlock_file(fd)
+        finally:
+            os.close(fd)
+    finally:
+        held.release()
+
+
+def _store_locked() -> BusyError:
+    return BusyError(
+        f"another program has been storing this file for more than {LOCK_WAIT_SECONDS:g} seconds: "
+        "try again in a moment",
+        detail={"rule": "store_locked"},
+    )
+
+
+def _lock_file(fd: int, deadline: float) -> bool:
+    """Lock the first byte of the open file ``fd``, waiting until ``deadline``
+    (``time.monotonic``): True once locked, False when the file system offers no locks."""
+    delay = 0.002
+    while True:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+            return True
+        except OSError as exc:
+            if exc.errno not in _LOCK_HELD:
+                return False
+        if time.monotonic() >= deadline:
+            raise _store_locked()
+        time.sleep(delay)
+        delay = min(delay * 2, 0.05)
+
+
+def _unlock_file(fd: int) -> None:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.lockf(fd, fcntl.LOCK_UN, 1, 0)
+    except OSError:
+        pass  # closing the file lets go of the lock too
 
 
 class _NewestCache:
