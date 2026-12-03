@@ -2109,7 +2109,8 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     """Run the REST service. Refusals (a remote bind without its settings, a token file
     others can read) exit 3 before anything listens; once it serves, it runs until
-    SIGINT, SIGTERM or Ctrl+Break and ends the process itself."""
+    SIGINT, SIGTERM or Ctrl+Break, or with ``--stop-on-stdin-close`` until the pipe on its
+    standard input reaches its end, and ends the process itself."""
     from .serve import (
         ServeConfig,
         Server,
@@ -2123,7 +2124,16 @@ def cmd_serve(args: argparse.Namespace) -> int:
         parse_origin,
         run_until_signalled,
     )
+    from .serve.server import input_pipe
 
+    stop_input = None
+    if args.stop_on_stdin_close:  # for a program that starts the service and has no console
+        stop_input = input_pipe(sys.stdin)
+        if stop_input is None:  # only the program at a pipe's other end may stop it this way
+            raise InvalidArgumentError(
+                "--stop-on-stdin-close needs a pipe on standard input",
+                detail={"parameter": "stop_on_stdin_close"},
+            )
     s = _serve_settings(args)
     check_bind(s["bind"], allow_remote=s["allow_remote"], allowed_hosts=tuple(s["allowed_hosts"]))
     for text in s["identity_addresses"]:
@@ -2173,7 +2183,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if config.viewer:
             _say(f"the reference viewer: {data['url'].removesuffix('v1/')}viewer/ (it asks for a token)")
     sys.stdout.flush()
-    run_until_signalled(server)  # ends the process
+    run_until_signalled(server, stop_input=stop_input)  # ends the process
     return EXIT_OK  # pragma: no cover
 
 
@@ -4680,6 +4690,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="serve the reference web viewer at /viewer/ (provisional): the file list, a part or assembly in "
         "3D and the BOM, in a browser on this machine",
+    )
+    sp.add_argument(
+        "--stop-on-stdin-close",
+        action="store_true",
+        help="also stop, as on Ctrl+C, when the pipe on standard input is closed: for a program that "
+        "starts the service and has no console to send Ctrl+C from; standard input must be a pipe",
     )
     sp = add(
         "mcp",

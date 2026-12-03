@@ -6637,7 +6637,7 @@ it.
 | `sldprt DESIGN` | `-o FILE` (or a folder that exists; default: the design's name with `.SLDPRT` in the current folder), `--allow-partial`, `--property NAME=VALUE` (repeatable), `--allow-source-dir`; never replaces a file, so no `--force` | `sldprt_written` (provisional) |
 | `list FOLDER` | `--formats solidworks\|all\|IDS` (default `solidworks`), `--recursive`, `--include properties,configurations`, `--preview none`, `meta` (default) or `inline`, `--max-depth N`, `--limit N`, `--max-examined N`, `--timeout SECONDS`, `--file-timeout SECONDS` (default 30), `--memory-mb N` (default 2048), `--in-process` | `listing` |
 | `batch FOLDER -o DIR` | `--no-recurse`, `--no-preview`, `--no-parasolid`, `--text`, `--configuration NAME`, `--allow-partial`, `--other-configurations` and `--include-hidden` (assemblies), `--max-mb N`, `--jobs N` (1 to 64, default 1), `--file-timeout SECONDS` (default 300), `--memory-mb N` (default 2048), `--in-process`, `--max-examined N`, `--force`, `--allow-source-dir` | `batch_summary` |
-| `serve` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--port N` (default 8765; 0 picks a free port), `--bind ADDRESS` (default 127.0.0.1), `--token-file PATH`, `--identity-key-file PATH`, `--workers N`, `--allow-remote`, `--allowed-host NAME`, `--identity-address ADDRESS:PORT` (repeatable), `--allow-origin ORIGIN` (repeatable), `--config FILE`, `--viewer`, `--catalog`, `--catalog-rescan SECONDS` (default 300), `--pdm`, `--formats solidworks\|all\|IDS` (default `solidworks`) | `serve_started`, one compact line when it is ready; then it serves until stopped (section 8) |
+| `serve` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--port N` (default 8765; 0 picks a free port), `--bind ADDRESS` (default 127.0.0.1), `--token-file PATH`, `--identity-key-file PATH`, `--workers N`, `--allow-remote`, `--allowed-host NAME`, `--identity-address ADDRESS:PORT` (repeatable), `--allow-origin ORIGIN` (repeatable), `--config FILE`, `--viewer`, `--catalog`, `--catalog-rescan SECONDS` (default 300), `--pdm`, `--formats solidworks\|all\|IDS` (default `solidworks`), `--stop-on-stdin-close` | `serve_started`, one compact line when it is ready; then it serves until stopped (section 8) |
 | `mcp` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--workers N` (default 2), `--catalog`, `--pdm`, `--formats solidworks\|all\|IDS` (default `solidworks`) | none: standard output carries the Model Context Protocol until the app closes standard input (8.20, `docs/MCP.md`) |
 | `index FOLDER...` | `--root ID=DIR`, `--library DIR` or `ID=DIR` (each repeatable), `--catalog NAME`, `--db FILE` or `--in-project`, `--formats IDS`, `--hash all\|duplicates\|none`, `--no-previews`, `--verify`, `--part-number-property NAME`, `--workers N` (default 2), `--file-timeout SECONDS` (default 30), `--timeout SECONDS` | `catalog_scan` (provisional) |
 | `where-used FILE` | `--configuration NAME`, `--direct`, `--max-depth N` (default 32), `--catalog NAME`, `--db FILE` or `--in-project` | `where_used` (provisional) |
@@ -6891,9 +6891,10 @@ limit reached), and says why. SolidSeas never rewrites the file; the output
 ends by saying so.
 
 `serve` runs the REST service of section 8 over its roots until SIGINT,
-SIGTERM or Ctrl+Break. It prints one line when it is ready (with `--json`, one
-compact `serve_started` envelope rather than indented JSON, so a supervising
-program can read it as a line) and logs to standard error.
+SIGTERM or Ctrl+Break, or, with `--stop-on-stdin-close`, until the pipe on its
+standard input is closed (8.1). It prints one line when it is ready (with
+`--json`, one compact `serve_started` envelope rather than indented JSON, so a
+supervising program can read it as a line) and logs to standard error.
 
 `references --resolve` finds each referenced file on this machine (C4,
 section 3.10) and fills in the results of section 5.10. Each `--root` is a
@@ -6996,7 +6997,8 @@ solidseas serve [--config FILE] --root ID=DIR [--root ID=DIR ...] [--library ID=
                 [--port 8765] [--bind 127.0.0.1] [--token-file PATH] [--identity-key-file PATH]
                 [--workers N] [--allow-remote --allowed-host NAME ...]
                 [--identity-address ADDRESS:PORT ...] [--allow-origin ORIGIN ...]
-                [--catalog [--catalog-rescan SECONDS]] [--pdm] [--viewer] [--json]
+                [--catalog [--catalog-rescan SECONDS]] [--pdm] [--viewer]
+                [--stop-on-stdin-close] [--json]
 ```
 
 - `--config` reads these settings from a TOML file, and an option given on
@@ -7018,6 +7020,19 @@ solidseas serve [--config FILE] --root ID=DIR [--root ID=DIR ...] [--library ID=
   request thread is still stuck (as module, function and line) and ends the
   process with `os._exit`: exit 0, or 1 when a thread was left behind. A stuck
   read therefore never keeps the process alive (`python-stuck-thread-exit`).
+- `--stop-on-stdin-close` is for a program that starts the service and has no
+  console to send Ctrl+C or Ctrl+Break from, such as SolidSeas Viewer's
+  Connector on Windows. That program starts it with a pipe on standard input
+  and closes the pipe, or ends, to stop it; the service then stops as on
+  Ctrl+C, within about a second when no request is in flight (it logs
+  `standard input closed`). Anything written to the pipe is read and ignored.
+  Standard input must be a pipe, so that only the program at its other end can
+  stop the service this way: with a console, the null device or a file the
+  option exits 2 before anything listens (`invalid_argument`,
+  `detail.parameter` `stop_on_stdin_close`). Signals still stop it as before.
+  Without the option the service never reads standard input. The option has no
+  key in the configuration file (8.17), since it belongs to how a program
+  starts the service.
 - Before it serves: exit 2 for bad arguments; exit 3 for a non-loopback `--bind`
   without its settings (`bind_refused`, 8.2), a token file that cannot be
   created or read, or is unsafe or malformed (`token_file_refused`, 8.3; a

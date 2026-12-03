@@ -915,13 +915,16 @@ def test_a_hundred_hole_plate_checks_quickly():
         today=TODAY,
     )
     assert len(d.dimensions) >= 190
-    t0 = time.perf_counter()
+    # The checks' own processor time: they run on this thread and start no thread or
+    # process, and the wall clock would also count the time a loaded machine keeps them
+    # waiting for a core.
+    t0 = time.thread_time()
     said = C.run_checks(d, planned=planned, layout=result)
-    took = time.perf_counter() - t0
+    took = time.thread_time() - t0
     assert took < 0.3  # measured about 0.006 s on the VM
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     C.run_checks(d)
-    assert time.perf_counter() - t0 < 0.3
+    assert time.thread_time() - t0 < 0.3
     assert not found(said, "R4.complete") and not found(said, "R4.redundant")
 
 

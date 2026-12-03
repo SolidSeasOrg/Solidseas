@@ -640,6 +640,125 @@ def test_the_cli_serves_until_it_is_stopped(tmp_path):
     assert token not in err and str(tmp_path) not in err
 
 
+# --------------------------------------------------------------------------- --stop-on-stdin-close
+def test_only_a_pipe_on_standard_input_can_stop_the_service(tmp_path):
+    """A console, the null device, a file or no stream at all is never taken for the pipe
+    ``--stop-on-stdin-close`` watches, so none of them can stop the service by reaching an end."""
+    read_end, write_end = os.pipe()
+    try:
+        with open(read_end, "rb", closefd=False) as stream:
+            assert server_mod.input_pipe(stream) == read_end
+    finally:
+        os.close(read_end)
+        os.close(write_end)
+    with open(os.devnull, "rb") as null:
+        assert server_mod.input_pipe(null) is None
+    (tmp_path / "input.txt").write_bytes(b"")
+    with open(tmp_path / "input.txt", "rb") as plain:
+        assert server_mod.input_pipe(plain) is None
+    assert server_mod.input_pipe(None) is None
+    assert server_mod.input_pipe(object()) is None
+    if not WINDOWS:
+        main, console = os.openpty()
+        try:
+            with open(console, "rb", closefd=False) as tty:
+                assert server_mod.input_pipe(tty) is None
+        finally:
+            os.close(main)
+            os.close(console)
+
+
+def test_the_end_of_the_input_pipe_is_noticed_and_what_comes_before_it_is_ignored():
+    read_end, write_end = os.pipe()
+    ended = threading.Event()
+    try:
+        watch = server_mod.watch_input(read_end, ended.set)
+        os.write(write_end, b"anything written here is read and ignored\n")
+        assert not ended.wait(0.5), "data on the pipe does not stop the service"
+        os.close(write_end)
+        write_end = None
+        assert ended.wait(10), "the end of the pipe stops it"
+        watch.join(10)
+        assert not watch.is_alive()
+    finally:
+        if write_end is not None:
+            os.close(write_end)
+        os.close(read_end)
+
+
+def _no_pipe(kind, tmp_path):
+    if kind == "null device":
+        return open(os.devnull, encoding="utf-8")
+    if kind == "file":
+        (tmp_path / "input.txt").write_text("", encoding="utf-8")
+        return open(tmp_path / "input.txt", encoding="utf-8")
+    if kind == "console":
+        if WINDOWS:
+            pytest.skip("a console of its own needs a pseudo-terminal")
+        main, console = os.openpty()
+        os.close(main)
+        return open(console, encoding="utf-8")
+    return None
+
+
+@pytest.mark.parametrize("kind", ["null device", "file", "console", "none"])
+def test_stop_on_stdin_close_is_refused_without_a_pipe(tmp_path, capsys, monkeypatch, kind):
+    stream = _no_pipe(kind, tmp_path)
+    monkeypatch.setattr(sys, "stdin", stream)
+    try:
+        argv = ["serve", "--root", f"a={tmp_path}", "--token-file", str(tmp_path / "t")]
+        code = cli.main([*argv, "--stop-on-stdin-close", "--json"])
+    finally:
+        if stream is not None:
+            stream.close()
+    env = json.loads(capsys.readouterr().out)
+    assert code == 2 and env["error"]["code"] == "invalid_argument"
+    assert env["error"]["detail"] == {"parameter": "stop_on_stdin_close"}
+    assert not (tmp_path / "t").exists(), "refused before the token file is touched"
+
+
+def test_the_cli_stops_when_its_standard_input_closes(tmp_path):
+    """What the viewer's Connector relies on: a supervisor with no console to send Ctrl+Break
+    from closes the pipe on the service's standard input, and the service ends as on Ctrl+C."""
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    (jobs / "notes.txt").write_text("not a CAD file\n", encoding="utf-8")
+    token_file = tmp_path / "state" / "tokens"
+    token_file.parent.mkdir()
+    env = {**os.environ, "PYTHONPATH": str(SRC)}
+    log = tmp_path / "stderr.txt"
+    log_fh = open(log, "wb")  # a file, not a pipe: a pipe nobody reads would fill and stop the service
+    argv = ["serve", "--root", f"jobs={jobs}", "--port", "0", "--token-file", str(token_file)]
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "solidseas", *argv, "--workers", "1", "--json", "--stop-on-stdin-close"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=log_fh,
+        env=env,
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0,
+    )
+    try:
+        port = json.loads(proc.stdout.readline())["data"]["port"]
+        proc.stdin.write(b"anything written here is read and ignored\n")
+        proc.stdin.flush()
+
+        def health() -> int:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            c.request("GET", "/v1/health")
+            return c.getresponse().status
+
+        assert health() == 200 and proc.poll() is None
+        proc.stdin.close()
+        assert proc.wait(15) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        log_fh.close()
+    err = log.read_text(encoding="utf-8", errors="replace")
+    assert "standard input closed" in err and "stopped" in err and "Traceback" not in err
+
+
 NO_STREAMS = (
     "import sys\n"
     "sys.stdout = sys.stderr = None  # as under pythonw.exe, or a task started without a console\n"
@@ -717,7 +836,7 @@ def test_a_port_in_use_is_address_unavailable(tmp_path, capsys, monkeypatch):
             Server(config)
         assert caught.value.code == "address_unavailable"
 
-        def never(server):  # a bind that wrongly succeeded must not serve for ever
+        def never(server, **_):  # a bind that wrongly succeeded must not serve for ever
             server.shutdown()
             raise AssertionError("the second service started")
 
