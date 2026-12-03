@@ -907,7 +907,10 @@ def test_a_drawing_of_several_sheets_writes_a_page_each():
 
 
 def test_an_edit_lays_the_sheets_out_again():
-    d = long_list().drawing
+    # A run of its own: an edit needs the drawing's model, which edit keeps open for only
+    # the last few drawings made in this process (edit.MAX_LIVE), and the cached
+    # long_list() may have been made by another module's test many drawings ago.
+    d = long_list.__wrapped__().drawing
     moved, _checks = edit.move_balloon(d, "1", 30.0, 30.0)
     sheets = D.sheets_of(moved.sheet)
     assert [_title(s)["sheet"] for s in sheets] == ["1 OF 3", "2 OF 3", "3 OF 3"]
