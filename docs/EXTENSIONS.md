@@ -201,7 +201,10 @@ mesh children are Python worker processes of another kind and keep their own run
   8.0.1; and carries the licences (`THIRD_PARTY_NOTICES.txt` section 3.4) with
   `occt-build.txt`, which says what the package holds and where its source is, and
   `packaging/occt/OCCT-8.0.1-build.patch`, the changes the wheel's build made to Open
-  CASCADE's build files (`docs/OCCT.md` section 4). A package built this way stays in `dist\extensions`, so a later build of the others lists it in
+  CASCADE's build files (`docs/OCCT.md` section 4). A machine that cannot reach PyPI gives
+  `-OcctWheels <folder>`, a folder holding the two pinned wheels: pip then installs from
+  there alone (`--no-index --find-links`), still checking each one's SHA-256. A package
+  built this way stays in `dist\extensions`, so a later build of the others lists it in
   `accepted.json` too.
 - The core build (`scripts/build-viewer.ps1 -WithExtensions`) runs it first and carries
   `accepted.json` inside the viewer, so a viewer accepts the packages of its own release and no

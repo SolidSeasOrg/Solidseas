@@ -31,7 +31,7 @@ Each package is a folder built under build\extensions\<id> and zipped by
               the licences of the wheel's other libraries and -OcctSource, where the exact source
               of that Open CASCADE, OCP and those libraries is, are carried as its notices, with
               packaging\occt\OCCT-8.0.1-build.patch, the changes the wheel's build made to Open
-              CASCADE's build files.
+              CASCADE's build files. -OcctWheels installs the wheels from a folder instead of PyPI.
 
 The SOLIDWORKS, video and OCCT packages also carry their licence texts as files, in a
 licenses folder inside the package (THIRD_PARTY_NOTICES.txt says what each package holds).
@@ -67,6 +67,11 @@ the other libraries the OCP wheel carries is, for example the URL of the release
 publishes it beside the packages. The LGPL asks that it is given with the program, so the
 package is not built without it.
 
+.PARAMETER OcctWheels
+For the OCCT package: a folder holding the cadquery-ocp-novtk and cadquery-ocp-proxy wheels
+that requirements\occt-helper.txt pins, for a build that does not reach PyPI. pip takes them
+from there alone (--no-index --find-links) and still checks each one's SHA-256 against the pins.
+
 .PARAMETER SolidWorksFolder
 The SOLIDWORKS installation folder, passed to scripts\build-bridge.ps1.
 
@@ -80,6 +85,7 @@ param(
     [string]$FfmpegSource = '',
     [string]$SolidCraftZip = '',
     [string]$OcctSource = '',
+    [string]$OcctWheels = '',
     [string]$SolidWorksFolder = 'C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS'
 )
 
@@ -94,6 +100,9 @@ foreach ($id in $Only) {
 }
 if ('occt' -in $Only -and -not $OcctSource.Trim()) {
     throw 'The OCCT package needs -OcctSource, where the exact source of Open CASCADE, OCP and the libraries the OCP wheel carries is (the LGPL asks for it)'
+}
+if ($OcctWheels -and -not (Test-Path -LiteralPath $OcctWheels -PathType Container)) {
+    throw "-OcctWheels is not a folder: $OcctWheels"
 }
 if ('video' -in $Only) {
     if (-not $FfmpegFolder -or -not (Test-Path -LiteralPath (Join-Path $FfmpegFolder 'ffmpeg.exe'))) {
@@ -262,8 +271,13 @@ try {
         # environment, whose packages the viewer carries.
         $site = Join-Path $work 'occt-site'
         Reset-Folder $site
+        $pipArgs = @('install', '--require-hashes', '--no-deps', '--only-binary', ':all:', '--target', $site, '-r', (Join-Path $root 'requirements\occt-helper.txt'))
+        if ($OcctWheels) {
+            # The same pins and hashes, from a folder of wheels instead of PyPI.
+            $pipArgs += @('--no-index', '--find-links', (Resolve-Path -LiteralPath $OcctWheels).Path)
+        }
         $ErrorActionPreference = 'Continue'
-        & $python -m pip install --require-hashes --no-deps --only-binary ':all:' --target $site -r (Join-Path $root 'requirements\occt-helper.txt')
+        & $python -m pip @pipArgs
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($code -ne 0) { throw 'OCP could not be installed from requirements\occt-helper.txt' }

@@ -2,7 +2,8 @@
 # OCP from the cadquery-ocp-novtk wheel (no VTK), pinned by its SHA-256 for each CPython it
 # is built for on 64-bit Windows (3.11 to 3.14; there is none for 3.10).
 # scripts/build-extensions.ps1 installs it with
-# pip install --require-hashes --no-deps --only-binary :all: --target <folder>.
+# pip install --require-hashes --no-deps --only-binary :all: --target <folder>, from PyPI or
+# from a folder of wheels given as -OcctWheels.
 # A new OCP is taken by changing the version and every hash together, with the versions the
 # package's notices name (docs/OCCT.md section 4). The oracle's pin (tests/occt_support.py
 # PINNED) moves on its own, once the tiers pass with the new OCP (tests/README.md).

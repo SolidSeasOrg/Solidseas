@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from functools import lru_cache
@@ -694,6 +695,62 @@ def test_the_package_carries_the_changes_the_wheel_s_build_made_to_open_cascade(
         " ".join((ROOT / "licenses" / "SOURCE.txt").read_text(encoding="utf-8").split()),
     ):
         assert name in text
+
+
+def test_occt_wheels_installs_the_pinned_wheels_from_a_folder():
+    """-OcctWheels: a build that cannot reach PyPI takes the wheels from a folder, with the
+    same pins and hashes; pip looks nowhere else."""
+    build = (ROOT / "scripts" / "build-extensions.ps1").read_text(encoding="utf-8")
+    assert "[string]$OcctWheels = ''," in build and ".PARAMETER OcctWheels" in build
+    assert "-OcctWheels is not a folder" in build
+    section = build[build.index("if ('occt' -in $Only) {\n        $folder") :]
+    section = section[: section.index("$zips = ")]
+    pip = section[section.index("$pipArgs = @(") : section.index("& $python -m pip @pipArgs")]
+    for needed in ("'--require-hashes'", "'--no-deps'", "'--only-binary', ':all:'", "'-r'"):
+        assert needed in pip, needed
+    folder = pip[pip.index("if ($OcctWheels) {") :]
+    assert "@('--no-index', '--find-links', (Resolve-Path -LiteralPath $OcctWheels).Path)" in folder
+
+
+_PWSH = shutil.which("pwsh") or shutil.which("pwsh", path=os.path.expanduser("~/.local/bin"))
+
+
+@pytest.mark.skipif(_PWSH is None or os.name == "nt", reason="needs pwsh and a stand-in python here")
+def test_the_build_hands_pip_the_wheel_folder_and_the_pins(tmp_path):
+    """The script run by PowerShell itself, with a stand-in for the build environment's Python
+    that writes down its arguments and fails, so the build stops right after pip."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(ROOT / "scripts" / "build-extensions.ps1", tmp_path / "scripts" / "build-extensions.ps1")
+    said = tmp_path / "pip-args.json"
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True)
+    record = f"import json, sys\njson.dump(sys.argv[1:], open({str(said)!r}, 'w'))\nsys.exit(1)\n"
+    python.write_text(f"#!{sys.executable}\n{record}", encoding="utf-8")
+    python.chmod(0o755)
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+
+    def build(*extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+        said.unlink(missing_ok=True)
+        script = str(tmp_path / "scripts" / "build-extensions.ps1")
+        command = [_PWSH, "-NoProfile", "-NonInteractive", "-File", script, "-Venv", str(tmp_path / "venv")]
+        command += ["-Only", "occt", "-OcctSource", "https://example.org/occt-src", *extra]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+        return done, (json.loads(said.read_text(encoding="utf-8")) if said.exists() else [])
+
+    done, args = build("-OcctWheels", str(wheels))
+    assert done.returncode != 0 and "OCP could not be installed" in done.stdout + done.stderr
+    assert args[:3] == ["-m", "pip", "install"]
+    for flag in ("--require-hashes", "--no-deps", "--no-index"):
+        assert flag in args, flag
+    assert args[args.index("--only-binary") + 1] == ":all:"
+    assert args[args.index("--find-links") + 1] == str(wheels)
+    assert args[args.index("-r") + 1].replace("\\", "/").endswith("requirements/occt-helper.txt")
+    done, args = build()  # from PyPI: the same pins, and an index
+    assert args[:3] == ["-m", "pip", "install"] and "--require-hashes" in args
+    assert "--no-index" not in args and "--find-links" not in args
+    done, args = build("-OcctWheels", str(tmp_path / "nowhere"))
+    assert args == [] and "-OcctWheels is not a folder" in done.stdout + done.stderr
 
 
 # --------------------------------------------------------------------------- with Open CASCADE

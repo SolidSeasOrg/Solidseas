@@ -17,6 +17,7 @@ while the project takes shape.
 - The Extensions page installs extension packages. Install downloads the package for your version of SolidSeas from its release and adds it. After you update SolidSeas, Update replaces a package from the older version. Add from file still works without an internet connection.
 - A user guide page for extensions: what each one does, and installing, adding, updating and removing them.
 - Administrators can turn off the update check, the updater and package downloads with the machine policy value DisableUpdates.
+- `scripts/build-extensions.ps1 -OcctWheels <folder>` builds the OCCT backend package from a folder holding the pinned OCP wheels, for a machine that cannot reach PyPI. pip installs from that folder alone and still checks each wheel's SHA-256.
 
 ### Changed
 
