@@ -194,6 +194,14 @@ mesh children are Python worker processes of another kind and keep their own run
 - A release publishes the core executable, one zip per extension, `SHA256SUMS.txt` and the
   source archives `licenses/SOURCE.txt` lists; the release workflow builds nothing for a
   release that lacks them (`scripts/check-release-assets.py`).
+- The packages a release accepts are fixed in its tagged source. The build's
+  `dist\extensions\SHA256SUMS.txt` is committed as `packaging/extensions/SHA256SUMS.txt`,
+  and the release is tagged on that commit, which keeps the version the packages were built
+  with. The release workflow takes a zip attached to the release only when that file lists
+  its SHA-256 under its name, and only when every zip it lists for the release is attached,
+  so a zip swapped on the release page, or one nobody committed, never reaches
+  `accepted.json`. A release with no packages needs no list; lines for an earlier version
+  are ignored.
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
 

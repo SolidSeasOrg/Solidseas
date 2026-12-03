@@ -80,3 +80,24 @@ def test_a_tracked_hooks_folder_is_wrapped_never_edited(tmp_path):
     assert sorted(p.name for p in own.iterdir()) == ["post-merge", "pre-commit", "pre-push"]
     assert (own / "pre-commit").read_text().count("BEGIN SOLIDSEAS VERSION BUMP") == 1
     assert _git(repo, "status", "--porcelain") == ""
+
+
+@needs_shell
+def test_committing_the_release_s_package_list_keeps_the_release_s_version(tmp_path):
+    """A release is tagged on the commit that adds its packages' SHA-256s, made after the
+    packages were built from the commit before it (docs/guide/building.md, Making a release),
+    so that commit keeps the version the packages carry in their names."""
+    repo = _repo(tmp_path)
+    _install(repo)
+    listed = repo / "packaging" / "extensions" / "SHA256SUMS.txt"
+    listed.parent.mkdir(parents=True)
+    listed.write_text("0" * 64 + "  video-1.2.3.zip\n")
+    _git(repo, "add", "packaging/extensions/SHA256SUMS.txt")
+    _git(repo, "commit", "-q", "-m", "List the release's extension packages")
+    assert _git(repo, "show", "HEAD:src/solidseas/__init__.py") == '__version__ = "1.2.3"'
+    # with anything else beside it, the version moves on as for any commit
+    listed.write_text("1" * 64 + "  video-1.2.3.zip\n")
+    (repo / "a.txt").write_text("a\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Add a")
+    assert _git(repo, "show", "HEAD:src/solidseas/__init__.py") == '__version__ = "1.2.4"'

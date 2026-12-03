@@ -3,10 +3,10 @@ name: Release installer
 # Builds the Windows installer, SolidSeas-Setup-<version>.exe, for a published release and
 # attaches it, with its SHA-256, to that release. It can also be run by hand for an existing
 # release tag, which replaces the installer attached to it. The extension packages attached to
-# the release, checked against its SHA256SUMS.txt, are the ones the viewer it builds accepts
-# and the installer carries; a release with none gives a viewer that accepts none. Last, it
-# replaces that SHA256SUMS.txt with one list for the whole release: the installer, the
-# single-file viewer and the packages.
+# the release, checked against packaging/extensions/SHA256SUMS.txt in the tagged source, are
+# the ones the viewer it builds accepts and the installer carries; a release with none gives a
+# viewer that accepts none. Last, it attaches one SHA256SUMS.txt for the whole release: the
+# installer, the single-file viewer and the packages.
 #
 # It runs only on GitHub's own Windows runner, never on the project's self-hosted machine,
 # and never for a pull request: it builds only a tag a maintainer has released. The token
@@ -82,8 +82,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe is not at $iscc" }
 
       # The extension packages are built on the Windows PC (scripts\build-extensions.ps1) and
-      # attached to the release before this runs. The viewer accepts only the packages listed
-      # in accepted.json at build time, so the build takes those exact files from the release.
+      # attached to the release before this runs, and the list of their SHA-256s the build
+      # wrote is committed with the tagged source. The viewer accepts only the packages listed
+      # in accepted.json at build time, so the build takes those exact files from the release,
+      # once the check below has found each one in the committed list.
       - name: Fetch the release's extension packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,16 +101,18 @@ jobs:
           }
           else {
             New-Item -ItemType Directory -Force -Path 'dist\extensions' | Out-Null
-            gh release download $env:TAG --pattern '*.zip' --pattern SHA256SUMS.txt --dir dist\extensions `
-              --repo $env:GITHUB_REPOSITORY
+            gh release download $env:TAG --pattern '*.zip' --dir dist\extensions --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw "gh could not download the extension packages of $env:TAG" }
             "EXTENSIONS=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
 
-      # licenses/SOURCE.txt promises the source of the LGPL software (Qt, Qt for Python, and
-      # FFmpeg with the video package) beside every release, so the maintainer attaches it
-      # before publishing and checks the files with this script first (docs/guide/building.md,
-      # Making a release). A release without it is refused here, before anything is built.
+      # Each zip attached must be the one packaging/extensions/SHA256SUMS.txt lists at the tag,
+      # and each one listed there must be attached: what is attached to the release page alone
+      # never decides what the viewer accepts. licenses/SOURCE.txt promises the source of the
+      # LGPL software (Qt, Qt for Python, and FFmpeg with the video package) beside every
+      # release, so it must be attached too. The maintainer runs the same script before
+      # publishing (docs/guide/building.md, Making a release); a release that fails it is
+      # refused here, before anything is built.
       - name: Check the release's files
         run: |
           if (-not (Test-Path -LiteralPath 'scripts\check-release-assets.py')) {
@@ -117,36 +121,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path 'dist\extensions' | Out-Null
           $attached = Join-Path $env:RUNNER_TEMP 'attached.txt'
           python scripts\check-release-assets.py dist\extensions --attached $attached --version $env:VERSION
-          if ($LASTEXITCODE -ne 0) { throw "$env:TAG lacks files a release must carry; attach them, then run this workflow again" }
-
-      - name: Check the extension packages against SHA256SUMS.txt
-        if: env.EXTENSIONS == 'true'
-        run: |
-          $sums = 'dist\extensions\SHA256SUMS.txt'
-          if (-not (Test-Path -LiteralPath $sums)) { throw "$env:TAG has extension packages but no SHA256SUMS.txt" }
-          # Lines as sha256sum writes them. A name may carry a folder (extensions/<zip>, as
-          # scripts\build-viewer.ps1 -WithExtensions writes it); only the file name counts.
-          $listed = @{}
-          foreach ($line in Get-Content -LiteralPath $sums) {
-            if ($line -match '^([0-9a-fA-F]{64})\s+\*?(\S.*?)\s*$') {
-              $listed[($Matches[2] -split '[\\/]')[-1]] = $Matches[1].ToLowerInvariant()
-            }
-          }
-          $zips = @(Get-ChildItem -LiteralPath 'dist\extensions' -Filter '*.zip' -File | Sort-Object Name)
-          foreach ($zip in $zips) {
-            if (-not $zip.Name.EndsWith("-$env:VERSION.zip")) {
-              throw "$($zip.Name) is not a package of $env:VERSION (its name must end in -$env:VERSION.zip)"
-            }
-            if (-not $listed.ContainsKey($zip.Name)) { throw "SHA256SUMS.txt does not list $($zip.Name)" }
-            $hash = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($hash -ne $listed[$zip.Name]) { throw "$($zip.Name) does not match its SHA-256 in SHA256SUMS.txt" }
-            "$hash  $($zip.Name)"
-          }
-          foreach ($name in $listed.Keys) {
-            if ($name -like '*.zip' -and -not ($zips.Name -contains $name)) {
-              throw "SHA256SUMS.txt lists $name, which is not attached to $env:TAG"
-            }
-          }
+          if ($LASTEXITCODE -ne 0) { throw "The files attached to $env:TAG are not the ones its release must carry (above); fix them, then run this workflow again" }
 
       - name: Accept the extension packages
         if: env.EXTENSIONS == 'true'
@@ -245,10 +220,9 @@ jobs:
           Copy-Item -LiteralPath $bundled -Destination 'dist\BUNDLED-FILES.txt' -Force
 
       # One list for every file a person downloads to run or add: the installer under both its
-      # names, the single-file viewer and the extension packages. It replaces the list attached
-      # by hand, which names only the packages and stays in dist\extensions as the check above
-      # read it. The packages' lines are the same, since they were checked against it; a run
-      # by hand later downloads this list instead, and its check reads only the packages' lines.
+      # names, the single-file viewer and the extension packages. The packages' lines are the
+      # ones packaging/extensions/SHA256SUMS.txt holds at the tag, since they were checked
+      # against it. It replaces any SHA256SUMS.txt attached by hand or by an earlier run.
       - name: Write SHA256SUMS.txt for the release
         run: |
           $setup = "dist\SolidSeas-Setup-$env:VERSION.exe"
@@ -273,7 +247,7 @@ jobs:
           $setup = "dist\SolidSeas-Setup-$env:VERSION.exe"
           # Only the files this workflow built or wrote, and SOURCE.txt, which says where the source
           # of the LGPL software in them is, beside them as the LGPL asks. --clobber replaces an
-          # attached file of the same name: SHA256SUMS.txt replaces the list attached by hand, and
+          # attached file of the same name: SHA256SUMS.txt replaces any list attached before, and
           # the extension packages and source archives attached by hand are never sent.
           gh release upload $env:TAG $setup "$setup.sha256" 'dist\SolidSeas-Setup.exe' `
             'dist\SolidSeasViewer.exe' 'dist\SolidSeasViewer.exe.sha256' 'dist\BUNDLED-FILES.txt' `

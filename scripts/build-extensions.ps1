@@ -36,6 +36,8 @@ licenses folder inside the package (THIRD_PARTY_NOTICES.txt says what each packa
 
 Then it writes src\solidseas_app\extensions\accepted.json from the packages built, so the
 viewer built next accepts these packages and no others, and dist\extensions\SHA256SUMS.txt.
+For a release, that list is committed as packaging\extensions\SHA256SUMS.txt, and the release
+workflow accepts only the packages it names (docs\guide\building.md, Making a release).
 scripts\build-viewer.ps1 -WithExtensions runs this before it builds the viewer.
 
 .PARAMETER Venv
@@ -351,3 +353,4 @@ finally {
     Pop-Location
 }
 "Built {0} package(s) in {1}; the viewer built next accepts them" -f $zips.Count, $out
+"For a release, copy SHA256SUMS.txt from there to packaging\extensions\SHA256SUMS.txt and commit it alone, then tag that commit"

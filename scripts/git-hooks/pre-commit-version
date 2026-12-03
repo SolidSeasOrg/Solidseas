@@ -7,6 +7,9 @@
 #   - a rebase, merge, cherry-pick or revert is in progress (replaying commits
 #     must not create new version bumps)
 #   - the commit already changes __version__ (a deliberate bump)
+#   - the commit changes only packaging/extensions/SHA256SUMS.txt, the list of the
+#     release's extension packages, which the release is tagged on with the version
+#     the packages were built from (docs/guide/building.md, Making a release)
 #   - nothing is staged
 set -euo pipefail
 
@@ -26,6 +29,10 @@ if [ -z "$(git diff --cached --name-only)" ]; then
 fi
 
 if git diff --cached -U0 -- src/solidseas/__init__.py | grep -q '^[+-]__version__ = '; then
+  exit 0
+fi
+
+if [ "$(git diff --cached --name-only)" = "packaging/extensions/SHA256SUMS.txt" ]; then
   exit 0
 fi
 

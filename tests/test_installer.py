@@ -453,20 +453,24 @@ def test_the_release_accepts_its_own_extension_packages_before_it_builds_the_vie
     names = [n for n, _ in _release_steps()]
     fetch, check, accept = (
         "Fetch the release's extension packages",
-        "Check the extension packages against SHA256SUMS.txt",
+        "Check the release's files",
         "Accept the extension packages",
     )
     build = "Build the installer"
     assert names.index(fetch) < names.index(check) < names.index(accept) < names.index(build)
     assert names.index(build) < names.index("Build the single-file viewer and run its self-test")
+    # only the zips: a list attached beside them is the same hand's, so it decides nothing
     assert (
-        "gh release download $env:TAG --pattern '*.zip' --pattern SHA256SUMS.txt --dir dist\\extensions"
+        "gh release download $env:TAG --pattern '*.zip' --dir dist\\extensions --repo $env:GITHUB_REPOSITORY"
         in _step(fetch)
     )
+    assert "SHA256SUMS" not in without_comments(_step(fetch))
     # a release with no packages still builds, and says so in the job summary
     assert "GITHUB_STEP_SUMMARY" in _step(fetch) and "EXTENSIONS=false" in _step(fetch)
-    assert "if: env.EXTENSIONS == 'true'" in _step(check) and "if: env.EXTENSIONS == 'true'" in _step(accept)
-    assert '"-$env:VERSION.zip"' in _step(check) and "Get-FileHash" in _step(check)
+    # every release is checked, with packages or without: the zips against the tagged
+    # source's packaging/extensions/SHA256SUMS.txt (tests/test_release_assets.py)
+    assert "if:" not in _step(check) and "if: env.EXTENSIONS == 'true'" in _step(accept)
+    assert "python scripts\\check-release-assets.py dist\\extensions --attached" in _step(check)
     assert "-m solidseas_app.extensions.package accept @zips --out $accepted" in _step(accept)
     assert "$accepted = 'src\\solidseas_app\\extensions\\accepted.json'" in _step(accept)
     assert "PYTHONPATH: src" in _step(accept)
@@ -547,9 +551,8 @@ def test_the_release_writes_one_sha256sums_for_everything_it_attaches(tmp_path, 
         (dist / name).write_bytes(data)
     for name, data in packages.items():
         (dist / "extensions" / name).write_bytes(data)
-    # the list attached by hand, as scripts/build-extensions.ps1 writes it
-    by_hand = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in packages.items())
-    (dist / "extensions" / "SHA256SUMS.txt").write_bytes(by_hand.encode("ascii"))
+    # an earlier run's list, or one attached by hand, is not read
+    (dist / "extensions" / "SHA256SUMS.txt").write_bytes(b"0" * 64 + b"  video-1.2.3.zip\n")
 
     done = _run_step(tmp_path, write, VERSION="1.2.3", EXTENSIONS="true" if extensions else "false")
     assert done.returncode == 0, done.stderr
@@ -563,14 +566,6 @@ def test_the_release_writes_one_sha256sums_for_everything_it_attaches(tmp_path, 
     want = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in listed.items())
     assert (dist / "SHA256SUMS.txt").read_bytes() == want.encode("ascii")
     assert (dist / "SolidSeas-Setup.exe").read_bytes() == built["SolidSeas-Setup-1.2.3.exe"]
-    # the list the packages were checked against stays in dist\extensions as it was
-    assert (dist / "extensions" / "SHA256SUMS.txt").read_bytes() == by_hand.encode("ascii")
-    if extensions:
-        # A run by hand later downloads this list in its place; the check still passes.
-        (dist / "extensions" / "SHA256SUMS.txt").write_bytes(want.encode("ascii"))
-        check = _run_step(tmp_path, "Check the extension packages against SHA256SUMS.txt", VERSION="1.2.3")
-        assert check.returncode == 0, check.stderr
-        assert check.stdout.split() == [part for line in by_hand.splitlines() for part in line.split()]
 
 
 def test_ci_tests_the_viewer_on_the_hosted_windows_runner_only():

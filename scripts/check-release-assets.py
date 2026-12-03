@@ -7,8 +7,15 @@ FOLDER holds the files you are about to attach to the release. With --attached, 
 file listing, one a line, the names of the files already attached to it (the release
 workflow writes it from the release), which count as well.
 
-It checks the source archives licenses/SOURCE.txt promises beside every release, as the
-LGPL asks: the Qt source (qt-everywhere-src-<Qt>.tar.xz or qtbase-everywhere-src-<Qt>.tar.xz)
+It checks two things. First, that each extension package (<id>-<version>.zip) is the one
+the release's commit accepted: packaging/extensions/SHA256SUMS.txt, the list of the packages
+that scripts/build-extensions.ps1 wrote, committed with the tagged source, lists its SHA-256
+under its name, and every package it lists for this version is attached. A zip swapped on
+the release page, or one nobody committed, is refused. Lines for another version are
+ignored, and a release with no packages needs no list.
+
+Second, the source archives licenses/SOURCE.txt promises beside every release, as the LGPL
+asks: the Qt source (qt-everywhere-src-<Qt>.tar.xz or qtbase-everywhere-src-<Qt>.tar.xz)
 and the Qt for Python source (pyside-setup-everywhere-src-<Qt>.zip) always, and with the
 video package (video-<version>.zip) ffmpeg-<FFmpeg>.tar.xz and its signature. The versions
 are the ones this checkout builds: Qt from requirements/build-windows.txt, FFmpeg from
@@ -22,12 +29,19 @@ needs only the standard library, so the release workflow runs it before anything
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# The SHA-256s of the release's extension packages, committed with the tagged source.
+PACKAGE_LIST_NAME = "packaging/extensions/SHA256SUMS.txt"
+PACKAGE_LIST = ROOT / PACKAGE_LIST_NAME
+# A line as sha256sum writes it; a name may carry a folder (extensions/<zip>, as
+# scripts/build-viewer.ps1 -WithExtensions writes it), and only the file name counts.
+_SUM_LINE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?(\S.*?)\s*$")
 
 
 def _pinned(path: Path, pattern: str, what: str) -> str:
@@ -65,6 +79,61 @@ def missing_source(names: set[str], *, version: str, qt: str, ffmpeg: str) -> li
     return missing
 
 
+def committed_packages(version: str) -> tuple[dict[str, str], list[str]]:
+    """The packages of ``version`` the committed list accepts, name to SHA-256, and a problem
+    for each line that is not a checksum line. No list means no packages."""
+    listed: dict[str, str] = {}
+    problems: list[str] = []
+    if not PACKAGE_LIST.is_file():
+        return listed, problems
+    for number, line in enumerate(PACKAGE_LIST.read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.strip():
+            continue
+        found = _SUM_LINE.match(line)
+        if found is None:
+            problems.append(f"line {number} is not a line of {PACKAGE_LIST_NAME} as sha256sum writes it")
+            continue
+        name = re.split(r"[\\/]", found.group(2))[-1]
+        digest = found.group(1).lower()
+        if not name.endswith(f"-{version}.zip"):
+            continue  # an earlier release's package, left in the list
+        if listed.get(name, digest) != digest:
+            problems.append(f"{PACKAGE_LIST_NAME} lists {name} twice with different SHA-256s")
+        listed[name] = digest
+    return listed, problems
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def package_problems(folder: Path, names: set[str], *, version: str) -> list[str]:
+    """Every attached package that is not the one the committed list accepts, and every
+    package the list names that is not attached."""
+    listed, problems = committed_packages(version)
+    for name in sorted(n for n in names if n.lower().endswith(".zip")):
+        if name.startswith("pyside-setup-everywhere-src-"):
+            continue  # Qt for Python's source, not a package
+        if not name.endswith(f"-{version}.zip"):
+            problems.append(f"{name} is not a package of {version} (its name must end in -{version}.zip)")
+        elif name not in listed:
+            problems.append(
+                f"{name} is not listed in {PACKAGE_LIST_NAME} at the release's commit; build the "
+                "packages from that commit and commit their SHA256SUMS.txt there before tagging it"
+            )
+        elif not (folder / name).is_file():
+            problems.append(f"{name} is attached but not in {folder}, so its SHA-256 cannot be checked")
+        elif _sha256(folder / name) != listed[name]:
+            problems.append(f"{name} is not the package {PACKAGE_LIST_NAME} accepted: its SHA-256 differs")
+    for name in sorted(set(listed) - names):
+        problems.append(f"{PACKAGE_LIST_NAME} lists {name}, which is not attached")
+    return problems
+
+
 def _folder_files(folder: Path) -> tuple[set[str], list[str]]:
     """The names of the plain files in ``folder``, and a problem for each empty one."""
     names, problems = set(), []
@@ -76,16 +145,15 @@ def _folder_files(folder: Path) -> tuple[set[str], list[str]]:
     return names, problems
 
 
-def check(
-    folder: Path, attached: set[str] = frozenset(), *, root: Path = ROOT, version: str | None = None
-) -> list[str]:
+def check(folder: Path, attached: set[str] = frozenset(), *, version: str | None = None) -> list[str]:
     """Every problem with the release whose files are ``folder``'s and ``attached``."""
-    version = version or release_version(root)
+    version = version or release_version()
     names, problems = _folder_files(folder)
     names |= set(attached)
+    problems += package_problems(folder, names, version=version)
     problems += [
         f"missing {what}"
-        for what in missing_source(names, version=version, qt=qt_version(root), ffmpeg=ffmpeg_version(root))
+        for what in missing_source(names, version=version, qt=qt_version(), ffmpeg=ffmpeg_version())
     ]
     if f"occt-{version}.zip" in names:
         print(
