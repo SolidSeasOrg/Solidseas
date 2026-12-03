@@ -18,14 +18,17 @@ closes it with the window. A listing of SOLIDWORKS documents alone never starts
 it. Whether its workers may start the OCCT helper is decided when it starts
 (:func:`_helpers`), so when the Extensions page switches the OCCT backend on or off
 the window asks :meth:`ModelPool.stale` and :meth:`ModelPool.restart`s it: the next
-file read starts a pool that decides again. Nothing here imports Qt.
+file read starts a pool that decides again. A pool whose workers do not start makes
+every call of the next :data:`RETRY_AFTER_S` raise :class:`WorkersNotStartedError`,
+with the reason, at once; the first call after that tries again. Nothing here
+imports Qt.
 """
 
 import threading
 import time
 from typing import Any
 
-from solidseas.errors import WorkerCrashedError
+from solidseas.errors import BusyError, WorkerCrashedError
 
 from .modeljobs import JOBS
 
@@ -33,6 +36,19 @@ WORKERS = 2
 MEMORY_MB = 2048
 TIMEOUT_S = 60.0  # a job's deadline: a large B-rep's geometry takes up to 30 s, then its picture
 RETRY_AFTER_S = 30.0  # a pool that would not start is tried again after this long, not for every file
+NOT_STARTED = "workers_not_started"  # the rule of WorkersNotStartedError
+
+
+class WorkersNotStartedError(BusyError):
+    """A pool's worker processes did not start, so nothing was read: what every call
+    raises until the pool is tried again, :data:`RETRY_AFTER_S` later. Its text is the
+    reason; ``detail["rule"]`` is :data:`NOT_STARTED`. Its code, ``busy``, passes: a read
+    that failed for it is tried again (the window reads the document again when it is
+    selected)."""
+
+    def __init__(self, reason: BaseException) -> None:
+        text = str(reason).strip() or type(reason).__name__
+        super().__init__(text, detail={"rule": NOT_STARTED})
 
 
 def _helpers() -> int:
@@ -102,8 +118,9 @@ class ModelPool:
                         helpers_per_worker=_helpers() if self._helpers is None else self._helpers,
                     )
                 except Exception as exc:
-                    self._failed = (time.monotonic(), exc)
-                    raise
+                    failed = WorkersNotStartedError(exc)
+                    self._failed = (time.monotonic(), failed)
+                    raise failed from exc
                 self._failed = None
                 self.helpers = getattr(self._pool, "helpers_per_worker", 0)
                 self.started += 1
@@ -183,4 +200,4 @@ class ModelPool:
             pool.close()
 
 
-__all__ = ["MEMORY_MB", "TIMEOUT_S", "WORKERS", "ModelPool"]
+__all__ = ["MEMORY_MB", "NOT_STARTED", "TIMEOUT_S", "WORKERS", "ModelPool", "WorkersNotStartedError"]

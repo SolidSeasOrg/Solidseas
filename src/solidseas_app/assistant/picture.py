@@ -85,8 +85,10 @@ def drawn(path: str, caption: str, *, side: int = SIDE) -> PartImage:
     with ``caption``, drawn in the worker process (:func:`.picturejob.draw`). Raises the
     worker's errors: :class:`~solidseas.errors.WorkerJobError` with the library's code
     (an unreadable file, a part with nothing to draw, the worker's memory cap reached),
-    :class:`~solidseas.errors.WorkerTimeoutError` or
-    :class:`~solidseas.errors.WorkerCrashedError`."""
+    :class:`~solidseas.errors.WorkerTimeoutError`,
+    :class:`~solidseas.errors.WorkerCrashedError`, or
+    :class:`~solidseas_app.viewer.modelpool.WorkersNotStartedError` when the worker did not
+    start."""
     result = _pool().call(
         JOB, {"path": os.fspath(path), "side": side}, max_result_bytes=MAX_IMAGE_BYTES + (64 << 10)
     )

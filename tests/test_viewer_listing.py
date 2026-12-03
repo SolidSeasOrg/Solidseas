@@ -460,3 +460,65 @@ def test_the_window_starts_its_listing_workers_once_it_shows_without_waiting_for
         w.close()
         w.deleteLater()
         app.processEvents()
+
+
+# --------------------------------------------------------------------------- workers that do not start
+def test_a_listing_whose_workers_do_not_start_says_so_once_with_the_reason_and_tries_again(
+    app, tmp_path, monkeypatch
+):
+    """Every SOLIDWORKS document of the listing is an error then, as the listing never reads
+    one in the window's process (finding 73): the rows' Status and the status line say why,
+    once, the pool is not tried again for every document, and the listing is not kept as
+    the folder's index (bead SolidSeas-iq5b)."""
+    from solidseas import workers
+    from solidseas_app.viewer import modelpool, savedindex
+    from solidseas_app.viewer.documents import STATUS
+    from solidseas_app.viewer.window import MainWindow
+
+    tries: list[int] = []
+    real = workers.WorkerPool
+
+    class NoStart:
+        def __init__(self, *args, **kwargs):
+            tries.append(1)
+            raise WorkerCrashedError("a worker process ended as it started (exit code 3)")
+
+    monkeypatch.setattr(workers, "WorkerPool", NoStart)
+    w = MainWindow()
+    w.show()
+    try:
+        assert w.settings.keep_index  # the default: a listing is kept as the folder's index
+        folder = _folder(tmp_path, 1)
+        w.open_folder(str(folder))
+        _wait(app, lambda: w.listing_info is not None)
+        docs = [r for r in w.model.rows if r.entry["type"] == "file"]
+        assert len(docs) == len(DOCUMENTS)
+        assert {r.display[STATUS] for r in docs} == {"Not read: workers did not start"}
+        assert {r.entry["error"]["code"] for r in docs} == {"busy"}  # it passes: tried again
+        text = w.status_label.text()
+        assert text.startswith("Documents could not be read: the worker processes that read them did not")
+        assert text.count("did not start") == 1
+        assert "(a worker process ended as it started (exit code 3))" in text
+        assert f"{len(DOCUMENTS):,} could not be read" in text and "F5" in text
+        assert len(tries) == 1  # once for the listing, not once a document
+        assert w._worth_reading(docs[0].entry)  # read again when it is selected
+        app.processEvents()
+
+        def saved():
+            return savedindex.load(str(folder), w._formats(), w.settings.thumbnail_pixels)
+
+        assert saved() is None
+
+        monkeypatch.setattr(workers, "WorkerPool", real)
+        monkeypatch.setattr(modelpool, "RETRY_AFTER_S", 0.0)  # its 30 s are over
+        w.open_folder(str(folder))
+        _wait(app, lambda: w.listing_info is not None)
+        assert w.listing_info["counts"]["ok"] == len(DOCUMENTS)
+        assert "did not start" not in w.status_label.text()
+        assert all(r.display[STATUS] != "Not read: workers did not start" for r in w.model.rows)
+        _wait(app, lambda: saved() is not None)  # as every listing that read its documents is
+    finally:
+        w.shutdown()
+        w.close()
+        w.deleteLater()
+        app.processEvents()

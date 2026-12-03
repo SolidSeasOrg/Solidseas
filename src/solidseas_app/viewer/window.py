@@ -185,6 +185,8 @@ from .wording import (
     sentence,
     tip,
     unread_text,
+    workers_not_started,
+    workers_not_started_text,
 )
 from .workers import Job, listing_work, preview_image
 
@@ -548,6 +550,8 @@ class MainWindow(QMainWindow):
         self._cache = IndexCache()
         self._folder_epoch = 0  # a new one each time a folder is opened: the mesh process indexes it again
         self._listed = 0
+        # Why the listing's workers did not start, when the shown rows say they did not
+        self._not_started: str | None = None
         self._last_export_dir = QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DocumentsLocation
         )
@@ -1457,6 +1461,8 @@ class MainWindow(QMainWindow):
         """Keep the listing just read as the folder's index, on a thread of its own."""
         if not (self.settings.keep_index and result.get("ok") and not result.get("cancelled")):
             return
+        if self._not_started is not None:  # not kept: the next time the folder opens it is read
+            return
         folder, formats, size = self.folder, self._formats(), self.settings.thumbnail_pixels
         extensions = self._shown_extensions  # what was readable when the folder was read
         rows = [(r.entry, r.thumb) for r in self.model.rows]
@@ -1550,6 +1556,7 @@ class MainWindow(QMainWindow):
         self._pending_go = self._restore = None
         self.model.clear()
         self._listed = 0
+        self._not_started = None
         self.listing_info = None
         self.tree.clear()
         self._folders = {}
@@ -1589,6 +1596,7 @@ class MainWindow(QMainWindow):
         except Exception:  # the file went away or is damaged: list the folder instead
             self.model.clear()
             self._listed = 0
+            self._not_started = None
             self._start_listing(self.folder)
             return
         result = {
@@ -1668,7 +1676,10 @@ class MainWindow(QMainWindow):
         self._add_rows(batch)
         pending = self.model.pending
         read = f", {pending:,} still to read" if pending else ""
-        self.status_label.setText(f"Listing {self.folder}... {self._listed:,} entries{read}")
+        text = f"Listing {self.folder}... {self._listed:,} entries{read}"
+        if self._not_started is not None:  # first: on a narrow window the end is cut off
+            text = workers_not_started_text(self._not_started) + " " + text
+        self.status_label.setText(text)
 
     def _add_rows(self, batch: list) -> None:
         """Rows for a listing's ``batch``: new rows, and the documents read since their
@@ -1676,6 +1687,11 @@ class MainWindow(QMainWindow):
         rows, replaced = self.model.merge(batch)
         self._listed += len(rows)
         self._count_rows(rows, replaced)
+        if self._not_started is None:  # said once for the listing, with the first reason
+            for row in (*rows, *(new for _, new in replaced)):
+                self._not_started = workers_not_started(row.entry.get("error"))
+                if self._not_started is not None:
+                    break
 
     def _count_rows(self, rows: list, replaced: list) -> None:
         """The folder tree's counts for ``rows`` added and the ``(old, new)`` rows ``replaced``."""
@@ -1735,6 +1751,7 @@ class MainWindow(QMainWindow):
         """The list and the folder tree, made again from ``batch`` (a re-index's rows)."""
         self.model.clear()
         self._listed = 0
+        self._not_started = None
         self.tree.clear()
         self._folders = {}
         self._folder_counts = {}
@@ -1827,6 +1844,8 @@ class MainWindow(QMainWindow):
             text += " (cancelled)"
         elif result.get("truncated_reason"):
             text += f" (stopped early: {result['truncated_reason'].replace('_', ' ')})"
+        if self._not_started is not None:  # first: on a narrow window the end is cut off
+            text = workers_not_started_text(self._not_started) + " " + text
         return text
 
     def _folder_selected(self) -> None:

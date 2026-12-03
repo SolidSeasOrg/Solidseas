@@ -103,9 +103,16 @@ the folder has been read, with each document's Status saying Reading; its
 details and thumbnail then fill in as it is read, several documents at a time,
 in worker processes of the viewer's below normal priority. The viewer starts
 those processes just after its window opens, so the first folder you open does
-not wait for them. You can select, sort and filter while the list fills in. When you cancel a listing, the
-documents it had not read yet say "Not read, listing stopped" and are read when
-you select one.
+not wait for them. You can select, sort and filter while the list fills in.
+When you cancel a listing, the documents it had not read yet say "Not read,
+listing stopped" and are read when you select one.
+
+The viewer never reads a folder's SOLIDWORKS documents in its own process. If
+the worker processes cannot start (a security product that blocks them, say),
+each document's Status says "Not read: workers did not start" and the status bar
+says why, once. The viewer tries to start them again 30 seconds later: press F5
+then, or select a document, to read it. A listing in which they did not start is
+not kept as the folder's index.
 
 ## The file list and its quick filter
 

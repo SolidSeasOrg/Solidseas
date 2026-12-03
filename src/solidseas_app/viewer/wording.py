@@ -102,10 +102,38 @@ _ERROR_LONG = {
 }
 EMPTY_FILE = "The file is empty."
 RETRY = "Select another document and then this one again to retry, or press F5 to list the folder again."
+# The window's worker processes did not start (.modelpool.WorkersNotStartedError's rule).
+NOT_STARTED_SHORT = "Not read: workers did not start"
+NOT_STARTED = (
+    "SolidSeas could not read this document because the worker processes that read documents did "
+    "not start. It tries to start them again 30 seconds later."
+)
+_REASON_CHARS = 200  # of the reason, in the status line
 
 
 def _empty(error: dict[str, Any], size: int | None) -> bool:
     return error.get("code") in ("unknown_format", "damaged_file") and size == 0
+
+
+def workers_not_started(error: dict[str, Any] | None) -> str | None:
+    """The reason, when ``error`` says the worker processes that read documents did not
+    start (:class:`.modelpool.WorkersNotStartedError`), else None."""
+    if not isinstance(error, dict) or (error.get("detail") or {}).get("rule") != "workers_not_started":
+        return None
+    return str(error.get("reader_message") or "").strip() or "no reason was given"
+
+
+def workers_not_started_text(reason: str) -> str:
+    """The status line's sentence when a listing's documents were not read because the
+    worker processes that read them did not start, with the ``reason``."""
+    if len(reason) > _REASON_CHARS:
+        reason = reason[: _REASON_CHARS - 3].rstrip() + "..."
+    elif reason.endswith("."):
+        reason = reason[:-1]
+    return (
+        f"Documents could not be read: the worker processes that read them did not start ({reason}). "
+        "SolidSeas tries again 30 s later; press F5 then to list the folder again."
+    )
 
 
 def error_short(error: dict[str, Any] | None, size: int | None = None) -> str:
@@ -113,6 +141,8 @@ def error_short(error: dict[str, Any] | None, size: int | None = None) -> str:
     error = error or {}
     if _empty(error, size):
         return "Empty file"
+    if workers_not_started(error) is not None:
+        return NOT_STARTED_SHORT
     return _ERROR_SHORT.get(error.get("code") or "", "Could not be read")
 
 
@@ -227,6 +257,8 @@ def error_message(error: dict[str, Any] | None, *, size: int | None = None, path
             "The file holds only open surfaces or wires, no solid body, so there is nothing to print or "
             "export as a closed solid. The 3D view still draws the surfaces."
         )
+    elif workers_not_started(error) is not None:
+        sentence = NOT_STARTED
     elif code == "unknown_format" and (error.get("detail") or {}).get("rule") == "unidentified":
         sentence = "SolidSeas could not tell what this file holds: its content matches no 3D format it knows."
     elif fmt and code in _MODEL_LONG:

@@ -28,6 +28,7 @@ while the project takes shape.
 
 ### Fixed
 
+- When the worker processes that read a folder's SOLIDWORKS documents cannot start, the viewer says so plainly: each document's Status says "Not read: workers did not start", and the status bar says why, once, instead of every document showing "The reader stopped". It still tries to start them again 30 seconds later; press F5 then, or select a document. Such a listing is no longer kept as the folder's index, so the next time the folder opens it is read again.
 - `pdm library add` takes a file below a folder whose name starts with a dot, such as `.old`, and `pdm library use --to` may name one, as the rest of the PDM already tracks them. A program's own folder, such as `.git`, is still refused, and with `skip_hidden` so is every dot name. The Library window says why when it refuses one.
 - `pdm restore --as` accepts a new name that starts with a dot.
 - A file deleted together with its folder keeps its history: `pdm log` lists its versions and `pdm restore` puts it back, making the folder again, where both used to stop with "No such file or directory". `pdm status` and `pdm checkin` accept a deleted folder and list its files as gone.
