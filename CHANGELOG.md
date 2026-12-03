@@ -6,6 +6,18 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Changed
+
+- The viewer starts the worker processes that read a folder's SOLIDWORKS documents just after its window opens, without making the window wait for them, so the first folder you open shows its first thumbnails sooner. On a test folder of 950 documents the first thumbnail came 0.15 to 0.35 s after the listing started instead of 0.6 to 0.7 s.
+
+### Fixed
+
+- When the worker processes that read a folder's SOLIDWORKS documents cannot start, the viewer says so plainly: each document's Status says "Not read: workers did not start", and the status bar says why, once, instead of every document showing "The reader stopped". It still tries to start them again 30 seconds later; press F5 then, or select a document. Such a listing is no longer kept as the folder's index, so the next time the folder opens it is read again.
+
+### Security
+
+- **The details panel reads the document you select in those worker processes too,** with another configuration's components and BOM, and the preview it shows is drawn there. A crafted part whose preview inflates to 200 MB took the viewer's memory up by about 400 MB when you selected it; it now costs a worker (security review, finding 73). While the worker reads, each tab says Reading.
+
 ## [0.2.613] - 2026-12-03
 
 ### Added

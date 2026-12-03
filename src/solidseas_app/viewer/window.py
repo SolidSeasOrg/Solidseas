@@ -132,10 +132,9 @@ from PySide6.QtWidgets import (
 from solidseas import __version__
 from solidseas.bom import TYPE_NAMES as BOM_TYPE_NAMES
 from solidseas.listing import PENDING
-from solidseas.resolve import IndexCache
 from solidseas.trademarks import DISCLAIMER
 
-from . import experimental, navigate, opening, printing, reading
+from . import experimental, listingpool, navigate, opening, printing, reading
 from .connectorsvc import ConnectorService
 from .convertaction import TEXT as CONVERT_TEXT
 from .convertaction import TIP as CONVERT_TIP
@@ -185,6 +184,8 @@ from .wording import (
     sentence,
     tip,
     unread_text,
+    workers_not_started,
+    workers_not_started_text,
 )
 from .workers import Job, listing_work, preview_image
 
@@ -522,6 +523,7 @@ class MainWindow(QMainWindow):
         self.mesh_reader = MeshReader()  # its process starts when the 3D view first needs a mesh
         self.models = ModelPool()  # the worker processes that read files of other formats, when there are any
         self.listing_workers = ListingPool()  # those that read a listed folder's SOLIDWORKS documents
+        self._workers_started = False  # the listing's workers start once the window shows
         self.export_pool = QThreadPool(self)  # Export for 3D Printing waits on its process here
         self.export_pool.setMaxThreadCount(1)
         self._export_job: Job | None = None
@@ -542,11 +544,13 @@ class MainWindow(QMainWindow):
         self._history: list[Place] = []
         self._f3d: tuple[str] | None = None  # where F3D is ("" when not found), once looked for
         self._pending_go: tuple[Any, ...] | None = None  # (generation, request...) waiting for references
+        self._rereading = 0  # another configuration's sections still being read
         self._restore: list[Any] | None = None  # [generation, Place, configuration asked for]
         self._pending_select: str | None = None
-        self._cache = IndexCache()
         self._folder_epoch = 0  # a new one each time a folder is opened: the mesh process indexes it again
         self._listed = 0
+        # Why the listing's workers did not start, when the shown rows say they did not
+        self._not_started: str | None = None
         self._last_export_dir = QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DocumentsLocation
         )
@@ -862,6 +866,12 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        if not self._workers_started and listingpool.START_WITH_WINDOW:
+            # Once the window has shown, the listing's workers start in a thread of their
+            # own: the first folder listed then has its first thumbnails without waiting
+            # for them, and the window never waits for them either.
+            self._workers_started = True
+            QTimer.singleShot(0, self.listing_workers.start)
         handle = self.windowHandle()
         if handle is not None and handle is not self._back_window:
             handle.installEventFilter(self)
@@ -1450,6 +1460,8 @@ class MainWindow(QMainWindow):
         """Keep the listing just read as the folder's index, on a thread of its own."""
         if not (self.settings.keep_index and result.get("ok") and not result.get("cancelled")):
             return
+        if self._not_started is not None:  # not kept: the next time the folder opens it is read
+            return
         folder, formats, size = self.folder, self._formats(), self.settings.thumbnail_pixels
         extensions = self._shown_extensions  # what was readable when the folder was read
         rows = [(r.entry, r.thumb) for r in self.model.rows]
@@ -1535,7 +1547,6 @@ class MainWindow(QMainWindow):
             self.projects.set_current(folder)  # marks the opened project in the Projects view
         self.connector.folder_opened(folder)  # the local API, when on, follows the open folder
         self._pending_select = select
-        self._cache = IndexCache()
         self._folder_epoch += 1
         self._generation += 1
         self._entry = None
@@ -1543,6 +1554,7 @@ class MainWindow(QMainWindow):
         self._pending_go = self._restore = None
         self.model.clear()
         self._listed = 0
+        self._not_started = None
         self.listing_info = None
         self.tree.clear()
         self._folders = {}
@@ -1582,6 +1594,7 @@ class MainWindow(QMainWindow):
         except Exception:  # the file went away or is damaged: list the folder instead
             self.model.clear()
             self._listed = 0
+            self._not_started = None
             self._start_listing(self.folder)
             return
         result = {
@@ -1661,7 +1674,10 @@ class MainWindow(QMainWindow):
         self._add_rows(batch)
         pending = self.model.pending
         read = f", {pending:,} still to read" if pending else ""
-        self.status_label.setText(f"Listing {self.folder}... {self._listed:,} entries{read}")
+        text = f"Listing {self.folder}... {self._listed:,} entries{read}"
+        if self._not_started is not None:  # first: on a narrow window the end is cut off
+            text = workers_not_started_text(self._not_started) + " " + text
+        self.status_label.setText(text)
 
     def _add_rows(self, batch: list) -> None:
         """Rows for a listing's ``batch``: new rows, and the documents read since their
@@ -1669,6 +1685,11 @@ class MainWindow(QMainWindow):
         rows, replaced = self.model.merge(batch)
         self._listed += len(rows)
         self._count_rows(rows, replaced)
+        if self._not_started is None:  # said once for the listing, with the first reason
+            for row in (*rows, *(new for _, new in replaced)):
+                self._not_started = workers_not_started(row.entry.get("error"))
+                if self._not_started is not None:
+                    break
 
     def _count_rows(self, rows: list, replaced: list) -> None:
         """The folder tree's counts for ``rows`` added and the ``(old, new)`` rows ``replaced``."""
@@ -1728,6 +1749,7 @@ class MainWindow(QMainWindow):
         """The list and the folder tree, made again from ``batch`` (a re-index's rows)."""
         self.model.clear()
         self._listed = 0
+        self._not_started = None
         self.tree.clear()
         self._folders = {}
         self._folder_counts = {}
@@ -1820,6 +1842,8 @@ class MainWindow(QMainWindow):
             text += " (cancelled)"
         elif result.get("truncated_reason"):
             text += f" (stopped early: {result['truncated_reason'].replace('_', ' ')})"
+        if self._not_started is not None:  # first: on a narrow window the end is cut off
+            text = workers_not_started_text(self._not_started) + " " + text
         return text
 
     def _folder_selected(self) -> None:
@@ -1981,21 +2005,30 @@ class MainWindow(QMainWindow):
             self.detailsFinished.emit(self._generation)
             return
         self.details.begin(entry, path, **(apart or {}))
-        model_file = self.details.model_file  # a file of another format: read in the worker pool
+        # A file of another format is read in the model pool, a SOLIDWORKS document in the
+        # listing's: never in this process (security review, finding 73).
+        model_file = self.details.model_file
         # The index holds every format the list shows; Where Used says when one is not indexed.
         self.where_used.document_shown(entry, source, apart, model_format=self._model_format(entry))
         self.file_history.document_shown(entry, source)
         self._update_actions()
-        gen, cache = self._generation, self._cache
+        gen, key = self._generation, self._index_key
         within, nested = source.within, source.nested
-        pool, cap = self.models, self.settings.triangle_cap
+        pool, documents, cap = self.models, self.listing_workers, self.settings.triangle_cap
         outside = not self.settings.references_inside_only
 
         def sections(cancelled):
             if model_file:
                 return reading.read_model(path, folder, pool, within=within, cap=cap, cancelled=cancelled)
-            return reading.read_document(
-                path, folder, cache=cache, cancelled=cancelled, within=within, nested=nested, outside=outside
+            return reading.read_document_pooled(
+                path,
+                folder,
+                documents,
+                cache_key=key,
+                cancelled=cancelled,
+                within=within,
+                nested=nested,
+                outside=outside,
             )
 
         def work(emit, cancelled):
@@ -2060,32 +2093,32 @@ class MainWindow(QMainWindow):
             return
         gen, folder = self._generation, self.folder
         self.details.pages["Components"].message(f"Reading configuration {configuration}...")
-        self._start(
-            self.work_pool,
-            Job(
-                lambda _emit, _cancelled: reading.read_components(
-                    source.path, folder, configuration, within=source.within, nested=source.nested
+        documents, key = self.listing_workers, self._index_key  # read in a listing worker
+        outside = not self.settings.references_inside_only
+
+        def shown(name: str, section: dict) -> None:
+            self._rereading -= 1
+            self._section(gen, name, section)
+
+        def read(name: str) -> Job:
+            self._rereading += 1
+            return Job(
+                lambda _emit, _cancelled: reading.read_section_pooled(
+                    name,
+                    source.path,
+                    folder,
+                    configuration,
+                    documents,
+                    cache_key=key,
+                    within=source.within,
+                    nested=source.nested,
+                    outside=outside,
                 )
-            ),
-            on_finished=lambda section, g=gen: self._section(g, "components", section),
-        )
-        if self.details.bom_reread(configuration):  # the BOM follows the assembly's configuration
-            cache, outside = self._cache, not self.settings.references_inside_only
-            self._start(
-                self.work_pool,
-                Job(
-                    lambda _emit, _cancelled: reading.read_bom(
-                        source.path,
-                        folder,
-                        configuration,
-                        cache=cache,
-                        within=source.within,
-                        nested=source.nested,
-                        outside=outside,
-                    )
-                ),
-                on_finished=lambda section, g=gen: self._section(g, "bom", section),
             )
+
+        self._start(self.work_pool, read("components"), on_finished=lambda s: shown("components", s))
+        if self.details.bom_reread(configuration):  # the BOM follows the assembly's configuration
+            self._start(self.work_pool, read("bom"), on_finished=lambda s: shown("bom", s))
             self._update_actions()  # no Export BOM until the new configuration's BOM shows
 
     # -- going to a component's file -------------------------------------------------
@@ -2093,6 +2126,12 @@ class MainWindow(QMainWindow):
     def history(self) -> list[Place]:
         """The places Back returns to, the next one last."""
         return list(self._history)
+
+    @property
+    def _index_key(self) -> str:
+        """What names the folder index a listing worker keeps for the details' reference
+        resolution: a new one each time a folder is opened, so it is indexed again."""
+        return f"folder-{self._folder_epoch}"
 
     @property
     def apart(self) -> dict[str, str] | None:
@@ -2330,8 +2369,10 @@ class MainWindow(QMainWindow):
 
     @property
     def busy(self) -> bool:
-        """Whether the details are still being read, or Back is still restoring them."""
-        return self._details is not None or self.restoring or self._pending_go is not None
+        """Whether the details are still being read (another configuration's too), or Back
+        is still restoring them."""
+        waiting = self._pending_go is not None or self._rereading > 0
+        return self._details is not None or self.restoring or waiting
 
     def _after_section(self, name: str) -> None:
         """The components or the references of the shown document have arrived: go on

@@ -107,6 +107,20 @@ def preview_image(image: bytes) -> QImage:
     return _decode(image, PREVIEW_MAX, PREVIEW_MAX)
 
 
+def preview_png(image: bytes) -> bytes | None:
+    """A document's stored preview as the Preview tab shows it, scaled down to fit
+    :data:`PREVIEW_MAX` and saved as a PNG: what a listing worker sends the window
+    (:func:`.listingjobs.details`), so the window decodes no image the document stores.
+    None when it does not decode."""
+    img = _decode(image, PREVIEW_MAX, PREVIEW_MAX)
+    if img.isNull():
+        return None
+    buf = QBuffer()
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    img.save(buf, "PNG")
+    return bytes(buf.data())
+
+
 def listing_work(
     folder: str,
     thumb_size: tuple[int, int] = (THUMB_WIDTH, THUMB_HEIGHT),

@@ -221,6 +221,26 @@ def read_document(
     The file is opened within ``within`` (by default ``folder``), and ``nested``
     reads a nested document inside it instead (:class:`Source`).
     """
+    return read_sections(
+        path, folder, cache=cache, cancelled=cancelled, within=within, nested=nested, outside=outside
+    )
+
+
+def read_sections(
+    path: str,
+    folder: str,
+    *,
+    sections: tuple[str, ...] = SECTIONS,
+    configuration: str | None = None,
+    cache: IndexCache | None = None,
+    cancelled: Callable[[], bool] = lambda: False,
+    within: str | None = None,
+    nested: tuple[str, ...] = (),
+    outside: bool = True,
+) -> Iterator[tuple[str, Section]]:
+    """:func:`read_document`, of ``sections`` only (in the order of :data:`SECTIONS`), with
+    the components and the BOM of ``configuration`` (None: as :func:`read_document` reads
+    them). The BOM uses the references' resolution when ``references`` is read too."""
     t = time.perf_counter()
     stack = ExitStack()
     try:
@@ -233,12 +253,19 @@ def read_document(
         steps: tuple[tuple[str, Callable[[], Any]], ...] = (
             ("summary", lambda: _summary(doc, path, nested)),
             ("preview", lambda: _preview(doc)),
-            ("components", lambda: _components(doc)),
+            ("components", lambda: _components(doc, configuration)),
             ("references", lambda: _references(doc, folder, cache, made, outside=outside)),
-            ("bom", lambda: _bom(doc, folder, cache, resolution=made.get("resolution"), outside=outside)),
+            (
+                "bom",
+                lambda: _bom(
+                    doc, folder, cache, configuration, resolution=made.get("resolution"), outside=outside
+                ),
+            ),
             ("paths", lambda: model.build_path_report(doc)),
         )
         for name, step in steps:
+            if name not in sections:
+                continue
             if cancelled():
                 return
             yield name, _timed(step)
@@ -279,6 +306,144 @@ def read_bom(
             return _bom(doc, folder, cache, configuration, outside=outside)
 
     return _timed(run)
+
+
+# --------------------------------------------------------------------------- read in a worker
+# The details panel reads a SOLIDWORKS document in two calls to a listing worker: what
+# shows first, then what can take long (an assembly's references and BOM read other files).
+FIRST_SECTIONS = ("summary", "preview", "components")
+LATER_SECTIONS = ("references", "bom", "paths")
+
+
+def _pooled(pool, params: dict[str, Any], names: tuple[str, ...], timeout: float | None):
+    """The sections the details job (:func:`.listingjobs.details`) read in a worker of
+    ``pool``, as :func:`read_sections` yields them, or the error section of a call that
+    failed (the document did not open in the worker's job, a time-out, a crash, an
+    answer that is not what the job returns)."""
+    from solidseas.errors import WorkerCrashedError
+
+    from .listingpool import DETAILS_JOB
+
+    t = time.perf_counter()
+    try:
+        result = pool.call(DETAILS_JOB, {**params, "sections": list(names)}, timeout=timeout)
+        got = _details_answer(result.data, result.payload, names)
+        if got is None:
+            raise WorkerCrashedError("the worker's answer was not the sections the details job returns")
+    except Exception as exc:  # its code survives: what the panel says
+        return {"ok": False, "error": model.error_info(exc), "seconds": time.perf_counter() - t}
+    return got
+
+
+def _details_answer(data: Any, payload: bytes | None, names: tuple[str, ...]) -> list | None:
+    """The ``(name, section)`` pairs of a details job's answer, its preview the PNG of the
+    binary frame; None when the answer is not one the job gives for ``names``."""
+    pairs = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(pairs, list) or not pairs:
+        return None
+    out = []
+    for pair in pairs:
+        if not (isinstance(pair, list) and len(pair) == 2 and isinstance(pair[1], dict)):
+            return None
+        name, section = pair
+        if (name not in names and name != "open") or not isinstance(section.get("ok"), bool):
+            return None
+        if section["ok"] and (name == "open" or not isinstance(section.get("data"), dict)):
+            return None
+        out.append((name, section))
+    if [n for n, _ in out] not in (list(names), ["open"]):
+        return None
+    for name, section in out:
+        if name == "preview" and section["ok"] and section["data"].get("bytes") is not None:
+            drawn = section["data"].get("reason") is None
+            if drawn and not (payload and payload[:8] == b"\x89PNG\r\n\x1a\n"):
+                return None
+            section["data"]["image"] = payload if drawn else None
+    return out
+
+
+def read_document_pooled(
+    path: str,
+    folder: str,
+    pool,
+    *,
+    cache_key: str | None = None,
+    cancelled: Callable[[], bool] = lambda: False,
+    within: str | None = None,
+    nested: tuple[str, ...] = (),
+    outside: bool = True,
+) -> Iterator[tuple[str, Section]]:
+    """:func:`read_document`, every byte of the document read in a worker of ``pool`` (the
+    window's :class:`.listingpool.ListingPool`), never in this process: the sections the
+    panel shows first in one call (:data:`FIRST_SECTIONS`), then the rest in another
+    (:data:`LATER_SECTIONS`), not made when ``cancelled()`` turns true in between. The
+    preview's ``image`` is a PNG the worker drew from the stored one, scaled to fit the
+    Preview tab, and ``bytes`` the stored image's length. A first call that fails is the
+    ``open`` section's error; a later one that fails is the error of each of its sections.
+    ``cache_key`` names the folder index a worker keeps between documents: a new key (a
+    folder opened again) makes it index the folder again."""
+    from .listingpool import DETAILS_SECONDS
+
+    params = {
+        "path": path,
+        "folder": folder,
+        "within": within or folder,
+        "nested": list(nested),
+        "outside": outside,
+        "cache_key": cache_key,
+    }
+    for names, timeout in ((FIRST_SECTIONS, None), (LATER_SECTIONS, DETAILS_SECONDS)):
+        if cancelled():
+            return
+        got = _pooled(pool, params, names, timeout)
+        if isinstance(got, dict):
+            if names is FIRST_SECTIONS:
+                yield "open", got
+            else:
+                for name in names:
+                    yield name, got
+            return
+        for name, section in got:
+            if name == "summary" and section["ok"]:
+                summary = section["data"]["summary"]
+                envelope = model.envelope("document_summary", summary, source=source_info(path, nested))
+                section["data"]["json"] = model.dumps(envelope, pretty=True)
+            yield name, section
+            if name == "open":
+                return
+
+
+def read_section_pooled(
+    name: str,
+    path: str,
+    folder: str,
+    configuration: str | None,
+    pool,
+    *,
+    cache_key: str | None = None,
+    within: str | None = None,
+    nested: tuple[str, ...] = (),
+    outside: bool = True,
+) -> Section:
+    """The ``components`` or ``bom`` section of another configuration of an assembly, as
+    :func:`read_components` and :func:`read_bom` read it, in a worker of ``pool``
+    (``cache_key`` as for :func:`read_document_pooled`). A document that does not open is
+    the section's error."""
+    from .listingpool import DETAILS_SECONDS
+
+    params = {
+        "path": path,
+        "folder": folder,
+        "within": within or folder,
+        "nested": list(nested),
+        "outside": outside,
+        "cache_key": cache_key,
+        "configuration": configuration,
+    }
+    got = _pooled(pool, params, (name,), DETAILS_SECONDS if name == "bom" else None)
+    if isinstance(got, dict):
+        return got
+    return got[0][1]
 
 
 # --------------------------------------------------------------------------- exports

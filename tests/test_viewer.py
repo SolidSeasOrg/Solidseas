@@ -743,14 +743,33 @@ def test_select_all_fails_when_a_section_fails(app, tmp_path, monkeypatch):
     from PySide6.QtCore import QTimer
 
     from solidseas.formats.solidworks import SldFormatError
+    from solidseas.workers import WorkerResult
+    from solidseas_app.viewer import listingjobs
+    from solidseas_app.viewer.listingpool import DETAILS_JOB
     from solidseas_app.viewer.selftest import SelfTest
     from solidseas_app.viewer.window import MainWindow
 
     def broken(_doc):
         raise SldFormatError("crafted")
 
+    class HereToo:
+        """The window's listing workers, but for the details panel's reads, which run in
+        this process, where reading._preview is replaced."""
+
+        def __init__(self, real):
+            self.real = real
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+
+        def call(self, job, params, *, timeout=None):
+            if job == DETAILS_JOB:
+                return WorkerResult(*listingjobs.details(params))
+            return self.real.call(job, params, timeout=timeout)
+
     monkeypatch.setattr(reading, "_preview", broken)
     window = MainWindow()
+    window.listing_workers = HereToo(window.listing_workers)
     window.show()
     report = tmp_path / "report.json"
     st = SelfTest(

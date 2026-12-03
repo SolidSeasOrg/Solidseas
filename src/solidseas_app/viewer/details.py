@@ -1439,6 +1439,9 @@ class DetailsPanel(QWidget):
     def _preview(self, data: dict[str, Any]) -> None:
         page = self.pages["Preview"]
         self.overview_image.set_image(None)
+        if data.get("reason") == "unreadable":  # stored, but it did not decode in the listing worker
+            page.message("The stored preview image could not be shown.", error=True)
+            return
         if data.get("image") is None:
             text = "No preview stored: this document was saved without a preview image."
             if self.model_file:
@@ -1459,8 +1462,9 @@ class DetailsPanel(QWidget):
         if pix.isNull():
             page.message("The stored preview image could not be shown.", error=True)
             return
+        stored = data.get("bytes", len(data["image"]))  # what is shown was drawn from it, in a worker
         caption = (
-            f"{data['width']} x {data['height']} {data['mime']}, {size_text(len(data['image']))}, "
+            f"{data['width']} x {data['height']} {data['mime']}, {size_text(stored)}, "
             f"from the stream {data['stream']}"
         )
         if data.get("source") == "rendered":
