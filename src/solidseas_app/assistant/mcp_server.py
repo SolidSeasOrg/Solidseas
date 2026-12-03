@@ -978,8 +978,8 @@ class McpServer:
     # ----------------------------------------------------------------- the end
     def close(self) -> None:
         """The client went away: runs still carrying out a plan stop after their step, and
-        every finished run is kept (never reverted unasked); the bridge lets SOLIDWORKS go, and
-        an SSH tunnel to Tracefinity ends."""
+        every finished run is kept (never reverted unasked); the bridge lets SOLIDWORKS go, an
+        SSH tunnel to Tracefinity ends, and so does the worker that draws the pictures."""
         self._closing.set()
         with self._lock:
             runs = list(self._runs.values())
@@ -1001,6 +1001,9 @@ class McpServer:
                     close()
                 except Exception:  # ending the bridge and the SSH tunnel is best effort at exit
                     pass
+        from .picture import close_workers
+
+        close_workers()
 
 
 def main(argv: list[str] | None = None) -> int:

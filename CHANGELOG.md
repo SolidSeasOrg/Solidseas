@@ -18,6 +18,7 @@ while the project takes shape.
 ### Security
 
 - **The viewer reads the SOLIDWORKS documents of a folder it lists in worker processes,** each held to 2 GiB and 60 s, never in the window's own process. A crafted part whose preview inflates to hundreds of megabytes now costs a worker, not the window (security review, finding 73).
+- **The picture of a part the assistant shows the AI is drawn in a worker process** with the same caps, never in the assistant window's or the chat server's own process (security review, finding 47).
 
 ## [0.2.611] - 2026-11-17
 

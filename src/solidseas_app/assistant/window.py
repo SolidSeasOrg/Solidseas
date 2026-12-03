@@ -1311,6 +1311,7 @@ class AssistantWindow(QWidget):
         close = getattr(self.sessions, "close", None)
         if callable(close):  # the bridge lets go of SOLIDWORKS off the Qt thread, ending nothing of it
             self._thread(close)
+        picture.close_workers()  # the worker that draws the part's pictures, if one was drawn
         if self.settings_dialog is not None:
             self.settings_dialog.reject()
         super().closeEvent(event)

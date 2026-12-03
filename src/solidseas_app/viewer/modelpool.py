@@ -1,6 +1,7 @@
 """The window's worker processes for 3D files of other formats.
 
-SOLIDWORKS documents are read in the window's own threads, as they always were.
+The SOLIDWORKS documents of a folder the window lists are read in another pool of
+this class (:mod:`.listingpool`), and a document selected in the window's own threads.
 A file of any other format (STEP, STL, 3MF, Alibre Design...) is read only in a
 :class:`solidseas.workers.WorkerPool` of the window's own: the listing's entries
 (the job ``model_entry``), the details panel's sections and the rendered
@@ -108,19 +109,28 @@ class ModelPool:
                 self.started += 1
             return self._pool
 
-    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None):
+    def call(
+        self,
+        job: str,
+        params: dict[str, Any],
+        *,
+        timeout: float | None = None,
+        max_result_bytes: int | None = None,
+    ):
         """Run ``job`` with ``params`` in a worker (:meth:`solidseas.workers.WorkerPool.call`).
         A job whose pool was restarted under it runs once more on the new pool, so a switch
-        changed meanwhile costs it time, not its result."""
+        changed meanwhile costs it time, not its result. ``max_result_bytes`` caps the
+        answer below the pool's 64 MiB."""
+        capped = {} if max_result_bytes is None else {"max_result_bytes": max_result_bytes}
         pool = self._get()
         try:
-            return pool.call(job, params, timeout=timeout)
+            return pool.call(job, params, timeout=timeout, **capped)
         except WorkerCrashedError:
             with self._lock:
                 replaced = not self._closed and self._pool is not pool
             if not replaced:
                 raise
-        return self._get().call(job, params, timeout=timeout)
+        return self._get().call(job, params, timeout=timeout, **capped)
 
     def alive(self) -> int:
         with self._lock:
