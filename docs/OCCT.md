@@ -137,7 +137,11 @@ of 1e-6 rather than the oracle's 1e-9 so that a check never takes minutes; on
 the fixtures o02, o07, o10, o11 and o12 they agree with SOLIDWORKS' own within
 1e-15. A solid whose shell lost a face is read by OCCT as a surface body, and
 the check says so. The viewer's Export STEP does not offer the check yet; its
-File > Convert writes IGES, BREP and STEP through the helper.
+File > Convert writes IGES and BREP through the helper. STEP that SolidSeas
+writes itself (of a SOLIDWORKS document, a Parasolid file or a STEP, ACIS or
+Alibre Design part) does not go through the helper: `solidseas.convert` picks
+the backend by source and target, its own first (`docs/ARCHITECTURE.md`
+section 5).
 
 ### Tier 2, later and separate
 

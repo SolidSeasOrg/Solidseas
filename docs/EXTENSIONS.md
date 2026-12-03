@@ -307,12 +307,15 @@ and Open CASCADE's notices (beads SolidSeas-3he, SolidSeas-7r8 and SolidSeas-e2z
   the formats SolidSeas cannot read at all, since one switch opens them: greyed, their
   Status saying they need the OCCT backend, their Overview and the quick filter naming
   Tools > Extensions, and the status bar counting them. A helper that is on but would not
-  start is said as that, not as an extension switched off. `solidseas convert` writes IGES, BREP and STEP through it.
+  start is said as that, not as an extension switched off. `solidseas convert` writes IGES
+  and BREP through it, and STEP of a file SolidSeas' own STEP writer does not take (the
+  engine picks by source and target, `docs/ARCHITECTURE.md` section 5).
   So does the viewer's File > Convert (`solidseas_app.viewer.convertaction` and
   `.convertfile`), in the File menu only while the backend is available: the part,
-  assembly, Parasolid, IGES, BREP or STEP file shown, as another of those formats, a
-  SOLIDWORKS document or a Parasolid file through the STEP File > Export STEP writes of
-  it, run in the export's own process as Export STEP is, which starts the helper there.
+  assembly, Parasolid, ACIS, Alibre Design, IGES, BREP or STEP file shown, as another of
+  those formats, a SOLIDWORKS document or a Parasolid file through the STEP File > Export
+  STEP writes of it, run in the export's own process as Export STEP is, which starts the
+  helper there.
   `solidseas export --format step --check` cross-checks the STEP file it wrote through the
   helper's `check` (`OcctBackend.check_bytes`, `step_findings`): sound when every root was
   read into the solids, sheets and faces written, closed and valid, exit 1 otherwise, with

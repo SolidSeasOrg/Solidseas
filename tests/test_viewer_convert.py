@@ -13,6 +13,7 @@ import time
 
 import pytest
 
+import sab_writers as S
 import test_occt_backend as B
 from solidseas.convert import occt
 from solidseas_app.viewer import convertfile, printing
@@ -57,16 +58,25 @@ def _request(target, name="o02_boxA.SLDPRT", fmt="iges", folder=FIXTURES, **extr
 
 
 def test_what_converts_to_what_and_why_not():
+    """What Convert offers comes from the conversion engine's routes: never a document's
+    own format, and STEP not for what File > Export STEP writes."""
     assert convertfile.targets(None) == convertfile.targets("solidworks") == ("iges", "brep")
     assert convertfile.targets("parasolid") == convertfile.targets("step") == ("iges", "brep")
     assert convertfile.targets("iges") == ("step", "brep")
     assert convertfile.targets("occt_brep") == ("step", "iges")
-    assert convertfile.targets("stl") == ()
-    for content in (None, "parasolid", "step", "iges", "occt_brep"):
+    # SolidSeas writes STEP of an ACIS or Alibre Design part itself, and the OCCT backend the rest
+    assert convertfile.targets("acis") == convertfile.targets("alibre") == ("step", "iges", "brep")
+    assert convertfile.targets("stl") == convertfile.targets("inventor") == ()
+    for content in (None, "parasolid", "step", "iges", "occt_brep", "acis", "alibre"):
         assert convertfile.unavailable(content, "part") is None
     assert convertfile.unavailable(None, "drawing") == convertfile.DRAWING
     assert convertfile.unavailable("stl", "part").startswith("STL files hold triangles")
-    assert convertfile.unavailable("acis", "part").endswith("not ACIS files")
+    assert convertfile.unavailable("inventor", "part") == (
+        "SolidSeas converts SOLIDWORKS, Parasolid, STEP, ACIS, Alibre Design, IGES and BREP files, "
+        "not Inventor files"
+    )
+    # the menu item is there while a backend beyond SolidSeas' own is: here, none is
+    assert not convertfile.offered()
     offered = ("iges", "brep")
     assert convertfile.format_of_name("a/part.IGES", offered) == "iges"
     assert convertfile.format_of_name("part.brep", offered) == "brep"
@@ -111,6 +121,25 @@ def test_an_iges_file_goes_to_the_backend_as_it_is(tmp_path, standin, out):
     lines = convertfile.written_lines(data)
     assert lines[1] == "STEP through Open CASCADE: 1 solid(s), 6 face(s)"
     assert "2 group(s) of surfaces did not close" in lines[2] and "faults" in lines[3]
+
+
+def test_an_acis_part_goes_to_step_through_solidseas_own_writer(tmp_path, out):
+    """No helper is there: the native backend writes the STEP, in the export's process."""
+    models = tmp_path / "models"
+    models.mkdir()
+    part = models / "cube.sab"
+    part.write_bytes(S.cube(1.0).sab())
+    result = printing.export_in_process(_request(out / "cube.step", part, "step", models))
+    assert result["ok"], result
+    data = result["data"]
+    assert (data["source_format"], data["backend"], data["left_out"]) == ("acis", "native", [])
+    assert convertfile.written_lines(data)[1] == "STEP written by SolidSeas: 1 solid(s), 6 face(s)"
+    assert os.listdir(out) == ["cube.step"]
+    # IGES needs the OCCT backend: the export's process says so, and writes nothing
+    missing = printing.export_in_process(_request(out / "cube.igs", part, "iges", models))
+    assert not missing["ok"] and missing["error"]["detail"]["rule"] == "needs_extension"
+    assert "Writing IGES from ACIS files needs the OCCT backend" in missing["error"]["reader_message"]
+    assert os.listdir(out) == ["cube.step"]
 
 
 def test_convert_refusals_write_nothing(standin, out, monkeypatch):

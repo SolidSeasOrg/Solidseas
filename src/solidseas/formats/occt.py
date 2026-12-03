@@ -8,8 +8,9 @@ offers only while the backend is available (``FormatSpec.backend``). An
 nothing for a BREP file, which states no unit (millimetres are assumed, as Open CASCADE
 assumes them). Nothing is converted to open a file or to list it.
 
-A full read (``tree``, ``scene``, ``bodies``) has the backend convert the file once to a
-STEP model, Open CASCADE sewing an IGES file's loose faces into solids where they close,
+A full read (``tree``, ``scene``, ``bodies``) has the backend the conversion engine picks
+for the format (:func:`solidseas.convert.reader`, the OCCT backend) convert the file once
+to a STEP model, Open CASCADE sewing an IGES file's loose faces into solids where they close,
 and then reads that model with SolidSeas' own STEP reader
 (:class:`~solidseas.formats.step.StepDocument`), so an IGES or BREP file draws, prints and
 measures as a STEP file does. What the backend reports becomes warnings: surfaces that
@@ -181,11 +182,11 @@ class OcctDocument(ModelDocument):
         """The file as the STEP model the backend made of it (converted now, once)."""
         if self._step is not None:
             return self._step
-        from ..convert import backend
+        from ..convert import reader
         from .step import StepDocument
 
         data = self.source.read_all(self.limits.whole_read_bytes, "whole_read_bytes")
-        made = backend("occt").convert_bytes(data, self.format, "step", name=_PRODUCT)
+        made = reader(self.format).convert_bytes(data, self.format, "step", name=_PRODUCT)
         self.step_bytes = made.data
         self._step = StepDocument(
             Source(made.data), name=self.name, path=None, file_info=None, limits=self.limits
