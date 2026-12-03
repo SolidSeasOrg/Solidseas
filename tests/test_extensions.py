@@ -261,6 +261,116 @@ def test_a_packaged_extension_s_helper_runs_only_while_on_and_unchanged(tmp_path
         X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch)
 
 
+ENV_STANDIN = b"""import json, os, sys
+print(json.dumps({"event": "ready", "protocol": 1, "helper": "video"}), flush=True)
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": msg["id"], "ok": True, "result": {"env": dict(os.environ)}}), flush=True)
+    if msg["op"] == "shutdown":
+        break
+"""
+
+
+def _env_helper(tmp_path):
+    m = _manifest()
+    m["helper"]["files"] = {"solidseas-video.exe": hashlib.sha256(ENV_STANDIN).hexdigest()}
+    pkg = _package(tmp_path, m, helper=ENV_STANDIN)
+    root = str(tmp_path / "extensions")
+    X.add_package(X.check_package(str(pkg), accepted=_accept(pkg)), root=root)
+    return root
+
+
+def test_a_helper_from_the_packaged_viewer_leaves_the_viewer_s_packaging_behind(tmp_path, monkeypatch):
+    """A helper started from the packaged viewer gets what 3D Print gives a slicer
+    (finding 64): no PyInstaller variables, no PATH entry or Qt plugin path into the
+    viewer's unpacked folder, and the default DLL search order for the start alone, put
+    back before the helper's first line is waited for."""
+    import sys
+
+    from solidseas import helpers
+    from solidseas_app.viewer import printing
+
+    root = _env_helper(tmp_path)
+    bundle, elsewhere = str(tmp_path / "_MEI4321"), str(tmp_path / "bin")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", bundle, raising=False)
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", bundle)
+    monkeypatch.setenv("QT_PLUGIN_PATH", os.path.join(bundle, "PySide6", "plugins"))
+    monkeypatch.setenv("PATH", os.pathsep.join([bundle, elsewhere, os.environ.get("PATH", "")]))
+    seen: list = []
+
+    class Recording:
+        def __init__(self, frozen):
+            self.frozen = frozen
+
+        def __enter__(self):
+            seen.append(("default DLL search", self.frozen))
+            return self
+
+        def __exit__(self, *exc):
+            seen.append("put back")
+
+    class Started(helpers.subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            seen.append("started")
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(printing, "_DefaultDllDirectory", Recording)
+    monkeypatch.setattr(helpers.subprocess, "Popen", Started)
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+    helper = X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch)
+    try:
+        env = helper.request("env")["env"]
+    finally:
+        helper.close(timeout=10)
+    assert seen == [("default DLL search", True), "started", "put back"]
+    assert not any(k.upper().startswith("_PYI_") for k in env) and "QT_PLUGIN_PATH" not in env
+    path = env["PATH"].split(os.pathsep)
+    assert bundle not in path and elsewhere in path
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the DLL directory is Windows'")
+def test_a_helper_from_the_packaged_viewer_starts_with_the_default_dll_search(tmp_path, monkeypatch):
+    """PyInstaller sets the packaged viewer's DLL directory to its unpacked folder, and a
+    program started inherits it: start_helper clears it for the start and puts it back."""
+    import ctypes
+    import sys
+
+    from solidseas import helpers
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetDllDirectoryW.argtypes = (ctypes.c_uint32, ctypes.c_wchar_p)
+    k32.SetDllDirectoryW.argtypes = (ctypes.c_wchar_p,)
+
+    def current() -> str:
+        buf = ctypes.create_unicode_buffer(32768)
+        return buf.value if k32.GetDllDirectoryW(32768, buf) else ""
+
+    root = _env_helper(tmp_path)
+    seen = []
+
+    class Started(helpers.subprocess.Popen):
+        def __init__(self, *args, **kwargs):
+            seen.append(current())
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(helpers.subprocess, "Popen", Started)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+    before = current()
+    assert k32.SetDllDirectoryW(str(tmp_path))
+    try:
+        X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch).close(timeout=10)
+        after = current()
+    finally:
+        k32.SetDllDirectoryW(before or None)
+    assert seen == [""] and after == str(tmp_path)
+
+
 def test_a_package_built_from_a_folder_is_the_same_bytes_and_the_core_accepts_it(tmp_path):
     from solidseas_app.extensions import package
 
@@ -329,6 +439,47 @@ def test_the_solidworks_bridge_comes_from_the_bridge_s_package_while_it_is_on(tm
     (tmp_path / "extensions" / "cad-bridge" / "SolidSeas.SwBridge.exe").write_bytes(b"MZ changed")
     path, why = X.solidworks_bridge(on, pol=free, root=root)
     assert path is None and "not the file it was added with" in why
+
+
+def test_a_packaged_viewer_runs_only_the_bridge_its_package_brought(tmp_path, monkeypatch):
+    """A viewer run from a Downloads folder must not start a SolidSeas.SwBridge.exe that was
+    put beside it, or one an environment variable names: in a frozen build the bridge
+    comes from the CAD Bridge package alone, checked as every helper is. A source checkout
+    keeps SOLIDSEAS_SWBRIDGE and its dist folder."""
+    import sys
+
+    from solidseas.swapi import bridge
+    from solidseas_app.extensions import package
+
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    planted = downloads / "SolidSeas.SwBridge.exe"
+    planted.write_bytes(b"MZ not the bridge")
+    monkeypatch.delenv(bridge.ENV_BRIDGE, raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(downloads / "SolidSeasViewer.exe"))
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_MEI5678"), raising=False)
+    assert bridge.find_bridge() == planted.resolve()  # the library's lookup would find it
+    root, free = str(tmp_path / "extensions"), policy.Policy()
+    on = X.ExtensionState(frozenset({"cad-bridge"}))
+    path, why = X.solidworks_bridge(on, pol=free, root=root)
+    assert path is None and "not added" in why
+    monkeypatch.setenv(bridge.ENV_BRIDGE, str(planted))
+    path, why = X.solidworks_bridge(on, pol=free, root=root)
+    assert path is None and "not added" in why
+    # with its package added and on, that package's bridge is the one
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    (folder / "SolidSeas.SwBridge.exe").write_bytes(b"MZ")
+    pkg = package.build_package("cad-bridge", str(folder), str(tmp_path / "out"))
+    X.add_package(X.check_package(pkg, accepted=_accept(Path(pkg), "cad-bridge")), root=root)
+    assert X.solidworks_bridge(on, pol=free, root=root) == (
+        os.path.join(root, "cad-bridge", "SolidSeas.SwBridge.exe"),
+        None,
+    )
+    # a source checkout still takes a developer's build
+    monkeypatch.setattr(sys, "frozen", False)
+    assert X.solidworks_bridge(X.ExtensionState(), pol=free, root=root) == (str(planted), None)
 
 
 def test_an_install_from_before_the_bridge_was_renamed_keeps_working_and_is_migrated(tmp_path, monkeypatch):
@@ -465,6 +616,25 @@ def test_the_video_helper_encodes_frames_through_its_ffmpeg_and_never_over_a_fil
         }
         with pytest.raises(V.Refused):
             V.encode(args)
+
+
+def test_the_packaged_video_helper_runs_only_the_ffmpeg_beside_it(tmp_path, monkeypatch):
+    """SOLIDSEAS_FFMPEG names another ffmpeg for a source checkout or a test. The packaged
+    helper ignores it: its own ffmpeg is the one whose SHA-256 the package was checked
+    against, and any program of the person's could set the variable."""
+    import sys
+
+    from solidseas_app.extensions import video_helper as V
+
+    planted = str(tmp_path / "elsewhere" / "ffmpeg.exe")
+    monkeypatch.setenv("SOLIDSEAS_FFMPEG", planted)
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert V.ffmpeg_path() == planted  # a source checkout honours it
+    package = tmp_path / "extensions" / "video"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(package / "solidseas-video.exe"))
+    own = str(package / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
+    assert V.ffmpeg_path() == own
 
 
 def test_the_video_helper_gives_h264_a_bitrate_for_the_frame_size(tmp_path, monkeypatch):

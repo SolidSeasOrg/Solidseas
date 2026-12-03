@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Changed
+
+- Every release carries the source of the Qt and Qt for Python that SolidSeas bundles and, with the video export package, of its FFmpeg, as their LGPL licence asks. The release build now stops before building anything when one of those archives is not attached, and `scripts/check-release-assets.py` checks a release's files before it is published.
+
 ### Fixed
 
 - `pdm library add` takes a file below a folder whose name starts with a dot, such as `.old`, and `pdm library use --to` may name one, as the rest of the PDM already tracks them. A program's own folder, such as `.git`, is still refused, and with `skip_hidden` so is every dot name. The Library window says why when it refuses one.
@@ -17,6 +21,15 @@ while the project takes shape.
 - The Library window opens quicker when its items have many copies: each item's versions are numbered once, not once per copy. With 1,200 copies, listing them took 1.2 seconds and now takes 0.14.
 - An error in `vault.json` names the file's full path and says nothing was changed, instead of "vault.json: vault.json is not valid JSON".
 - `pdm projects --limit` refuses 0 and negative numbers; `--limit -1` used to list every project but one.
+
+### Security
+
+- Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
+- The video export package runs only the ffmpeg it carries, whose checksum SolidSeas checks before each start. It used to run whatever program the `SOLIDSEAS_FFMPEG` environment variable named, which any program on the PC could set; that variable now works only from a source checkout.
+- The installed viewer runs only the SOLIDWORKS bridge from the CAD Bridge package you added, checked against the hashes it was added with. It no longer falls back to a `SolidSeas.SwBridge.exe` lying beside `SolidSeasViewer.exe` or named by `SOLIDSEAS_SWBRIDGE`, so a viewer run from a Downloads folder never starts a program that was saved next to it. If you still keep the bridge beside the viewer from an older release, add the CAD Bridge package in Tools > Extensions instead.
+- The chat no longer sees the path of SolidCraft's folder, which holds your Windows user name. It writes paths there as `%SOLIDCRAFT%/name.step`, SolidSeas fills in the folder, and SolidCraft's tools and answers name the folder as `%SOLIDCRAFT%` and anything else under your profile as `%USERPROFILE%`. When SolidCraft fails or will not start, the chat is told so in plain fixed words instead of SolidCraft's own error output.
+- A script you run in the assistant's Review mode starts only once it is inside its Job Object, and its memory cap (2 GB by default) now holds the script and every program it starts together, where before each of up to 16 processes could take that much.
+- A release's extension packages are the ones its tagged source lists by SHA-256 (`packaging/extensions/SHA256SUMS.txt`). The release build refuses a zip that differs from that list, or one the list does not name, so a package swapped on the release page is never built into the viewer as one it accepts. Before, the packages were checked only against a list attached to the release beside them, which whoever could swap a zip could swap too.
 
 ## [0.2.611] - 2026-11-17
 

@@ -79,6 +79,9 @@ folder). The desktop app asks `solidseas_app.extensions.solidworks_bridge()`,
 which honours an administrator's `DisableExtensions` or `AllowedExtensions`
 before any of these, `SOLIDSEAS_SWBRIDGE` included, and runs the CAD Bridge
 package's program only while its files are the ones the package was added with.
+The packaged viewer runs that program and no other: not one beside its
+executable, which could be any file downloaded to the same folder, and not one
+`SOLIDSEAS_SWBRIDGE` names. Only a source checkout looks further.
 
 ### Protocol (version 1)
 

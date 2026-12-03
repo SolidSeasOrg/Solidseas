@@ -125,6 +125,8 @@ runs.
   module that starts an interpreter for user or model code. It runs in a child
   Python process inside a Job Object with a memory cap and a time limit, as in
   `windows-worker-job-object`, and is killed and replaced on timeout or Stop.
+  The child starts suspended and runs only once it is in the job, and the cap
+  holds it and every process it starts together.
   That caps resources and keeps the window alive. It is not a sandbox; the
   person's approval is the control. The CadQuery workspace uses the same
   runner.

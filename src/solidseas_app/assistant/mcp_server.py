@@ -558,7 +558,9 @@ class McpServer:
         try:
             return self._solidcraft_client().tools()
         except Exception as exc:  # its package changed, it would not start: said, never fatal
-            self._solidcraft_why = f"SolidCraft is on but did not start: {exc}"
+            from ..extensions.solidcraft import said
+
+            self._solidcraft_why = said(exc, starting=True)
             return []
 
     def _solidcraft_client(self) -> Any:
@@ -579,10 +581,9 @@ class McpServer:
         else:
             text = INSTRUCTIONS.replace(gridfinity.INSTRUCTIONS, grid)
         if "solidcraft" in self.extensions_on:
-            from ..extensions import data_dir, solidcraft
+            from ..extensions import solidcraft
 
-            folder = getattr(self._solidcraft, "folder", None) or os.path.join(data_dir(), "SolidCraft")
-            text += "\n\n" + solidcraft.INSTRUCTIONS.format(workspace=folder)
+            text += "\n\n" + solidcraft.INSTRUCTIONS  # its folder by placeholder, never its path
         return text
 
     def _cancel(self, rid: Any) -> None:
@@ -640,21 +641,20 @@ class McpServer:
             return _text_result({"message": SOLIDCRAFT_OFF}, error=True)
         if policy.current().local_only:
             return _text_result({"message": LOCAL_ONLY}, error=True)
-        from ..extensions.solidcraft import Refused
+        from ..extensions.solidcraft import said
 
-        client = self._solidcraft_client()
+        # SolidSeas' own words only: the helper's standard error and messages can hold paths
         try:
+            client = self._solidcraft_client()
             known = client.names()
         except Exception as exc:  # it would not start
-            return _text_result({"message": f"SolidCraft did not start: {exc}"}, error=True)
+            return _text_result({"message": said(exc, starting=True)}, error=True)
         if name not in known:
             raise InvalidParams(f"this server has no tool {name[:64]!r}")
         try:
             return client.call(name, args)
-        except Refused as exc:
-            return _text_result({"message": str(exc)}, error=True)
-        except Exception as exc:  # the helper failed, timed out or ended
-            return _text_result({"message": str(exc) or type(exc).__name__}, error=True)
+        except Exception as exc:  # refused here, or the helper failed, timed out or ended
+            return _text_result({"message": said(exc)}, error=True)
 
     def _call_gridfinity(self, name: str, args: dict, rid: Any) -> dict:
         cancel = Cancel()

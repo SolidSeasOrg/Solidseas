@@ -134,13 +134,14 @@ starts (see [EXTENSIONS.md](../EXTENSIONS.md)).
 
 `.github/workflows/release.yml` runs the same script on GitHub's Windows runner
 when a release is published. It first downloads the extension packages attached
-to the release, checks each against the release's `SHA256SUMS.txt`, and builds
-the viewer and the installer to accept exactly those packages. It then installs
-the result, runs the self-test below on the installed viewer, uninstalls it, and
-attaches the installer, the single-file viewer and `BUNDLED-FILES.txt` to the
-release, with one `SHA256SUMS.txt` for the whole release in place of the list
-attached with the packages: it names the installer under both its names, the
-single-file viewer and the packages. It builds no extension packages: those are
+to the release, checks each against `packaging/extensions/SHA256SUMS.txt` in the
+tagged source, checks that the source archives `licenses/SOURCE.txt` promises are
+attached, and builds the viewer and the installer to accept exactly those
+packages. It then installs the result, runs the self-test below on the installed
+viewer, uninstalls it, and attaches the installer, the single-file viewer and
+`BUNDLED-FILES.txt` to the release, with one `SHA256SUMS.txt` for the whole
+release: it names the installer under both its names, the single-file viewer
+and the packages. It builds no extension packages: those are
 built on a Windows PC and attached by hand, as the checklist below says. A
 release with none attached gives a viewer that accepts none. The OCCT backend's
 package is not offered yet.
@@ -157,42 +158,59 @@ stops when the tag and the version differ.
    `## [X.Y.Z] - YYYY-MM-DD`, and leave `## [Unreleased]` empty above it.
    Commit both files together: the pre-commit hook leaves the version alone in
    a commit that changes it. Run the checks, build the Python package and run
-   `scripts/smoke-wheel.sh` on it as above, then tag that commit `vX.Y.Z` and
-   push the commit and the tag. Every later commit moves the version on, so
-   tag this commit and no other.
-2. Build the extension packages from the release's commit:
+   `scripts/smoke-wheel.sh` on it as above.
+2. Build the extension packages from that commit:
    `scripts\build-extensions.ps1 -Venv .venv` (with `-FfmpegFolder`, `-FfmpegSource` and,
    if you have it, `-SolidCraftZip`). It writes the zips and their
-   `SHA256SUMS.txt` to `dist\extensions`.
-3. Draft the release on GitHub for that commit's tag, and attach the zips and
-   `dist\extensions\SHA256SUMS.txt`, which the workflow checks them against.
-   Attach that file, which lists only the zips, rather than `dist\SHA256SUMS.txt`:
-   the workflow builds its own viewer, so a viewer hash from your build would
-   not match.
-4. Publish the release. The release workflow checks the zips, builds the
-   viewer and the installer to accept them, tests the installed viewer and
-   attaches the installer, `SolidSeasViewer.exe` and `BUNDLED-FILES.txt`. It
-   then replaces the `SHA256SUMS.txt` you attached with one list for the whole
-   release: the installer under both its names, `SolidSeasViewer.exe` and the
-   zips. Check that the release's `SHA256SUMS.txt` names the installer once the
-   workflow has finished.
-5. If you attach packages after publishing, replace the release's
-   `SHA256SUMS.txt` with a `dist\extensions\SHA256SUMS.txt` that lists every
-   zip the release carries (the workflow's list does not name the new ones).
-   Then run the workflow again by hand for the tag (Actions > Release
-   installer > Run workflow), so the viewer accepts them and the list covers
-   them.
-6. Attach to the same release, beside the program and the packages, the source
-   archives that `licenses/SOURCE.txt` lists: the whole repository at the tag
-   (`git archive --format=tar.gz --prefix=SolidSeas-<version>/ -o
-   SolidSeas-<version>-source.tar.gz v<version>`, which a host that adds a
-   source archive to each release, as GitHub does, makes for you; the sdist
-   leaves out the build scripts and the spec, so it is not enough), the Qt and Qt for
-   Python source archives, and, with the video package, `ffmpeg-<version>.tar.xz`
-   and its `.asc` from `packaging\ffmpeg\out`. The LGPL asks for the source in
-   the same place as the program, so every release carries them, wherever it is
-   published. The release workflow attaches `SOURCE.txt` itself. When the bundled
-   Qt or FFmpeg version changes, update `SOURCE.txt` and the notices to match.
+   `SHA256SUMS.txt` to `dist\extensions`. A release without packages skips this.
+3. Commit the packages' list: copy `dist\extensions\SHA256SUMS.txt` to
+   `packaging\extensions\SHA256SUMS.txt` and commit that file alone. The
+   pre-commit hook leaves the version alone in a commit that changes only that
+   file, so the commit keeps the version the packages were built with. The
+   release workflow accepts only the zips this file lists, with these SHA-256s,
+   so a zip swapped on the release page is refused. Then tag this commit
+   `vX.Y.Z` (the release's commit, when there are no packages) and push the
+   commits and the tag. Every later commit moves the version on, so tag this
+   commit and no other. Lines the file keeps from an earlier release name
+   another version and are ignored.
+4. Gather in one folder every file you will attach: the zips and the source
+   archives that `licenses/SOURCE.txt` lists. Those are the Qt source
+   (`qt-everywhere-src-<Qt>.tar.xz`, or `qtbase-everywhere-src-<Qt>.tar.xz`) and
+   the Qt for Python source (`pyside-setup-everywhere-src-<Qt>.zip`) for every
+   release, and, with the video package, `ffmpeg-<FFmpeg>.tar.xz` and its `.asc`
+   from `packaging\ffmpeg\out`. The LGPL asks for the source in the same place as
+   the program, so every release carries them, wherever it is published. Then,
+   in the tagged checkout, run `python scripts\check-release-assets.py <folder>`:
+   it names any archive that is missing, for the Qt and FFmpeg versions this
+   checkout builds, any zip that is not the one `packaging\extensions\SHA256SUMS.txt`
+   lists, and any listed zip that is not in the folder. The whole repository at
+   the tag is the rest of the source: GitHub adds it to every release as its
+   "Source code" archives; elsewhere attach
+   `git archive --format=tar.gz --prefix=SolidSeas-<version>/ -o
+   SolidSeas-<version>-source.tar.gz v<version>` too (the sdist leaves out the
+   build scripts and the spec, so it is not enough).
+5. Draft the release on GitHub for the tag, and attach the files of that
+   folder. No `SHA256SUMS.txt` is needed: the workflow writes the release's.
+6. Publish the release. The release workflow first checks the release's files
+   with the same script, against the list at the tag, and stops, building
+   nothing, when a file is missing or a zip is not the one listed: attach the
+   right file and run the workflow again by hand (Actions > Release installer >
+   Run workflow). It then builds the viewer and the installer to accept the
+   zips, tests the installed viewer and attaches the installer,
+   `SolidSeasViewer.exe`, `BUNDLED-FILES.txt`, `SOURCE.txt` and one
+   `SHA256SUMS.txt` for the whole release: the installer under both its names,
+   `SolidSeasViewer.exe` and the zips. Check that the release's
+   `SHA256SUMS.txt` names the installer once the workflow has finished.
+7. The list at the tag fixes the release's packages. A package it names can be
+   attached after publishing (with FFmpeg's source, for the video package), and
+   the workflow run again by hand for the tag, so the viewer accepts it and the
+   release's `SHA256SUMS.txt` covers it; until then the workflow stops at its
+   check. A package the list does not name, or one rebuilt since, cannot join
+   the release: it goes out with the next one.
+
+When the bundled Qt or FFmpeg version changes, update `SOURCE.txt` and the
+notices to match. The workflow, run by hand for a tag made before
+`scripts/check-release-assets.py` existed, stops at that check.
 
 ## The viewer's self-test
 

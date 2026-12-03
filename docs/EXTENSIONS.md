@@ -127,6 +127,10 @@ mesh children are Python worker processes of another kind and keep their own run
 - Started suspended and placed in a Job Object (kill on close, a memory cap, die on an
   unhandled exception, so no error report or crash dump keeps a copy of a file) before it runs
   at all, so it runs no code outside the job and ends with the app however the app ends.
+- Started from the packaged viewer as 3D Print starts a slicer: without PyInstaller's
+  variables, without the viewer's unpacked folder on its `PATH` or as its Qt plugin path, and
+  with Windows' default DLL search order, so it never loads the viewer's own Python or Qt
+  libraries in place of its own.
 - JSON lines on standard input and output, the bridge's framing: a first line naming the
   helper, its version, its protocol and its operations; then requests and replies by id, with
   a time limit on every request and cancellation. Every reply is data.
@@ -183,8 +187,21 @@ mesh children are Python worker processes of another kind and keep their own run
 - The core build (`scripts/build-viewer.ps1 -WithExtensions`) runs it first and carries
   `accepted.json` inside the viewer, so a viewer accepts the packages of its own release and no
   others. The bridge is no longer copied beside the viewer: it ships in the CAD Bridge
-  package (`-WithBridge` still builds the old layout, which the viewer still finds).
-- A release publishes the core executable, one zip per extension and `SHA256SUMS.txt`.
+  package, and the packaged viewer runs no other bridge, neither one beside it, which could
+  be any file downloaded to the same folder, nor one `SOLIDSEAS_SWBRIDGE` names. A source
+  checkout still takes `SOLIDSEAS_SWBRIDGE` and `dist\SolidSeas.SwBridge.exe`, which
+  `-WithBridge` still builds.
+- A release publishes the core executable, one zip per extension, `SHA256SUMS.txt` and the
+  source archives `licenses/SOURCE.txt` lists; the release workflow builds nothing for a
+  release that lacks them (`scripts/check-release-assets.py`).
+- The packages a release accepts are fixed in its tagged source. The build's
+  `dist\extensions\SHA256SUMS.txt` is committed as `packaging/extensions/SHA256SUMS.txt`,
+  and the release is tagged on that commit, which keeps the version the packages were built
+  with. The release workflow takes a zip attached to the release only when that file lists
+  its SHA-256 under its name, and only when every zip it lists for the release is attached,
+  so a zip swapped on the release page, or one nobody committed, never reaches
+  `accepted.json`. A release with no packages needs no list; lines for an earlier version
+  are ignored.
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
 
@@ -199,7 +216,8 @@ to the Extensions page; the variables still override, so today's Claude settings
 `SolidSeas.SwBridge.exe`, small but useful only where SOLIDWORKS is installed: it drives the
 person's own licensed SOLIDWORKS through its published API. Off, the assistant shows no session
 picker or Automatic mode and the MCP server no tools for SOLIDWORKS parts; the assistant still drafts code. On,
-the Extensions page reports the SOLIDWORKS it finds.
+the Extensions page reports the SOLIDWORKS it finds. The packaged viewer runs only the
+package's bridge, checked as every helper is (section 8).
 
 **Video export** (packaged). The core plays the explode and the collapse. The extension adds
 Save Animation: length, size, frame rate, a camera circling the model with optional pan and
@@ -295,6 +313,10 @@ SolidCraft's files stay in one folder of SolidSeas' own (`SolidCraft` in SolidSe
 folder): SolidCraft is started with that folder alone and refuses the rest, and SolidSeas
 refuses first any call that names a path outside it, so SolidCraft never reads or writes beside
 a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC.
+The folder's path holds the person's user name, so the chat knows it only as `%SOLIDCRAFT%`,
+which SolidSeas expands in a call's arguments and writes back in place of the folder (and
+`%USERPROFILE%` in place of the profile) in SolidCraft's tools and answers; a failure reaches
+the chat as fixed words, never the helper's standard error (`docs/MCP.md`).
 Open in SolidCraft edits a copy of the shown model in SolidCraft's own program: the package
 now carries `solidcraft.exe` too, and `solidcraft.open_copy` writes the model as STEP to a
 new file in that folder (never over a file, never beside the SOLIDWORKS file; a STEP file is

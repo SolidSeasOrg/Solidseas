@@ -128,8 +128,9 @@ def test_its_tools_are_named_as_solidcraft_s_and_passed_on(tmp_path):
         assert client.tools()[0]["description"] == "SolidCraft: Say it back"
         got = client.call("solidcraft_echo", {"path": str(tmp_path / "a.step")})
         said = json.loads(got["content"][0]["text"])
-        assert said["args"] == {"path": str(tmp_path / "a.step")}
-        assert said["argv"] == ["mcp", "--allow-path", str(tmp_path)]
+        # what SolidCraft says comes back with its folder as the placeholder
+        assert said["args"] == {"path": os.path.join(S.PLACEHOLDER, "a.step")}
+        assert said["argv"] == ["mcp", "--allow-path", S.PLACEHOLDER]
         assert got["isError"] is False and got["content"][1]["type"] == "image"
         assert client.call("solidcraft_broken", {})["isError"] is True
         for name, args in (("solidcraft_crash_reports", {}), ("solidcraft_echo", {"path": "/etc/x"})):
@@ -162,7 +163,8 @@ def test_the_chat_server_lists_and_passes_on_solidcraft_s_tools_only_while_it_is
         }
         got = on.handle(call)["result"]
         assert got["isError"] is False and got["content"][1]["type"] == "image"
-        assert "solidcraft_*" in on.instructions() and str(tmp_path) in on.instructions()
+        assert "solidcraft_*" in on.instructions() and S.PLACEHOLDER in on.instructions()
+        assert str(tmp_path) not in on.instructions(), "the folder's path, with the user name, stays here"
         assert not any(t["name"].startswith("solidcraft_") for t in off.tools())
         assert off.handle(call)["result"]["isError"] is True
         unknown = dict(call, params={"name": "solidcraft_nope", "arguments": {}})
@@ -173,15 +175,137 @@ def test_the_chat_server_lists_and_passes_on_solidcraft_s_tools_only_while_it_is
 
 
 def test_solidcraft_that_will_not_start_leaves_the_other_tools_listed(tmp_path):
+    from solidseas_app.extensions import HelperRefused
+
     def broken():
-        raise RuntimeError("its package changed")
+        raise HelperRefused("solidcraft-cli.exe in SolidCraft's package is not the file it was added with")
 
     server = McpServer(
         lambda: None, extensions_on=lambda: frozenset({"solidcraft", "gridfinity"}), solidcraft_factory=broken
     )
     try:
         assert server.tools() and not any(t["name"].startswith("solidcraft_") for t in server.tools())
-        assert "its package changed" in server._solidcraft_why
+        assert "is not the file it was added with" in server._solidcraft_why
+    finally:
+        server.close()
+
+
+class Recorded:
+    """A running SolidCraft held in memory: it says the paths it was given and where the
+    person's profile is, as a real one may in its answers."""
+
+    alive = True
+
+    def __init__(self, folder: str, home: str) -> None:
+        self.folder, self.home, self.calls = folder, home, []
+
+    def tools(self):
+        return [{"name": "export", "description": f"Write a file under {self.folder}", "inputSchema": {}}]
+
+    def call(self, name, args, timeout=None):
+        self.calls.append((name, args))
+        said = f"wrote {args.get('path')}; fonts in {os.path.join(self.home, 'Fonts')}"
+        return {
+            "content": [
+                {"type": "text", "text": said},
+                {"type": "text", "text": json.dumps({"file": args.get("path")})},
+                {"type": "image", "data": "iVBORw==", "mimeType": "image/png"},
+            ]
+        }
+
+    def close(self, timeout=None):
+        pass
+
+
+def test_the_chat_names_solidcraft_s_folder_by_its_placeholder_and_never_its_path(tmp_path, monkeypatch):
+    """The folder is under the person's profile, so its path holds their Windows user name,
+    which the chat's model is not sent (docs/MCP.md). The chat writes paths there as
+    %SOLIDCRAFT%, which SolidSeas puts the folder in place of before SolidCraft sees them,
+    and what SolidCraft says comes back with the folder, and the profile, as placeholders."""
+    home = tmp_path / "someone"
+    folder = home / "AppData" / "Local" / "SolidSeas" / "SolidCraft"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    craft = Recorded(str(folder), str(home))
+    client = S.SolidCraft(start=lambda f: craft, folder=str(folder))
+    (tool,) = client.tools()
+    assert tool["description"] == "SolidCraft: Write a file under " + S.PLACEHOLDER
+    got = client.call("solidcraft_export", {"path": S.PLACEHOLDER + "/box.step"})
+    assert craft.calls[-1] == ("export", {"path": str(folder / "box.step")})
+    shown = os.path.join(S.PLACEHOLDER, "box.step")
+    assert got["content"][0]["text"] == f"wrote {shown}; fonts in {os.path.join('%USERPROFILE%', 'Fonts')}"
+    assert json.loads(got["content"][1]["text"]) == {"file": shown}
+    assert got["content"][2] == {"type": "image", "data": "iVBORw==", "mimeType": "image/png"}
+    assert "someone" not in json.dumps(got)
+    # either separator, any case, in any key, nested; a subfolder is still the folder
+    client.call("solidcraft_export", {"commands": [{"params": {"out": r"%solidcraft%\parts\a.stl"}}]})
+    assert craft.calls[-1][1] == {"commands": [{"params": {"out": str(folder / "parts" / "a.stl")}}]}
+    for args in ({"path": S.PLACEHOLDER + "/../elsewhere.step"}, {"script": S.PLACEHOLDER + "/../../x"}):
+        with pytest.raises(S.Refused) as caught:
+            client.call("solidcraft_export", args)
+        assert "someone" not in str(caught.value) and S.PLACEHOLDER in str(caught.value)
+    with pytest.raises(S.Refused) as caught:
+        S.check_paths({"path": "/etc/passwd"}, str(folder))
+    assert "someone" not in str(caught.value)
+
+
+def test_a_windows_path_is_put_back_however_solidcraft_spells_it():
+    folder = r"C:\Users\someone\AppData\Local\SolidSeas\SolidCraft"
+    home = r"C:\Users\someone"
+    text = (
+        r"wrote C:\Users\someone\AppData\Local\SolidSeas\SolidCraft\box.step, "
+        + json.dumps({"file": folder + r"\b.step"})
+        + r", file:///C:/Users/someone/AppData/Local/SolidSeas/SolidCraft/c.step, "
+        + r"c:\users\SOMEONE\Documents\d.step and C:\Users\someoneelse\e.step"
+    )
+    shown = S.shown(text, folder, home, ignore_case=True)
+    assert r"%SOLIDCRAFT%\box.step" in shown and "%SOLIDCRAFT%/c.step" in shown
+    assert json.dumps({"file": "%SOLIDCRAFT%" + r"\b.step"}) in shown
+    assert r"%USERPROFILE%\Documents\d.step" in shown, "Windows paths are the same in any case"
+    assert r"C:\Users\someoneelse\e.step" in shown, "another account's folder is not this one's"
+
+
+def test_solidcraft_s_errors_reach_the_chat_in_solidseas_own_words(tmp_path):
+    """The helper's standard error and its own messages can name any path on the PC: the
+    chat is told SolidSeas' fixed words, and SolidSeas' own refusals as they are."""
+    from solidseas.helpers import HelperExitedError, HelperRequestError, HelperTimeoutError
+    from solidseas_app.extensions import HelperRefused
+
+    secret = str(tmp_path / "Users" / "someone" / "AppData")
+    for exc in (
+        HelperExitedError(f"the stand-in is not running (exit code 3): {secret}"),
+        HelperTimeoutError(f"tools/call timed out: {secret}"),
+        HelperRequestError(f"tools/call: no file {secret}", code="-32602"),
+        HelperRequestError("tools/call: odd", code=secret),
+        OSError(2, "No such file", secret),
+        RuntimeError(secret),
+    ):
+        said = S.said(exc)
+        assert "someone" not in said and said.startswith("SolidCraft"), said
+    assert "-32602" in S.said(HelperRequestError("x", code="-32602"))
+    refusal = "SolidCraft is off; switch it on in Tools > Extensions"
+    assert S.said(HelperRefused(refusal)) == refusal
+    # a server that writes a path to its standard error and ends never shows it to the chat
+    noisy = [sys.executable, "-c", f"import sys; sys.stderr.write({secret!r} + chr(10)); sys.exit(3)"]
+    client = S.SolidCraft(
+        start=lambda f: McpHelper(noisy, label="the stand-in", ready_timeout=10), folder=str(tmp_path)
+    )
+    server = McpServer(
+        lambda: None, extensions_on=lambda: frozenset({"solidcraft"}), solidcraft_factory=lambda: client
+    )
+    try:
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "solidcraft_echo", "arguments": {}},
+        }
+        got = server.handle(call)["result"]
+        assert got["isError"] is True and "SolidCraft did not start" in got["content"][0]["text"]
+        assert "someone" not in json.dumps(got)
+        server.tools()
+        assert server._solidcraft_why and "someone" not in server._solidcraft_why
     finally:
         server.close()
 

@@ -11,8 +11,9 @@ ffmpeg has of Windows' own (``h264_mf``) and OpenH264, else MPEG-4 part 2, so th
 needs no GPL encoder. H.264 is given a bitrate for the frame size and rate: ffmpeg's own
 default, 200 kbit/s, blurs a 720p or 1080p clip and leaves trails behind the parts that move.
 
-``SOLIDSEAS_FFMPEG`` names the ffmpeg to use (for a source checkout or a test); a packaged
-helper uses the one beside it.
+``SOLIDSEAS_FFMPEG`` names the ffmpeg to use from a source checkout or a test. The packaged
+helper ignores it and runs only the ffmpeg beside it, the one whose SHA-256 the core checked
+before it started the helper: any program of the person's could set the variable.
 """
 
 from __future__ import annotations
@@ -33,10 +34,13 @@ _H264_HIGH = "100"  # h264_mf takes the profile only as its number
 
 
 def ffmpeg_path() -> str:
-    env = os.environ.get("SOLIDSEAS_FFMPEG")
+    """The ffmpeg to run: beside the packaged helper, or ``SOLIDSEAS_FFMPEG`` (module notes),
+    else beside this module, from a source checkout."""
+    frozen = getattr(sys, "frozen", False)
+    env = None if frozen else os.environ.get("SOLIDSEAS_FFMPEG")
     if env:
         return env
-    here = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    here = os.path.dirname(os.path.abspath(sys.executable if frozen else __file__))
     return os.path.join(here, "ffmpeg.exe" if os.name == "nt" else "ffmpeg")
 
 

@@ -28,6 +28,7 @@ Call a helper from a worker thread, never from a Qt thread.
 from __future__ import annotations
 
 import collections
+import contextlib
 import itertools
 import json
 import os
@@ -270,7 +271,10 @@ class Helper:
     ``command`` is its command line, ``label`` how messages name it ("the bridge"),
     ``protocol`` the protocol its ready line must name, ``memory_mb`` the cap on each
     process in its Job Object (none by default), ``timeouts`` each operation's timeout
-    (else ``hard_limit``).
+    (else ``hard_limit``). ``env`` is its environment (this process's by default), and
+    ``starting``, when given, makes a context the start alone runs in, left before the
+    helper's first line is waited for (the packaged viewer's default DLL search order,
+    :func:`solidseas_app.extensions.start_helper`).
     ``on_event`` is called with every event line, in order, on a thread of its
     own, never the one that reads replies. While it is slow, events wait; past
     :data:`_EVENT_BACKLOG` waiting events, more are dropped and counted, and the
@@ -292,6 +296,7 @@ class Helper:
         timeouts: Mapping[str, float] | None = None,
         hard_limit: float = HARD_LIMIT_S,
         thread_name: str = "helper",
+        starting: Callable[[], contextlib.AbstractContextManager] | None = None,
     ) -> None:
         self.label = label
         self.protocol = protocol
@@ -332,14 +337,15 @@ class Helper:
                 kwargs["creationflags"] |= _CREATE_SUSPENDED
         else:
             kwargs["start_new_session"] = True  # its own process group, killed as a whole
-        self._proc = subprocess.Popen(
-            self.command,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=dict(env) if env is not None else None,
-            **kwargs,
-        )
+        with starting() if starting is not None else contextlib.nullcontext():
+            self._proc = subprocess.Popen(
+                self.command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=dict(env) if env is not None else None,
+                **kwargs,
+            )
         try:
             if _WINDOWS:
                 self._job = _Job(memory_mb)
