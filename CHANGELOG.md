@@ -6,6 +6,19 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- Help > Check for Updates says whether a newer version of SolidSeas Viewer is out. The viewer also checks once a day, shortly after it opens, and says so in the status bar; clear Check for updates once a day in Settings > General to stop it. Only the request for the latest release is sent, naming the viewer's version.
+- An installed SolidSeas Viewer updates itself. Install, in the window the status bar opens, downloads the new installer and checks it against the release's signed list of files. It then closes the viewer, installs the new version in the same place and starts it again. A copy of the single-file SolidSeasViewer.exe is offered the release page instead.
+- Releases are signed. Each release's SHA256SUMS.txt comes with SHA256SUMS.txt.minisig, a minisign signature with the release key, which anyone can check with `minisign -Vm SHA256SUMS.txt -P RWR1Ur6NPuYZuINMPMkC7yvJ4inX2oRGKVUF+neRziUXtMt6eQyDYpYG`. The updater installs nothing without a good signature for that exact version.
+- The Extensions page installs extension packages. Install downloads the package for your version of SolidSeas from its release and adds it. After you update SolidSeas, Update replaces a package from the older version. Add from file still works without an internet connection.
+- A user guide page for extensions: what each one does, and installing, adding, updating and removing them.
+- Administrators can turn off the update check, the updater and package downloads with the machine policy value DisableUpdates.
+
+### Fixed
+
+- The MCP guide said the CAD Bridge program had to sit beside the viewer. It now comes as the CAD Bridge extension package.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

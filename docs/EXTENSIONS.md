@@ -76,6 +76,18 @@ lists and the notices) and, when added, Remove.
 
 - **Get extensions** opens the project's releases page in the person's browser. The core
   itself reaches no network for it: Windows opens the address.
+- **Install**, beside a packaged extension that is not added, downloads `<id>-<version>.zip`
+  from the release of the core's own version (`solidseas_app.extensions.download`) into a new
+  folder in the temporary folder, on a worker thread with progress and Cancel. Every request
+  goes through `solidseas_app.online`: the machine policy's `DisableUpdates` first, then
+  HTTPS to GitHub only, redirects included, with timeouts and a size limit. The zip's
+  SHA-256 must be one the core accepts (section 7), the main check, and when the release's
+  `SHA256SUMS.txt` is signed (`docs/UPDATES.md`) the list must give it the same SHA-256; a
+  signature that is there but fails refuses the download. A release without a signature is
+  taken on the core's own list alone. The zip is then added exactly as Add from file adds
+  one, and the download's folder is removed. A core that accepts no packages (a source
+  checkout or a pip installation) says so instead of offering Install. The person's guide
+  is `docs/guide/extensions.md`.
 - **Add from file** takes the package the person downloaded (a zip). The core checks it before
   anything runs: the zip's SHA-256 must be one the core accepts for that extension (section 7);
   every entry must stay inside the extension's folder (no `..`, no absolute path, no link) and
@@ -95,8 +107,11 @@ lists and the notices) and, when added, Remove.
   folder's zips on each install that carries packages. The release checklist
   (`docs/guide/building.md`, Making a release) builds the installer with the release's packages.
 - **Remove** deletes that extension's own folder, after asking, and only that folder.
-- **Update** is Add from file with a newer package: the new version is unpacked beside the old
-  one, which is removed once the new helper has answered.
+- **Update** shows beside an added extension whose package's version is not the core's, as
+  after the viewer itself was updated. It is Install for the core's own release: the new
+  package is unpacked into a temporary folder beside the old one, renamed into place, and
+  the old one removed. An extension that was on stays on. Offline, Add from file with the
+  new release's zip does the same.
 
 ## 5. On and off
 
@@ -140,14 +155,17 @@ mesh children are Python worker processes of another kind and keep their own run
 - **First-party only.** The core accepts a package only when its SHA-256 is in the core's own
   list. A release builds the core and its packages together, and the release build writes the
   packages' hashes into the core, so each core accepts the packages of its own release. A
-  package from another release, or altered, is refused with the reason. When the signed
-  installer (bead SolidSeas-fg2) arrives, code signing adds a second check. Packages from
-  anyone else are not part of this design.
+  package from another release, or altered, is refused with the reason. Install and Update
+  also check the release's `SHA256SUMS.txt`, signed with the release key
+  (`docs/UPDATES.md`), when the release carries its signature. When the signed installer
+  (bead SolidSeas-fg2) arrives, code signing adds another check. Packages from anyone else
+  are not part of this design.
 - **Machine policy**, under `HKLM\SOFTWARE\Policies\SolidSeas` and read fail-closed like the
   existing values (`solidseas.policy`): `DisableExtensions` switches every extension off and the
-  page says an administrator set it; `AllowedExtensions` (a list of ids, a former id counting as the one it became) allows only those. The
-  existing `LocalProviderOnly`, `DisableAutomaticMode` and `DisableImages` keep their meaning
-  inside each extension.
+  page says an administrator set it; `AllowedExtensions` (a list of ids, a former id counting as the one it became) allows only those.
+  `DisableUpdates` turns Install and Update off, with the viewer's update check; Add from
+  file still works. The existing `LocalProviderOnly`, `DisableAutomaticMode` and
+  `DisableImages` keep their meaning inside each extension.
 - **The review** treats a front like any other core code. A package is new code that runs on
   the PC: its helper, its manifest's `reaches` and its notices are reviewed when it is built,
   and the exchange's review hold list applies to them (`docs/TWO_MACHINES.md`).
@@ -184,7 +202,10 @@ mesh children are Python worker processes of another kind and keep their own run
   `accepted.json` inside the viewer, so a viewer accepts the packages of its own release and no
   others. The bridge is no longer copied beside the viewer: it ships in the CAD Bridge
   package (`-WithBridge` still builds the old layout, which the viewer still finds).
-- A release publishes the core executable, one zip per extension and `SHA256SUMS.txt`.
+- A release publishes the core executable, one zip per extension, `SHA256SUMS.txt` over
+  every download, and `SHA256SUMS.txt.minisig`, that list's signature with the release key
+  (`scripts/sign-release.py`; `docs/guide/building.md`, Making a release). Install and
+  Update find each package there under its own name, `<id>-<version>.zip`.
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
 
@@ -327,6 +348,7 @@ Proposed beads, under one epic:
 - The video encoder's licence: an LGPL ffmpeg with OpenH264 or Windows' own H.264 encoder,
   against the GPL x264, decided when the package is built.
 - Whether a package may update between core releases (this design: no, a core accepts the
-  packages of its own release).
+  packages of its own release). Update on the Extensions page follows from it: it fetches
+  the package of the core's own release, never a newer one.
 - Whether SolidCraft, which reads and writes IGES and STEP under MIT or Apache-2.0, should
   be the IGES backend instead of OCCT (LGPL), now that it is a package anyway.

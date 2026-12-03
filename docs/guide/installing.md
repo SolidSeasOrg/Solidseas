@@ -15,7 +15,8 @@ the latest release's `SolidSeas-Setup.exe` always gets the newest version.
 GitHub Releases also has the single-file `SolidSeasViewer.exe`, which runs
 without installing anything: look for it among a release's files. Each release
 also has `SHA256SUMS.txt`, one list of the SHA-256 of every file you can
-download from it.
+download from it, and `SHA256SUMS.txt.minisig`, its signature, which
+[UPDATES.md](../UPDATES.md#the-release-key) shows how to check.
 
 ### Check your download first
 
@@ -65,7 +66,9 @@ published, so use another PC, or ask whoever looks after that PC.
 - It adds a Start menu entry and, if you ask, a desktop shortcut.
 - It adds no file associations, services or firewall rules.
 - Installing a newer version over an older one closes the viewer if it is
-  running and keeps your settings.
+  running and keeps your settings. Help > Check for Updates finds a newer
+  version and installs it for you (see
+  [Check for Updates](viewer.md#check-for-updates)).
 
 To remove it, use Settings > Apps in Windows. Uninstalling removes the
 program's files and leaves your settings (`%APPDATA%\SolidSeas`) and caches
@@ -79,14 +82,15 @@ place, as `THIRD_PARTY_NOTICES.txt` section 2.2 explains.
 ## Extension packages
 
 Some features, such as video export and the CAD Bridge, come as extension
-packages: zip files attached to each release beside the installer. Download
-the ones you want from the same release as your SolidSeas Viewer, open Tools >
-Extensions, choose Add from file, pick the zip and switch the extension on.
-SolidSeas accepts only the packages of its own release, so after you upgrade,
-download the packages again from the new release. Get extensions on that page
-opens the releases page for you. When the installer carries packages, they are
-already listed there, switched off. The OCCT backend's package is not offered
-yet.
+packages: zip files attached to each release beside the installer. Open Tools >
+Extensions and choose Install beside the one you want: SolidSeas downloads the
+package of its own release, checks it and adds it. Without an internet
+connection, download the zip from the same release as your SolidSeas Viewer
+and choose Add from file instead. SolidSeas accepts only the packages of its
+own release, so after you upgrade, choose Update beside each one. When the
+installer carries packages, they are already listed there, switched off. The
+OCCT backend's package is not offered yet. [Extensions](extensions.md) has the
+details.
 
 ## The library and command line, from source
 

@@ -205,10 +205,12 @@ claude mcp add solidseas -- "C:\Users\%USERNAME%\AppData\Local\Programs\SolidSea
 ```
 
 Put your Windows user name in place of `%USERNAME%`, or give wherever the executable is.
-From a source checkout the command is `python -m solidseas_app --mcp`. `SolidSeas.SwBridge.exe`
-must sit beside the executable, as for the assistant. Add `--send-names` to the arguments to
-let the chat read the names you typed (document titles, feature, plane, axis, dimension and
-configuration names, custom property names; never their values).
+From a source checkout the command is `python -m solidseas_app --mcp`. The SOLIDWORKS tools
+need the CAD Bridge extension added and switched on, as the assistant does: Tools >
+Extensions installs its package ([Extensions](guide/extensions.md#cad-bridge)). Add
+`--send-names` to the arguments to let the chat read the names you typed (document titles,
+feature, plane, axis, dimension and configuration names, custom property names; never their
+values).
 
 The Gridfinity tools (`docs/GRIDFINITY.md`) take their folders and where Tracefinity runs
 from the environment; in Claude Desktop's entry, for a Tracefinity on a server reached
