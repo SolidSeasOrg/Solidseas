@@ -163,6 +163,8 @@ a = Analysis(  # noqa: F821
         "solidseas.jobs",
         "solidseas.render",
         "solidseas_app.viewer.modeljobs",
+        # The listing workers' jobs, which listingpool names only as a string.
+        "solidseas_app.viewer.listingjobs",
         # The modeling assistant and the AI connector, imported when the assistant opens.
         *collect_submodules("solidseas_app.assistant"),
         *collect_submodules("solidseas.ai"),
