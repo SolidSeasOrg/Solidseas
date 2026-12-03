@@ -1078,3 +1078,163 @@ def test_project_activity_tells_when_each_project_was_worked_on(lib, capsys):
     code, env = run(capsys, "pdm", "projects", str(lib), "--limit", "1")
     got = check(env, "pdm_result")["projects"]
     assert [p["path"] for p in got["projects"]] == ["Jobs/1042"] and got["projects"][0]["score"] is None
+
+
+# --------------------------------------------------------------------------- the check-in index
+def count_checkin_reads(monkeypatch) -> list[str]:
+    """The names of the check-in record files read from now on."""
+    from solidseas.pdm import vault as vault_mod
+
+    reads: list[str] = []
+    real = vault_mod.open_readonly
+
+    def counting(path, *args, **kwargs):
+        if f"{os.sep}checkins{os.sep}" in os.fspath(path):
+            reads.append(os.path.basename(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(vault_mod, "open_readonly", counting)
+    return reads
+
+
+def checkin_index(lib):
+    return lib / ".solidseas" / "vault" / "checkin-index.json"
+
+
+def test_log_and_the_gone_check_read_the_check_in_index(lib, monkeypatch):
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([lib], "first")
+    for k in range(3):
+        write(part, f"bracket {k + 2}")
+        bump(part, k + 1)
+        vault.checkin([part], f"change {k + 1}")
+    (lib / "Jobs" / "1042" / "plate.step").unlink()
+    reads = count_checkin_reads(monkeypatch)
+    notes = ["change 3", "change 2", "change 1", "first"]
+    assert [v["note"] for v in vault.log(part)["versions"]] == notes
+    assert len(reads) == 4 and checkin_index(lib).is_file()  # the first reading makes the index
+    reads.clear()
+    assert vault.status().counts["gone"] == 1 and reads == []
+    assert [v["note"] for v in vault.log(part)["versions"]] == notes and reads == []
+    vault.checkin([lib / "Jobs" / "1042"], "plate dropped")  # records plate.step as removed
+    reads.clear()
+    assert vault.status().counts["gone"] == 0
+    assert len(reads) == 1  # the new record alone
+    reads.clear()
+    assert vault.status().counts["gone"] == 0 and reads == []
+    assert [c.note for c in vault.checkins()][-1] == "plate dropped" and reads == []
+
+
+@pytest.mark.parametrize(
+    "damage", ["missing", "garbage", "another format", "an entry altered", "a record gone"]
+)
+def test_a_check_in_index_that_does_not_hold_up_is_made_again(lib, monkeypatch, damage):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    write(lib / "Jobs" / "1042" / "bracket.sldprt", "bracket two")
+    vault.checkin([lib], "second")
+    assert [c.note for c in vault.checkins()] == ["first", "second"]
+    index = checkin_index(lib)
+    obj = json.loads(index.read_text())
+    assert obj["v"] == 1 and len(obj["records"]) == 2
+    first, second = records(lib)
+    expected, reread = ["first", "second"], 2
+    if damage == "missing":
+        index.unlink()
+    elif damage == "garbage":
+        index.write_bytes(b"{not json")
+    elif damage == "another format":
+        index.write_text(json.dumps(dict(obj, v=99)))
+    elif damage == "an entry altered":
+        key = f"{first.parent.name}/{first.name}"
+        obj["records"][key][1]["note"] = 7  # does not hold up: the record's own file decides
+        index.write_text(json.dumps(obj))
+        reread = 1
+    else:
+        second.unlink()
+        expected, reread = ["first"], 0
+    reads = count_checkin_reads(monkeypatch)
+    assert [c.note for c in vault.checkins()] == expected
+    assert len(reads) == reread
+    reads.clear()
+    assert [c.note for c in vault.checkins()] == expected
+    assert reads == []
+
+
+def test_log_and_status_stay_quick_with_10000_check_ins(lib, monkeypatch):
+    """Hourly scans write up to 8,760 check-in records a year. Once the index holds them,
+    a status (which looks for gone files' removals) and a log read none of them."""
+    import datetime
+
+    from solidseas.pdm.checkins import Checkin, CheckinFile
+
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([lib], "first")
+    folder = lib / ".solidseas" / "vault" / "checkins" / "2025"
+    folder.mkdir()
+    start = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
+    for i in range(10_000):
+        sha = hashlib.sha256(str(i).encode()).hexdigest()
+        files = (CheckinFile(f"Jobs/{i % 50:04d}/p{i % 7}.sldprt", sha, 10, f"{i:012x}", True),)
+        if i % 1000 == 0:
+            files += (CheckinFile(f"Jobs/{i % 50:04d}/old{i}.sldprt", None, None, None, False, True),)
+        when = start + datetime.timedelta(minutes=50 * i)
+        c = Checkin(f"{i:012x}", when, None, "", None, None, True, "0", files)
+        (folder / c.name()).write_text(json.dumps(c.to_json()))
+    (lib / "Jobs" / "1042" / "plate.step").unlink()
+    reads = count_checkin_reads(monkeypatch)
+    t0 = time.perf_counter()
+    assert vault.status().counts["gone"] == 1
+    first = time.perf_counter() - t0
+    assert len(reads) == 10_001  # the first reading makes the index
+    reads.clear()
+    t0 = time.perf_counter()
+    st = vault.status()
+    log = vault.log(part)
+    again = time.perf_counter() - t0
+    assert reads == [] and st.counts["gone"] == 1 and st.damaged_checkins == []
+    assert [v["note"] for v in log["versions"]] == ["first"]
+    assert again < 10  # about 0.1 s on the development VM, against 1.6 s for each before the index
+    assert first < 60
+
+
+# --------------------------------------------------------------------------- damaged check-in records
+def test_damaged_check_in_records_are_reported(capsys, lib):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "good one")
+    (good,) = records(lib)
+    year = good.parent
+    (year / "20260101T000000000000Z-aaaaaaaaaaaa.json").write_bytes(b"not json")
+    (year / "readme.txt").write_bytes(b"not a record: not reported")
+    elsewhere = year.parent / "1999"
+    elsewhere.mkdir()
+    (elsewhere / good.name).write_bytes(good.read_bytes())  # in another year's folder
+    expected = [
+        {"path": f".solidseas/vault/checkins/1999/{good.name}", "reason": "invalid_record"},
+        {
+            "path": f".solidseas/vault/checkins/{year.name}/20260101T000000000000Z-aaaaaaaaaaaa.json",
+            "reason": "invalid_record",
+        },
+    ]
+    st = vault.status()
+    assert st.damaged_checkins == expected and st.data()["damaged_checkins"] == expected
+    assert st.counts["unchanged"] == 3  # the rest is read as before
+    assert [c.note for c in vault.checkins()] == ["good one"]
+    assert vault.damaged_checkins() == expected
+    code, env = run(capsys, "pdm", "status", str(lib))
+    assert code == 0 and check(env, "pdm_result")["status"]["damaged_checkins"] == expected
+    assert cli.main(["pdm", "status", str(lib)]) == 0
+    out = capsys.readouterr().out
+    assert f"damaged   .solidseas/vault/checkins/1999/{good.name}: not a valid check-in record" in out
+    assert "2 check-in records are damaged and were left out" in out
+    code, env = run(capsys, "pdm", "check", str(lib / "Jobs" / "1042"))
+    assert code == 0 and check(env, "pdm_result")["check"]["damaged_checkins"] == expected
+    assert cli.main(["pdm", "check", str(lib / "Jobs" / "1042")]) == 0
+    assert "2 check-in records are damaged and were left out" in capsys.readouterr().out
+    (elsewhere / good.name).unlink()
+    (year / "20260101T000000000000Z-aaaaaaaaaaaa.json").unlink()
+    assert vault.status().damaged_checkins == []
+    assert cli.main(["pdm", "status", str(lib)]) == 0
+    assert "damaged" not in capsys.readouterr().out

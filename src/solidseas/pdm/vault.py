@@ -17,7 +17,9 @@ followed; a file or folder that is a link is never tracked.
 version is unchanged without being read; only the others are hashed. The newest
 version of every file comes from an index, ``newest.json``, kept up to date through
 the store's marks (:meth:`VaultStore.newest_all`, ``docs/VERSIONS.md`` 4.5), so a
-status reads the records only of files whose versions changed since.
+status reads the records only of files whose versions changed since. In the same way the
+check-in index, ``checkin-index.json`` (:class:`_CheckinIndex`), keeps a copy of every
+check-in record, so a log or a status reads only the records written since.
 
 **What is tracked.** CAD files below the library, in no tool's folder
 (:data:`~solidseas.pdm.settings.TOOL_FOLDERS`). A name that starts with a dot is the
@@ -55,13 +57,15 @@ from ..versions import snapstore
 from ..versions.gitrepo import _is_link
 from .checkins import (
     CHECKIN_NAME,
+    MAX_CHECKIN_BYTES,
     MAX_CHECKIN_FILES,
     MAX_LABEL,
     MAX_WHO,
     YEAR_NAME,
     Checkin,
     CheckinFile,
-    parse_checkin,
+    checkin_from_json,
+    record_json,
     valid_label,
     valid_relative,
 )
@@ -87,6 +91,9 @@ _MARK_NAME = re.compile(r"(\d{8}T\d{12}Z)-([0-9a-f]{12})\.(pending|json)\Z")
 _MARK_ID = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{12}\Z")
 _MARK_STALE_SECONDS = 24 * 3600
 _MAX_MARK_BYTES = 1 << 20
+CHECKIN_INDEX_NAME = "checkin-index.json"
+CHECKIN_INDEX_VERSION = 1
+_MAX_CHECKIN_INDEX_BYTES = 512 << 20
 
 
 def _iso(when: datetime.datetime | None) -> str | None:
@@ -440,6 +447,122 @@ class _NewestCache:
         return {_folded(s.path): s for s in self.entries.values() if s is not None}
 
 
+class _CheckinIndex:
+    """``.solidseas/vault/checkin-index.json``: for each check-in record that held up when
+    it was read, keyed by ``<yyyy>/<name>``, its size and its JSON, so that a log or a
+    status does not open every record each time (``docs/PDM.md`` 3). Hourly scans write
+    up to 8,760 records a year.
+
+    It is derived from the records, which stay the truth: an entry is used only while
+    its record has the same size, is checked field by field each time it is used (as a
+    record read from its file is), and is read again from its record when it does not
+    hold up. The index is made again from the records when it is missing or does not
+    parse, so it is written with a temporary name and a rename but never flushed, and a
+    crash that cuts it short costs one reading of every record. A record that does not
+    hold up is never kept in it: it is read again, and reported, each time."""
+
+    def __init__(self, records: dict[str, Any]) -> None:
+        self.records = records
+
+    @staticmethod
+    def path(vault: Vault) -> str:
+        return os.path.join(vault.folder, CHECKIN_INDEX_NAME)
+
+    @classmethod
+    def load(cls, vault: Vault) -> _CheckinIndex | None:
+        path = cls.path(vault)
+        try:
+            with open_readonly(path, within=vault.folder) as fh:
+                data = fh.read(_MAX_CHECKIN_INDEX_BYTES + 1)
+        except (OSError, SolidSeasError):
+            return None
+        if len(data) > _MAX_CHECKIN_INDEX_BYTES:
+            return None
+        try:
+            obj = json.loads(data.decode("ascii"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            return None
+        if not isinstance(obj, dict) or obj.get("v") != CHECKIN_INDEX_VERSION:
+            return None
+        records = obj.get("records")
+        return cls(records) if isinstance(records, dict) else None
+
+    def save(self, vault: Vault) -> None:
+        """Write the index; one that cannot be written, or would be too large to read
+        back, is left as it was."""
+        obj = {"v": CHECKIN_INDEX_VERSION, "records": dict(sorted(self.records.items()))}
+        data = json.dumps(obj, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        if len(data) > _MAX_CHECKIN_INDEX_BYTES:
+            return
+        path = self.path(vault)
+        tmp = os.path.join(vault.folder, f".tmp-checkins-{secrets.token_hex(8)}")
+        try:
+            fd = os.open(tmp, _NEW_FILE, 0o600)
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+        finally:
+            if os.path.lexists(tmp):
+                os.remove(tmp)
+
+
+class _CheckinRecords:
+    """One reading of a vault's check-in records (:meth:`Vault._checkin_records`):
+    ``entries`` are ``(year, name, JSON, from_index)`` in the order of their names, and
+    ``damaged`` the records that do not hold up. Only the records a question needs are
+    checked in full (:meth:`checkins`)."""
+
+    def __init__(
+        self,
+        vault: Vault,
+        entries: list[tuple[str, str, Any, bool]],
+        damaged: list[dict[str, Any]],
+        kept: dict[str, Any],
+        changed: bool,
+    ) -> None:
+        self.vault = vault
+        self.entries = entries
+        self.damaged = sorted(damaged, key=lambda d: d["path"])
+        self._kept = kept
+        self._changed = changed
+
+    def checkins(self, may_hold: Callable[[Any], bool] | None = None) -> list[Checkin]:
+        """The records that hold up, oldest first; with ``may_hold``, only those whose
+        JSON it says may hold what is asked for are checked and returned."""
+        out = []
+        for year, name, obj, from_index in self.entries:
+            if may_hold is not None and not may_hold(obj):
+                continue
+            c = checkin_from_json(obj, name, year)
+            if c is None and from_index:  # an entry that does not hold up: its record decides
+                key = f"{year}/{name}"
+                fresh, reason = self.vault._read_checkin(year, name)
+                self._changed = True
+                if fresh is None:
+                    self._kept.pop(key, None)
+                    if reason is not None:
+                        self.damaged = sorted(
+                            [*self.damaged, {"path": _checkin_path(year, name), "reason": reason}],
+                            key=lambda d: d["path"],
+                        )
+                    continue
+                self._kept[key] = [self._kept[key][0], fresh]
+                c = checkin_from_json(fresh, name, year)
+            if c is not None:
+                out.append(c)
+        out.sort(key=lambda c: (c.when, c.id))
+        self.save()
+        return out
+
+    def save(self) -> None:
+        """Write the index when this reading changed it."""
+        if self._changed:
+            _CheckinIndex(self._kept).save(self.vault)
+            self._changed = False
+
+
 # --------------------------------------------------------------------------- results
 @dataclass(frozen=True)
 class SectionInfo:
@@ -535,7 +658,8 @@ class FileState:
 class Status:
     """What :meth:`Vault.status` found. ``files`` holds the new, changed and gone files
     (and the unchanged ones when asked); ``counts`` counts every state; ``skipped``
-    lists files that could not be looked at, with the reason."""
+    lists files that could not be looked at, with the reason; ``damaged_checkins`` the
+    check-in records that do not hold up (:meth:`Vault.damaged_checkins`)."""
 
     library: str
     scope: str
@@ -543,6 +667,7 @@ class Status:
     counts: dict[str, int]
     skipped: list[dict[str, Any]] = field(default_factory=list)
     hashed: int = 0
+    damaged_checkins: list[dict[str, Any]] = field(default_factory=list)
 
     def data(self) -> dict[str, Any]:
         return {
@@ -552,6 +677,7 @@ class Status:
             "hashed": self.hashed,
             "files": [f.data() for f in self.files],
             "skipped": list(self.skipped),
+            "damaged_checkins": list(self.damaged_checkins),
         }
 
 
@@ -932,10 +1058,12 @@ class Vault:
             )
         return rel, True
 
-    def _removed(self) -> dict[str, datetime.datetime]:
-        """When each file was last checked in as gone, keyed by its folded path."""
+    def _removed(self, records: _CheckinRecords | None = None) -> dict[str, datetime.datetime]:
+        """When each file was last checked in as gone, keyed by its folded path. Only the
+        records that may name a removal are checked in full."""
+        records = self._checkin_records() if records is None else records
         out: dict[str, datetime.datetime] = {}
-        for c in self.checkins():
+        for c in records.checkins(_names_a_removal):
             for f in c.files:
                 if f.removed:
                     out[_folded(f.path)] = c.when
@@ -945,8 +1073,12 @@ class Vault:
         """Tracked files below ``path`` (a folder or one file; the library when None)
         that are new, changed since their newest version, or gone. A file whose size and
         modification time are those of its newest version is unchanged and not read.
-        ``unchanged`` lists the unchanged files too (they are always counted)."""
-        return self._status(path, unchanged, self.store.newest_all(), self._removed)
+        ``unchanged`` lists the unchanged files too (they are always counted). The check-in
+        records that do not hold up are listed in ``damaged_checkins``."""
+        records = self._checkin_records()
+        st = self._status(path, unchanged, self.store.newest_all(), lambda: self._removed(records))
+        st.damaged_checkins = list(records.damaged)
+        return st
 
     def _status(
         self,
@@ -1021,32 +1153,80 @@ class Vault:
 
     # ------------------------------------------------------------------ check-ins
     def checkins(self) -> list[Checkin]:
-        """Every check-in record that holds up, oldest first. One that does not is skipped."""
+        """Every check-in record that holds up, oldest first. One that does not is left
+        out, and :meth:`damaged_checkins` lists it."""
+        return self._checkin_records().checkins()
+
+    def damaged_checkins(self) -> list[dict[str, Any]]:
+        """The check-in records that do not hold up, which every reading leaves out: each
+        ``path`` below the library and the ``reason`` (``invalid_record``, or the error
+        code of a record that could not be read, such as ``permission_denied``)."""
+        return list(self._checkin_records().damaged)
+
+    def _checkin_records(self) -> _CheckinRecords:
+        """Every check-in record, from the check-in index (:class:`_CheckinIndex`) where it
+        has the record at the size it has on disk, else read from its file and taken into
+        the index when it holds up. A record that does not is in ``damaged``."""
         self.store._check_root()
         base = os.path.join(self.folder, "checkins")
         _refuse_link(base, "the vault's check-in folder")
         try:
             years = sorted(n for n in os.listdir(base) if YEAR_NAME.match(n))
         except (FileNotFoundError, NotADirectoryError):
-            return []
-        out = []
+            years = []
+        index = _CheckinIndex.load(self)
+        cached = {} if index is None else index.records
+        kept: dict[str, Any] = {}
+        entries: list[tuple[str, str, Any, bool]] = []
+        damaged: list[dict[str, Any]] = []
+        changed = index is None
         for year in years:
             folder = os.path.join(base, year)
             if _is_link(folder) or not os.path.isdir(folder):
                 continue
-            for name in sorted(os.listdir(folder)):
-                if not CHECKIN_NAME.match(name):
-                    continue
+            with os.scandir(folder) as it:
+                found = sorted(
+                    ((e.name, e) for e in it if CHECKIN_NAME.match(e.name)), key=lambda pair: pair[0]
+                )
+            for name, e in found:
+                key = f"{year}/{name}"
                 try:
-                    with open_readonly(os.path.join(folder, name), within=self.folder) as fh:
-                        data = fh.read(_MAX_READ)
-                except (OSError, SolidSeasError):
+                    size = e.stat(follow_symlinks=False).st_size
+                except OSError:
+                    size = None
+                item = cached.get(key)
+                if isinstance(item, list) and len(item) == 2 and item[0] == size and size is not None:
+                    kept[key] = item
+                    entries.append((year, name, item[1], True))
                     continue
-                c = parse_checkin(data, name, year)
-                if c is not None:
-                    out.append(c)
-        out.sort(key=lambda c: (c.when, c.id))
-        return out
+                changed = True
+                obj, reason = self._read_checkin(year, name)
+                if obj is None:
+                    if reason is not None:  # else deleted since it was listed
+                        damaged.append({"path": _checkin_path(year, name), "reason": reason})
+                    continue
+                kept[key] = [size, obj]
+                entries.append((year, name, obj, False))
+        changed = changed or len(kept) != len(cached)
+        records = _CheckinRecords(self, entries, damaged, kept, changed)
+        records.save()
+        return records
+
+    def _read_checkin(self, year: str, name: str) -> tuple[Any, str | None]:
+        """``(JSON, None)`` of the record ``<year>/<name>`` when it holds up, else ``(None,
+        reason)``; ``(None, None)`` when it is not there any more."""
+        folder = os.path.join(self.folder, "checkins", year)
+        try:
+            with open_readonly(os.path.join(folder, name), within=self.folder) as fh:
+                data = fh.read(MAX_CHECKIN_BYTES + 1)
+        except FileNotFoundError:
+            return None, None
+        except (OSError, SolidSeasError) as exc:
+            return None, _reason(exc)
+        obj = record_json(data)
+        if obj is None or checkin_from_json(obj, name, year) is None:
+            return None, "invalid_record"
+        return obj, None
 
     def _write_checkin(self, c: Checkin) -> Checkin:
         """Create the check-in record and flush it and its folders to disk. It is written
@@ -1270,7 +1450,7 @@ class Vault:
         key = _folded(rel)
         stored: dict[str, Checkin] = {}
         labelled: dict[str, list[Checkin]] = {}
-        for c in self.checkins():  # oldest first
+        for c in self._checkin_records().checkins(_naming(rel)):  # oldest first
             for f in c.files:
                 if f.snapshot is None or _folded(f.path) != key:
                     continue
@@ -1495,7 +1675,40 @@ class Vault:
         }
 
 
-_MAX_READ = 32 << 20
+def _checkin_path(year: str, name: str) -> str:
+    """A check-in record's path below the library."""
+    return "/".join((*VAULT_PARTS, "checkins", year, name))
+
+
+def _record_files(obj: Any) -> list[Any] | None:
+    """The ``files`` of a record's JSON, None when it has no list there (it does not hold
+    up then, and :func:`~.checkins.checkin_from_json` says so)."""
+    files = obj.get("files") if isinstance(obj, dict) else None
+    return files if isinstance(files, list) else None
+
+
+def _names_a_removal(obj: Any) -> bool:
+    """Whether a record's JSON may record a file as removed: it is checked in full then."""
+    files = _record_files(obj)
+    return files is None or any(isinstance(f, dict) and f.get("removed") is True for f in files)
+
+
+def _naming(rel: str) -> Callable[[Any], bool]:
+    """A test of whether a record's JSON may name the file at ``rel`` (folded as the
+    vault compares paths), checked in full then."""
+    key, n = _folded(rel), len(rel)  # folding keeps a path's length
+
+    def names(obj: Any) -> bool:
+        files = _record_files(obj)
+        if files is None:
+            return True
+        for f in files:
+            p = f.get("path") if isinstance(f, dict) else None
+            if isinstance(p, str) and len(p) == n and _folded(p) == key:
+                return True
+        return False
+
+    return names
 
 
 def _log_row(v: dict[str, Any], source: str) -> dict[str, Any]:

@@ -7,7 +7,9 @@ version it stored or found. A file the check-in recorded as gone carries ``remov
 and no content.
 
 Records are data from a folder others may write to: :func:`parse_checkin` checks each
-field and returns None for a record that does not hold up, which the reader skips.
+field and returns None for a record that does not hold up, which the reader leaves out
+and reports (``Vault.damaged_checkins``). The vault's check-in index keeps each record's
+JSON, which :func:`checkin_from_json` checks again each time it is used.
 """
 
 from __future__ import annotations
@@ -151,14 +153,27 @@ def parse_checkin(data: bytes, name: str, year: str | None = None) -> Checkin | 
     """The check-in a record file holds, or None when any field does not hold up: its
     name, the year folder it sits in, the time and id in its name, and every field and
     file entry inside."""
-    m = CHECKIN_NAME.match(name)
-    if m is None or len(data) > MAX_CHECKIN_BYTES:
-        return None
-    if year is not None and m.group(1)[:4] != year:
+    obj = record_json(data)
+    return None if obj is None else checkin_from_json(obj, name, year)
+
+
+def record_json(data: bytes) -> Any:
+    """The JSON a record file holds, None when it is too large or not JSON. Nothing in it
+    is checked yet: :func:`checkin_from_json` does that."""
+    if len(data) > MAX_CHECKIN_BYTES:
         return None
     try:
-        obj = json.loads(data.decode("utf-8"))
+        return json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+
+
+def checkin_from_json(obj: Any, name: str, year: str | None = None) -> Checkin | None:
+    """The check-in a record's parsed JSON holds (:func:`parse_checkin`), or None when any
+    field does not hold up. The vault's check-in index keeps that JSON, and it is checked
+    here again each time it is used, as a record read from its file is."""
+    m = CHECKIN_NAME.match(name)
+    if m is None or (year is not None and m.group(1)[:4] != year):
         return None
     if not isinstance(obj, dict) or obj.get("v") != RECORD_VERSION or obj.get("id") != m.group(2):
         return None
@@ -193,4 +208,12 @@ def parse_checkin(data: bytes, name: str, year: str | None = None) -> Checkin | 
     return Checkin(m.group(2), when, note, who, revision, state, auto, made_by, tuple(parsed), name)
 
 
-__all__ = ["Checkin", "CheckinFile", "parse_checkin", "valid_label", "valid_relative"]
+__all__ = [
+    "Checkin",
+    "CheckinFile",
+    "checkin_from_json",
+    "parse_checkin",
+    "record_json",
+    "valid_label",
+    "valid_relative",
+]

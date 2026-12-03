@@ -3407,6 +3407,23 @@ def _say_skipped(skipped: list[dict[str, Any]]) -> None:
         _say(f"skipped {s['path']}: {reason}")
 
 
+_DAMAGED_WORDS = {"invalid_record": "not a valid check-in record"}
+
+
+def _say_damaged(damaged: list[dict[str, Any]]) -> None:
+    """The check-in records that do not hold up, which were left out."""
+    for d in damaged:
+        reason = d["reason"].replace("_", " ")
+        _say(f"damaged   {d['path']}: {_DAMAGED_WORDS.get(d['reason'], reason)}")
+    if len(damaged) == 1:
+        _say("1 check-in record is damaged and was left out: its notes, labels and removals are not read")
+    elif damaged:
+        _say(
+            f"{len(damaged):,} check-in records are damaged and were left out: their notes, labels and "
+            "removals are not read"
+        )
+
+
 def _pdm_init(args: argparse.Namespace) -> int:
     from . import pdm
 
@@ -3437,6 +3454,7 @@ def _pdm_status(args: argparse.Namespace) -> int:
             _say(f"{_PDM_WORDS[f.state]:<10}{f.path}")
         _say_skipped(st.skipped)
         _say(_say_counts(st.counts))
+        _say_damaged(st.damaged_checkins)
     return _pdm_done(args, vault, st.data(), _pdm_partial({"failed": [], "skipped": st.skipped}))
 
 
@@ -3710,6 +3728,7 @@ def _pdm_check(args: argparse.Namespace) -> int:
                     _say(f"  not placed {u['name'] or u['source']} for {whose}: {what}")
         if len(data["projects"]) != 1:
             _say(f"{data['self_contained']:,} of {len(data['projects']):,} projects are self-contained")
+        _say_damaged(data["damaged_checkins"])
     return _pdm_done(args, vault, data, EXIT_PARTIAL if failed else EXIT_OK)
 
 

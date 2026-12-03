@@ -63,6 +63,23 @@ history of every file. The first `status` after an update, or after that file is
 deleted, reads the whole history once to make it again; that can take a minute or two
 on a library of tens of thousands of files.
 
+The check-ins are kept the same way: `.solidseas\vault\checkin-index.json` holds a
+copy of each check-in record, so `log` and `status` read only the check-ins written
+since, however many hourly scans the library has had. It too may be deleted; the next
+command reads every check-in once to make it again.
+
+A check-in record that cannot be read, or that is not a valid record (cut short by a
+crash, or edited by hand), is left out, and `status` and `check` say so at the end:
+
+```text
+damaged   .solidseas/vault/checkins/2026/20260302T101500123456Z-3f9a1c7e2b4d.json: not a valid check-in record
+1 check-in record is damaged and was left out: its notes, labels and removals are not read
+```
+
+Everything else is read as usual. Put the file back from a backup of the library, or
+move it out of the vault if it holds nothing you need. `--json` lists the same
+records under `damaged_checkins`.
+
 ## Check in
 
 ```bash
