@@ -696,6 +696,30 @@ def test_restore_a_deleted_file_and_an_unchanged_one(lib):
     assert result["written"] and result["stored_first"] is None and part.read_text() == "plate one"
 
 
+def test_a_deleted_folder_s_files_keep_their_history(capsys, lib):
+    """A folder deleted with its files: their history can still be read, the folder can
+    be named to status and check-in, which list the files as gone, and a restore puts
+    the folder back with the file."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1043" / "old" / "nut.sldprt"
+    write(part, "nut one")
+    vault.checkin([lib], "first")
+    shutil.rmtree(lib / "Jobs" / "1043")
+    assert [v["number"] for v in vault.log(part)["versions"]] == [1]
+    for folder in (lib / "Jobs" / "1043", lib / "Jobs" / "1043" / "old"):
+        st = vault.status(folder)
+        assert st.counts["gone"] == 2 - (folder.name == "old") and st.skipped == []
+    code, env = run(capsys, "pdm", "status", str(lib / "Jobs" / "1043"))
+    assert code == 0 and check(env, "pdm_result")["status"]["counts"]["gone"] == 2
+    with pytest.raises(InvalidArgumentError):
+        vault.status(lib / "Jobs" / "1099")  # never held a tracked file
+    result = vault.restore(part, "v1")
+    assert result["written"] and part.read_text() == "nut one"
+    assert vault.status(lib / "Jobs" / "1043").counts["gone"] == 1  # the bracket
+    data = vault.checkin([lib / "Jobs" / "1043"], "the bracket went with the folder").data()
+    assert data["counts"]["gone"] == 1 and vault.status().counts["gone"] == 0
+
+
 def test_restore_names_the_version_before_storing_the_current_file(lib):
     vault = pdm.init(lib)
     part = lib / "Jobs" / "1042" / "bracket.sldprt"

@@ -52,7 +52,7 @@ from ..versions import snapstore
 from ..versions.gitrepo import _is_link
 from .check import CheckResult, CopyPlan, check_project, is_toolbox_path, plan_copies
 from .checkins import CheckinFile, valid_relative
-from .vault import _folded
+from .vault import _folded, _make_folders
 
 RECORD_VERSION = 1
 MAX_RECORD_BYTES = 64 << 10
@@ -450,24 +450,6 @@ def _write_record(folder: str, name: str, obj: dict[str, Any]) -> None:
     finally:
         if os.path.lexists(tmp):
             os.remove(tmp)
-
-
-def _make_folders(base: str, parts: list[str]) -> str:
-    """``base`` joined with ``parts``, each folder made when missing; a link or a file on
-    the way is refused."""
-    from .vault import _refuse_link
-
-    cur = base
-    for name in parts:
-        cur = os.path.join(cur, name)
-        _refuse_link(cur, "a folder on the way")
-        try:
-            os.mkdir(cur)
-        except FileExistsError:
-            pass
-        if _is_link(cur) or not os.path.isdir(cur):
-            raise PathRefusedError(f"{cur}: not a folder", detail={"rule": "not_a_folder"})
-    return cur
 
 
 def _subfolder(value: str | None, skip: Callable[[str], bool]) -> list[str]:

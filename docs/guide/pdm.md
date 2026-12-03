@@ -55,7 +55,8 @@ solidseas pdm status D:\CAD\Jobs\1042
 
 `status` lists files that are **new** (no version yet), **changed** since their
 newest version, or **gone**. A file whose size and modified time match its newest
-version is not read at all, so a status of a large library is quick. The newest
+version is not read at all, so a status of a large library is quick. A folder you
+deleted can still be named: its files are listed as gone. The newest
 version of every file is kept in one file, `.solidseas\vault\newest.json`, which
 check-ins and scans keep up to date, so `status` does not have to look through the
 history of every file. The first `status` after an update, or after that file is
@@ -136,6 +137,10 @@ restore never loses work. Without `--as`, the file is replaced by that version. 
 `--as`, the version is written as a new file of that name in the same folder, and an
 existing file of that name is never replaced. Either way the restored file is
 checked in with a note that says which version it came from.
+
+A file you deleted keeps its history, even when its whole folder went with it: `log`
+lists its versions, and `restore` puts it back, making the folder again when it is
+gone.
 
 ## Check that a project holds everything it uses
 

@@ -72,12 +72,12 @@ with the catalog cleared.
 | Command | What it does |
 |---|---|
 | `pdm init FOLDER` | Make FOLDER a library: writes `vault.json` and an empty store. Changes nothing else. |
-| `pdm status [PATH]` | Tracked files that are new, changed since their newest version, or gone, for the library, a project or a folder. |
+| `pdm status [PATH]` | Tracked files that are new, changed since their newest version, or gone, for the library, a project or a folder. A deleted folder can be named while the vault holds files below it: they are gone. |
 | `pdm checkin PATH... -m NOTE [--revision R] [--state S] [--list-unchanged]` | Store a version of each changed file under PATH and write one check-in record (section 3). Unchanged files are counted and not stored again; `--list-unchanged` lists them in the output. Nothing is written when nothing changed and no label is given. |
 | `pdm scan [PATH]` | Store a version of every changed tracked file, as an automatic check-in with no note. Safe to run on a schedule. |
 | `pdm log FILE` | The file's versions, newest first, each with the note of the check-in that stored it and its revision and state labels (section 3). Git history is included when the file sits in a Git repository. |
 | `pdm show FILE VERSION` and `pdm diff FILE A B` | One version's facts, or what changed between two (`docs/VERSIONS.md` 5 and 6). |
-| `pdm restore FILE VERSION [--as NAME]` | Put a version back. The current file is stored as a version first. Without `--as` it replaces the file. With `--as` it writes a new file in the same folder; a name that starts with a dot is allowed, a name the vault never tracks (`._x`, or any dot name with `skip_hidden`) is refused. |
+| `pdm restore FILE VERSION [--as NAME]` | Put a version back. The current file is stored as a version first. Without `--as` it replaces the file. With `--as` it writes a new file in the same folder; a name that starts with a dot is allowed, a name the vault never tracks (`._x`, or any dot name with `skip_hidden`) is refused. A folder deleted with the file is made again. |
 | `pdm check [PROJECT]` | References that leave the project, are missing, or are ambiguous (section 5). |
 | `pdm projects [PATH] [-s TEXT] [--limit N]` | The projects, most recently worked on first (the newest change to one of their files; a check-in does not count), with their file count and how many files changed since their newest version. `-s` keeps those whose name, section or path match every word, in any order, letters may be left out, best first (`pdm.search`). The viewer's Projects view shows the same. |
 | `pdm library ...` | `candidates`, `add`, `list`, `use`, `updates`, `update`, `edit` (section 6). |

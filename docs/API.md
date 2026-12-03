@@ -5176,8 +5176,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 - **Status.** A file whose size and modification time equal its newest version's is
   unchanged and not read; any other is hashed (`hashed` counts them). A file gone since
   its newest version stays `gone` until a check-in that covers it records it removed.
-  The newest version of each file comes from `.solidseas/vault/newest.json`, a cache
-  the vault keeps up to date as it stores versions and checks against the store's marks
+  A folder that is gone may be named while the vault holds files below it; they are
+  `gone`. The newest version of each file comes from `.solidseas/vault/newest.json`, a
+  cache the vault keeps up to date as it stores versions and checks against the store's marks
   (`docs/VERSIONS.md` 4.5), so a status reads the records only of the files whose
   versions changed since. It is rebuilt from the records when it is missing or does not
   hold up, and may be deleted at any time.
@@ -5199,9 +5200,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   replaced through a temporary name and a rename; with it, the version is written as a
   new file in the same folder, and an existing name, link or not, is `output_refused`.
   `as_name` may start with a dot; a name the vault never tracks (a tool's, `._x`, or
-  any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A file that
-  changes meanwhile is `busy`, rule `file_changing`. The restored file is
-  checked in with a note naming the version.
+  any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A folder deleted
+  with the file is made again. A file that changes meanwhile is `busy`, rule
+  `file_changing`. The restored file is checked in with a note naming the version.
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
   folder), with the library section as the library folder. A path in the library
