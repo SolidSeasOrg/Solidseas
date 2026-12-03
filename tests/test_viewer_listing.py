@@ -720,6 +720,100 @@ def test_a_stored_preview_that_does_not_decode_is_said_so_and_an_answer_out_of_s
         listingjobs.details({**params, "nested": ["a"] * 17})
 
 
+# --------------------------------------------------------------------------- one folder index
+def test_the_workers_share_the_folder_index_the_first_one_to_need_it_made(tmp_path, monkeypatch):
+    """Each listing worker indexed the opened folder for reference resolution itself, so on
+    a file share the first assembly each one read walked the whole folder again (bead
+    SolidSeas-tcu1). The first worker to walk it writes the index to the file the pool
+    names for the folder, and another reads it there instead of walking. A file that is
+    not an index of that folder, or is too long, is not taken: that worker walks."""
+    from solidseas.resolve import gateway as gateway_mod
+    from solidseas_app.viewer import listingjobs
+
+    walks: list[str] = []
+    real = gateway_mod._Walk
+
+    def walk(*args, **kwargs):
+        walks.append(args[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gateway_mod, "_Walk", walk)
+    folder = _folder(tmp_path, 1)
+    shared = tmp_path / "pool" / "index.json"
+    shared.parent.mkdir()
+    params = {
+        "path": str(folder / "group0" / "o16_asm_features.SLDASM"),
+        "folder": str(folder),
+        "within": str(folder),
+        "cache_key": "one",
+        "index_file": str(shared),
+        "sections": ["references", "bom"],
+    }
+
+    taken: list[str] = []
+    take = listingjobs._take_shared
+
+    def take_shared(kept, root):
+        taken.append(root.path)
+        return take(kept, root)
+
+    monkeypatch.setattr(listingjobs, "_take_shared", take_shared)
+
+    def read_as_another_worker(**more) -> list:
+        monkeypatch.setattr(listingjobs, "_index", None)  # a worker that has kept no index
+        data, _ = listingjobs.details({**params, **more})
+        return [(name, section["ok"], section.get("data")) for name, section in data["sections"]]
+
+    first = read_as_another_worker()
+    assert all(ok for _, ok, _ in first) and len(walks) == 1 and shared.is_file()
+    assert json.loads(shared.read_text(encoding="utf-8"))["root"] == os.path.abspath(folder)
+    part = read_as_another_worker(path=str(folder / "group0" / "o02_boxA.SLDPRT"))
+    assert all(ok for _, ok, _ in part) and taken == [str(folder)]  # a part needs no index: not read
+    same = read_as_another_worker() == first
+    assert same and len(walks) == 1, "the second worker walked the folder, or read it otherwise"
+    assert len(taken) == 2
+    listingjobs.details(params)  # the same worker again: its own index, nothing read or written
+    assert len(walks) == 1 and len(taken) == 2
+    shared.write_text('{"version": 1}', encoding="utf-8")  # not an index of the folder
+    same = read_as_another_worker() == first
+    assert same and len(walks) == 2
+    assert json.loads(shared.read_text(encoding="utf-8"))["folders"]  # written again, whole
+    monkeypatch.setattr(listingjobs, "MAX_INDEX_BYTES", 100)  # longer than a worker reads
+    same = read_as_another_worker() == first
+    assert same and len(walks) == 3
+    monkeypatch.setattr(listingjobs, "MAX_INDEX_BYTES", 64 << 20)
+    shared.unlink()
+    params.pop("index_file")  # the window names no file: each worker keeps its own, as before
+    read_as_another_worker()
+    assert len(walks) == 4 and not shared.exists()
+
+
+def test_the_pool_names_one_private_index_file_a_folder_and_removes_them_as_it_closes(tmp_path):
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.listingpool import ListingPool
+
+    folder = _folder(tmp_path, 1)
+    asm = str(folder / "group0" / "o16_asm_features.SLDASM")
+    pool = ListingPool(workers=2)
+    try:
+        assert pool.index_file(None) is None
+        one = pool.index_file("folder-1")
+        assert one == pool.index_file("folder-1") and not os.path.exists(one)
+        if sys.platform != "win32":
+            assert os.stat(os.path.dirname(one)).st_mode & 0o777 == 0o700  # this user's alone
+        for _ in range(3):  # both workers read it: the first to need the index writes it
+            sections = dict(reading.read_document_pooled(asm, str(folder), pool, cache_key="folder-1"))
+            assert all(s["ok"] for s in sections.values())
+        other = reading.read_section_pooled("bom", asm, str(folder), "Lite", pool, cache_key="folder-1")
+        assert other["ok"] and os.path.isfile(one)
+        two = pool.index_file("folder-2")  # a folder opened again: the old index goes
+        assert two != one and not os.path.exists(one) and os.path.dirname(two) == os.path.dirname(one)
+    finally:
+        pool.close()
+    assert not os.path.exists(os.path.dirname(one))
+    assert pool.index_file("folder-3") is None  # closed: no new folder
+
+
 # --------------------------------------------------------------------------- exports
 VIRTUAL = "VirtualComp/Part12-sldprt"  # o16's virtual part, a nested document
 

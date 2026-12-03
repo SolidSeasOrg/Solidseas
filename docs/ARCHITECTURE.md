@@ -528,7 +528,12 @@ on Windows unable to start a process of their own), which draw each thumbnail
 too; the details
 panel reads the selected document there as well (`viewer.listingjobs.details`,
 the folder index for reference resolution kept in the worker until the window
-opens a folder again), and the worker draws the preview it shows, so the window
+opens a folder again; the first worker to walk the folder writes the index, as
+`FolderIndex.to_data`, to a file in a private folder the pool makes in the
+temporary folder and removes when it closes, and the others read it with
+`FolderIndex.from_data`, bounded to 64 MiB and checked, when a resolution first
+needs it, instead of walking the folder again), and the worker draws the
+preview it shows, so the window
 parses no document and decodes no image a document stores. Export Parasolid
 and Export Preview Image run there too (`viewer.listingjobs.export`, 120 s a
 call): the worker opens the document and writes the files through the write

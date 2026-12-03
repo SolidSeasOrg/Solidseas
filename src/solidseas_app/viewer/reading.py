@@ -317,6 +317,13 @@ FIRST_SECTIONS = ("summary", "preview", "components")
 LATER_SECTIONS = ("references", "bom", "paths")
 
 
+def _index_file(pool, cache_key: str | None) -> str | None:
+    """The file in which ``pool``'s workers share the folder index of ``cache_key``
+    (:meth:`.listingpool.ListingPool.index_file`), or None: each worker then keeps its own."""
+    name = getattr(pool, "index_file", None)
+    return name(cache_key) if name is not None and cache_key is not None else None
+
+
 def _pooled(pool, params: dict[str, Any], names: tuple[str, ...], timeout: float | None):
     """The sections the details job (:func:`.listingjobs.details`) read in a worker of
     ``pool``, as :func:`read_sections` yields them, or the error section of a call that
@@ -383,7 +390,9 @@ def read_document_pooled(
     Preview tab, and ``bytes`` the stored image's length. A first call that fails is the
     ``open`` section's error; a later one that fails is the error of each of its sections.
     ``cache_key`` names the folder index a worker keeps between documents: a new key (a
-    folder opened again) makes it index the folder again."""
+    folder opened again) makes it index the folder again. The pool's workers share that
+    index through the file the pool names for the key (:func:`_index_file`), so one walk
+    of the folder serves them all."""
     from .listingpool import DETAILS_SECONDS
 
     params = {
@@ -393,6 +402,7 @@ def read_document_pooled(
         "nested": list(nested),
         "outside": outside,
         "cache_key": cache_key,
+        "index_file": _index_file(pool, cache_key),
     }
     for names, timeout in ((FIRST_SECTIONS, None), (LATER_SECTIONS, DETAILS_SECONDS)):
         if cancelled():
@@ -440,6 +450,7 @@ def read_section_pooled(
         "nested": list(nested),
         "outside": outside,
         "cache_key": cache_key,
+        "index_file": _index_file(pool, cache_key),
         "configuration": configuration,
     }
     got = _pooled(pool, params, (name,), DETAILS_SECONDS if name == "bom" else None)
