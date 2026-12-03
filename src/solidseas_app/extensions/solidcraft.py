@@ -9,9 +9,13 @@ extension's helper (:func:`solidseas_app.extensions.start_helper` with
 cap, a timeout on every call), lists its tools under :data:`PREFIX`, and passes each call
 on. Its files stay in one folder of SolidSeas' own, :func:`workspace`: SolidCraft is
 started with that folder alone (``--allow-path``) and refuses the rest, and every path a
-call names is checked here first too, so SolidCraft never reads or writes beside a
-SOLIDWORKS file. ``crash_reports``, which can show paths from anywhere on the PC, is not
-listed.
+call names is checked here first too (:func:`check_paths`), so SolidCraft never reads or
+writes beside a SOLIDWORKS file. ``crash_reports``, which can show paths from anywhere on
+the PC, is not listed, and no call may run a command of :data:`REFUSED_COMMANDS` through
+``execute`` or ``batch`` (:func:`check_commands`): SolidCraft reads its crash reports and
+the designs its own window autosaved outside the folders it is given, and names their
+paths. While the machine policy ``DisableImages`` is set, ``screenshot`` is refused and
+no picture in an answer reaches the chat.
 
 That folder is under the person's profile, so its path holds their Windows user name, and
 no path of this computer goes to the chat's model (``docs/MCP.md``). The chat names the
@@ -43,6 +47,12 @@ from . import data_dir, read_state, start_helper
 PREFIX = "solidcraft_"
 LEFT_OUT = frozenset({"crash_reports"})
 PATH_KEYS = ("path", "in", "out", "file", "directory", "folder")
+# Commands outside the folders SolidCraft is given: the PC's crash reports (``diagnostics.``)
+# and the designs SolidCraft's own window autosaved (``doc.recovery_list``, ``doc.recover``,
+# ``doc.recovery_discard``), which name paths anywhere and can reopen a design at its own
+# path. Matched as the id's start, in any case.
+REFUSED_COMMANDS = ("diagnostics.", "doc.recover")
+NO_PICTURES = "Set by your administrator: pictures are not sent, so SolidCraft takes no screenshot."
 CALL_SECONDS = 600.0
 PLACEHOLDER = "%SOLIDCRAFT%"
 PROFILE = "%USERPROFILE%"
@@ -54,6 +64,9 @@ check with solidcraft_measure and solidcraft_screenshot. Its files stay in one f
 it the same way. It never opens or changes a SOLIDWORKS file."""
 _PLACEHOLDER = re.compile(re.escape(PLACEHOLDER) + r"(?=$|[\\/])", re.IGNORECASE)
 _SEPARATORS = re.compile(r"[\\/]+")
+# A value that names a place on a drive or a share, whatever its key: a drive letter, or a
+# leading slash or backslash in any number.
+_PATH_LIKE = re.compile(r"[A-Za-z]:|[\\/]")
 _KEPT = frozenset({"data", "blob", "mimeType"})  # an image's or a file's bytes, and its type
 
 
@@ -174,9 +187,11 @@ def _inside(path: str, folder: str) -> bool:
 
 def check_paths(args: Mapping[str, Any], folder: str) -> None:
     """Refuse a call that names a file outside ``folder`` (a network path, a relative one,
-    or one that leads out through ``..`` or a link): every value of a path's key, and any
-    other value that starts with the folder, as :func:`expand` writes one. The refusal
-    names the key and :data:`PLACEHOLDER`, never the folder's path."""
+    or one that leads out through ``..`` or a link): every value of a path's key, any
+    other value that starts with the folder, as :func:`expand` writes one, and any value
+    under any key that starts as a path on a drive or a share does (a font file, a
+    recovery folder). The refusal names the key and :data:`PLACEHOLDER`, never the
+    folder's path."""
     base = os.path.normcase(folder)
 
     def walk(value: Any, key: str = "") -> None:
@@ -187,7 +202,9 @@ def check_paths(args: Mapping[str, Any], folder: str) -> None:
             for v in value:
                 walk(v, key)
         elif isinstance(value, str) and (
-            key.lower() in PATH_KEYS or os.path.normcase(value).startswith(base)
+            key.lower() in PATH_KEYS
+            or os.path.normcase(value).startswith(base)
+            or _PATH_LIKE.match(value.lstrip())
         ):
             if value.startswith(("\\\\", "//")) or not _inside(value, folder):
                 raise Refused(
@@ -196,6 +213,42 @@ def check_paths(args: Mapping[str, Any], folder: str) -> None:
                 )
 
     walk(args)
+
+
+def check_commands(args: Mapping[str, Any]) -> None:
+    """Refuse a call that would run one of :data:`REFUSED_COMMANDS`, named as a
+    ``command`` at any depth (``execute``, and each step of ``batch``)."""
+
+    def walk(value: Any) -> None:
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                if str(k).lower() == "command" and isinstance(v, str):
+                    command = v.strip().lower()
+                    if command.startswith(REFUSED_COMMANDS):
+                        raise Refused(
+                            f"SolidSeas does not run SolidCraft's {command[:64]!r}: its crash reports "
+                            "and autosaved designs are outside SolidCraft's folder"
+                        )
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+
+    walk(args)
+
+
+def _without_pictures(content: list) -> list:
+    """``content`` with each picture (an image, or a resource of an image type) put as
+    :data:`NO_PICTURES` instead."""
+
+    def picture(item: Any) -> bool:
+        if not isinstance(item, Mapping):
+            return False
+        resource = item.get("resource")
+        kind = str(resource.get("mimeType") or "") if isinstance(resource, Mapping) else ""
+        return item.get("type") == "image" or kind.lower().startswith("image/")
+
+    return [{"type": "text", "text": NO_PICTURES} if picture(c) else c for c in content]
 
 
 class SolidCraft:
@@ -238,14 +291,22 @@ class SolidCraft:
         """Pass the call on, its paths given the folder in place of :data:`PLACEHOLDER` and
         checked; SolidCraft's result (text and images) as it gave it, but for the folder and
         the profile, which it names by their placeholders (:func:`shown`)."""
+        from solidseas import policy
+
         if not name.startswith(PREFIX) or name[len(PREFIX) :] in LEFT_OUT:
             raise Refused(f"no SolidCraft tool {name[:64]!r}")
+        no_pictures = policy.current().images_disabled
+        if no_pictures and name[len(PREFIX) :] == "screenshot":
+            raise Refused(NO_PICTURES)
+        check_commands(args)
         args = expand_paths(args, self.folder)
         check_paths(args, self.folder)
         result = self._running().call(name[len(PREFIX) :], args, timeout=CALL_SECONDS)
         content = result.get("content")
         if not isinstance(content, list):
             raise Refused("SolidCraft gave no answer to show")
+        if no_pictures:
+            content = _without_pictures(content)
         return {"content": shown(content, self.folder), "isError": bool(result.get("isError"))}
 
     def close(self) -> None:
@@ -367,10 +428,13 @@ def _start_helper(folder: str) -> Any:
 __all__ = [
     "INSTRUCTIONS",
     "LEFT_OUT",
+    "NO_PICTURES",
     "PLACEHOLDER",
     "PREFIX",
+    "REFUSED_COMMANDS",
     "Refused",
     "SolidCraft",
+    "check_commands",
     "check_paths",
     "expand",
     "expand_paths",

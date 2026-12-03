@@ -40,6 +40,9 @@ while the project takes shape.
 - A preview stored as a 256-colour bitmap, as some SOLIDWORKS files keep it, now comes back as a PNG from the `preview` tool of `solidseas mcp` and wherever else SolidSeas converts a stored bitmap itself, instead of being reported as no picture.
 - `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
 - The MCP guide said the CAD Bridge program had to sit beside the viewer. It now comes as the CAD Bridge extension package.
+- SolidCraft's tools in the chat no longer reach SolidCraft's crash reports or the designs SolidCraft's own window autosaved. `execute` and `batch` refuse `diagnostics.*` and `doc.recover*` commands: SolidCraft reads both outside the folder it is given, and they named paths anywhere on the PC, could delete reports and autosaves, and could reopen a design at its own path. A path in any argument, not only the usual path arguments, is now checked against SolidCraft's folder.
+- Under the machine policy DisableImages, SolidCraft's `screenshot` tool is refused and no picture from SolidCraft reaches the chat, as for SolidSeas' own pictures.
+- Save Animation works when the path of SolidSeas' data folder holds a % sign, as a Windows user name may.
 
 ### Security
 

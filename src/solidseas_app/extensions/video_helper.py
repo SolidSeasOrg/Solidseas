@@ -98,7 +98,9 @@ def encode(args: dict) -> dict:
         raise Refused(f"{name} is already there")
     ffmpeg = ffmpeg_path()
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-n", "-framerate", str(fps)]
-    command += ["-i", os.path.join(frames, FRAME_PATTERN)]
+    # ffmpeg reads the input as a pattern, in which a % of the folder's own (a Windows user
+    # name may have one) must be written %%.
+    command += ["-i", os.path.join(frames.replace("%", "%%"), FRAME_PATTERN)]
     if fmt == "gif":
         encoder = "gif"
         command += ["-filter_complex", "[0:v]split[a][b];[a]palettegen[p];[b][p]paletteuse", "-loop", "0"]

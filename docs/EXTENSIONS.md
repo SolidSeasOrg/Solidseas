@@ -339,7 +339,11 @@ included. So the assistant can model, measure and export new parts without SOLID
 SolidCraft's files stay in one folder of SolidSeas' own (`SolidCraft` in SolidSeas' data
 folder): SolidCraft is started with that folder alone and refuses the rest, and SolidSeas
 refuses first any call that names a path outside it, so SolidCraft never reads or writes beside
-a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC.
+a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC,
+and no `execute` or `batch` call may run a `diagnostics.*` command (the same crash reports) or
+a `doc.recover*` one (the designs SolidCraft's own window autosaved, at their own paths):
+SolidCraft reads both outside the folders it is given. While the machine policy
+`DisableImages` is set, `screenshot` is refused and no picture in an answer reaches the chat.
 The folder's path holds the person's user name, so the chat knows it only as `%SOLIDCRAFT%`,
 which SolidSeas expands in a call's arguments and writes back in place of the folder (and
 `%USERPROFILE%` in place of the profile) in SolidCraft's tools and answers; a failure reaches
