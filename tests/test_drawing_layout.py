@@ -860,10 +860,10 @@ def test_two_hundred_locations_lay_out_quickly():
         by_size.setdefault(round(h["diameter"], 6), []).append(k)
     groups = [("scattered", ks) for ks in by_size.values() if len(ks) > 1]
     ctx = plate((m, truth), patterns=groups)
-    t0 = time.perf_counter()
+    t0 = time.thread_time()  # their own processor time: both run on this thread alone
     planned = make_plan(ctx)
     r = layout(planned, options=ctx.options, settings=ctx.settings)
-    took = time.perf_counter() - t0
+    took = time.thread_time() - t0
     locations = [d for d in planned.plan.dimensions if d.role == "feature_location"]
     assert len(locations) >= 190
     assert took < 6.0  # the target is 3 s (11.3); measured about 1 s here

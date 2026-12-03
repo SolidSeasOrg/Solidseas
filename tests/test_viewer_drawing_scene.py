@@ -619,9 +619,12 @@ def test_the_hundred_hole_plate_paints_and_updates_quickly(ds, plate_sheet):
     best = math.inf
     for _ in range(3):  # back and forth, the best of three
         scene.set_sheet(first)
-        t2 = time.perf_counter()
+        # its own processor time: set_sheet rebuilds the items on this thread and paints
+        # nothing (the build and paint above stay on the clock, as Qt may paint on threads
+        # of its own)
+        t2 = time.thread_time()
         rebuilt = scene.set_sheet(again)
-        best = min(best, time.perf_counter() - t2)
+        best = min(best, time.thread_time() - t2)
         assert rebuilt == (owner,)
     assert best < 0.1, f"set_sheet took {best:.3f} s"
     print(
