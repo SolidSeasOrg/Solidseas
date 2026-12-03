@@ -5,12 +5,16 @@
 * :func:`details` reads sections of the details panel for the SOLIDWORKS document the
   person selects (:func:`.reading.read_sections`), and draws its preview at the
   Preview tab's size.
+* :func:`export` writes File > Export Parasolid's or Export Preview Image's files for
+  that document (:func:`.reading.export_parasolid`, :func:`.reading.export_preview`)
+  and answers what it wrote, never the files' bytes.
 
 Each job runs in a :class:`solidseas.workers.WorkerPool` worker: a process of its own,
 below normal priority, with a memory cap and a deadline, that answers in JSON and at
 most one binary frame. A listed document is opened as the library's own jobs open one
 (:func:`solidseas.jobs.listing_entry`), and the selected one read-only within the
-folder the window names (:func:`.reading.opened`), as the details panel always read it.
+folder the window names (:func:`.reading.opened`), as the details panel always read it
+and the exports always opened it.
 
 This module imports Qt, to draw the images, and a worker imports every module of its
 job table as it starts, before it says it is ready: a pool started ahead of the first
@@ -103,6 +107,15 @@ def _folder_index(key: str | None):
     return _index[1]
 
 
+def _nested(params: dict[str, Any]) -> list[str]:
+    nested = _param(params, "nested", (list,), [])
+    if len(nested) > MAX_NESTED or not all(isinstance(n, str) for n in nested):
+        raise InvalidArgumentError(
+            f"nested is a list of at most {MAX_NESTED} stream names", detail={"parameter": "nested"}
+        )
+    return nested
+
+
 def details(params: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
     """``sections`` (of :data:`.reading.SECTIONS`; every one by default) of the details
     panel for the SOLIDWORKS document at ``path``, opened within ``within`` (``nested``,
@@ -121,11 +134,7 @@ def details(params: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
     path = _param(params, "path", (str,), required=True)
     folder = _param(params, "folder", (str,), required=True)
     within = _param(params, "within", (str,), required=True)
-    nested = _param(params, "nested", (list,), [])
-    if len(nested) > MAX_NESTED or not all(isinstance(n, str) for n in nested):
-        raise InvalidArgumentError(
-            f"nested is a list of at most {MAX_NESTED} stream names", detail={"parameter": "nested"}
-        )
+    nested = _nested(params)
     names = _param(params, "sections", (list,), list(reading.SECTIONS))
     if not names or not all(isinstance(n, str) and n in reading.SECTIONS for n in names):
         raise InvalidArgumentError(
@@ -156,4 +165,31 @@ def details(params: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
     return {"sections": out}, image
 
 
-__all__ = ["details", "entries"]
+def export(params: dict[str, Any]) -> dict[str, Any]:
+    """File > Export Parasolid (``kind`` ``parasolid``, with ``text`` the ``.x_t`` files
+    too) or Export Preview Image (``preview``) of the SOLIDWORKS document at ``path``,
+    opened within ``within`` (``nested`` as for :func:`details`), written here into
+    ``out_dir`` through the command line's write guards, with ``folder`` the opened folder
+    they keep out of and an existing file replaced only with ``overwrite``
+    (:func:`.reading.export_parasolid`, :func:`.reading.export_preview`).
+
+    Answers the ``parasolid_result`` or ``file_written`` data. The files are written here,
+    not sent: a stored preview may inflate to 256 MiB and a body to 1 GiB, which would
+    otherwise cross the pipe and sit in the window's memory."""
+    from . import reading
+
+    kind = _param(params, "kind", (str,), required=True)
+    if kind not in reading.EXPORTS:
+        raise InvalidArgumentError("kind is parasolid or preview", detail={"parameter": "kind"})
+    path = _param(params, "path", (str,), required=True)
+    folder = _param(params, "folder", (str,), required=True)
+    out_dir = _param(params, "out_dir", (str,), required=True)
+    overwrite = _param(params, "overwrite", (bool,), False)
+    where = {"within": _param(params, "within", (str,), required=True), "nested": tuple(_nested(params))}
+    if kind == "parasolid":
+        text = _param(params, "text", (bool,), False)
+        return reading.export_parasolid(path, folder, out_dir, text=text, overwrite=overwrite, **where)
+    return reading.export_preview(path, folder, out_dir, overwrite=overwrite, **where)
+
+
+__all__ = ["details", "entries", "export"]

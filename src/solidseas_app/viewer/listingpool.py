@@ -26,7 +26,9 @@ read again alone, so a bad file costs its own entry only.
 
 The details panel reads the SOLIDWORKS document the person selects in these workers
 too (:data:`DETAILS_JOB`, :func:`.reading.read_document_pooled`), each read by itself:
-a call waits only for the batches already waiting for a worker.
+a call waits only for the batches already waiting for a worker. So do File > Export
+Parasolid and Export Preview Image (:data:`EXPORT_JOB`, :func:`.reading.export_pooled`):
+the worker opens the document and writes the files, and answers only what it wrote.
 
 The window starts the pool once it shows (:meth:`ListingPool.start`, in a thread of
 its own, so the window never waits for it), and it ends with the window. Each worker
@@ -48,13 +50,19 @@ from .modelpool import MEMORY_MB, TIMEOUT_S, ModelPool
 
 JOB = "viewer_listing_entries"
 DETAILS_JOB = "viewer_document_details"
+EXPORT_JOB = "viewer_document_export"
 JOBS = {  # not imported here: the workers import them
     JOB: "solidseas_app.viewer.listingjobs:entries",
     DETAILS_JOB: "solidseas_app.viewer.listingjobs:details",
+    EXPORT_JOB: "solidseas_app.viewer.listingjobs:export",
 }
 # The deadline of a details call that reads an assembly's references and BOM, which open
 # other files: the REST service's for a BOM. Every other call has the pool's.
 DETAILS_SECONDS = 120.0
+# An export's deadline: a large part's .x_t is written as text, which takes longer than
+# reading it. The window had none for an export before it ran here.
+EXPORT_SECONDS = 120.0
+EXPORT_ANSWER_BYTES = 1 << 20  # what an export answers is a list of the files it wrote
 WORKERS = max(2, min(4, (os.cpu_count() or 2) // 2))
 BATCH = 4  # documents a worker reads at once
 MAX_BATCH = 16
@@ -150,10 +158,17 @@ class ListingPool:
     def worker_pids(self) -> list[int]:
         return self.pool.worker_pids()
 
-    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None) -> WorkerResult:
+    def call(
+        self,
+        job: str,
+        params: dict[str, Any],
+        *,
+        timeout: float | None = None,
+        max_result_bytes: int | None = None,
+    ) -> WorkerResult:
         """Run ``job`` in a worker by itself (:meth:`.ModelPool.call`): the details panel's
-        reads (:data:`DETAILS_JOB`)."""
-        return self.pool.call(job, params, timeout=timeout)
+        reads (:data:`DETAILS_JOB`) and the exports (:data:`EXPORT_JOB`)."""
+        return self.pool.call(job, params, timeout=timeout, max_result_bytes=max_result_bytes)
 
     def start(self) -> threading.Thread:
         """Start the workers now, in a thread of their own, unless they run: what the first
@@ -251,6 +266,9 @@ __all__ = [
     "BATCH",
     "DETAILS_JOB",
     "DETAILS_SECONDS",
+    "EXPORT_ANSWER_BYTES",
+    "EXPORT_JOB",
+    "EXPORT_SECONDS",
     "JOB",
     "JOBS",
     "WORKERS",

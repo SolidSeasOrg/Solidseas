@@ -123,16 +123,28 @@ def workers_not_started(error: dict[str, Any] | None) -> str | None:
     return str(error.get("reader_message") or "").strip() or "no reason was given"
 
 
+def _reason(reason: str) -> str:
+    """The reason as it goes in brackets in a sentence: at most :data:`_REASON_CHARS`."""
+    if len(reason) > _REASON_CHARS:
+        return reason[: _REASON_CHARS - 3].rstrip() + "..."
+    return reason[:-1] if reason.endswith(".") else reason
+
+
 def workers_not_started_text(reason: str) -> str:
     """The status line's sentence when a listing's documents were not read because the
     worker processes that read them did not start, with the ``reason``."""
-    if len(reason) > _REASON_CHARS:
-        reason = reason[: _REASON_CHARS - 3].rstrip() + "..."
-    elif reason.endswith("."):
-        reason = reason[:-1]
     return (
-        f"Documents could not be read: the worker processes that read them did not start ({reason}). "
-        "SolidSeas tries again 30 s later; press F5 then to list the folder again."
+        "Documents could not be read: the worker processes that read them did not start "
+        f"({_reason(reason)}). SolidSeas tries again 30 s later; press F5 then to list the folder again."
+    )
+
+
+def export_not_started_text(reason: str) -> str:
+    """What Export Parasolid and Export Preview Image say when the worker processes that
+    open the document did not start, with the ``reason``."""
+    return (
+        "Nothing was written: the worker processes that read documents did not start "
+        f"({_reason(reason)}). SolidSeas tries to start them again 30 seconds later; export again then."
     )
 
 

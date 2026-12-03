@@ -718,3 +718,261 @@ def test_a_stored_preview_that_does_not_decode_is_said_so_and_an_answer_out_of_s
         listingjobs.details({**params, "sections": ["preview", "everything"]})
     with pytest.raises(Exception, match="nested"):
         listingjobs.details({**params, "nested": ["a"] * 17})
+
+
+# --------------------------------------------------------------------------- exports
+VIRTUAL = "VirtualComp/Part12-sldprt"  # o16's virtual part, a nested document
+
+
+def _export_params(folder: Path, path: Path, out: Path, kind: str, **more) -> dict:
+    return {
+        "kind": kind,
+        "path": str(path),
+        "folder": str(folder),
+        "within": str(folder),
+        "out_dir": str(out),
+        "overwrite": False,
+        **more,
+    }
+
+
+def test_the_export_job_writes_the_files_and_an_answer_out_of_shape_is_refused(tmp_path):
+    """Export Parasolid and Export Preview Image as a listing worker runs them (bead
+    SolidSeas-d6qx): the worker writes the files and answers what it wrote, never their
+    bytes; the window takes only an answer that names files of the document, of the kinds
+    it asked for, in the folder it chose."""
+    from solidseas.errors import OutputRefusedError
+    from solidseas_app.viewer import listingjobs, reading
+
+    folder = _folder(tmp_path, 1)
+    part = folder / "group0" / "o02_boxA.SLDPRT"
+    out = tmp_path / "out"
+    data = listingjobs.export(_export_params(folder, part, out, "parasolid", text=True))
+    answer = json.loads(json.dumps(data))
+    assert reading._export_answer("parasolid", answer, str(out), "o02_boxA", text=True) == answer
+    assert sorted(w["kind"] for w in answer["written"]) == ["x_b", "x_t"]
+    assert all(os.path.getsize(w["output"]) == w["bytes"] > 0 for w in answer["written"])
+    assert reading._export_answer("parasolid", answer, str(out), "o02_boxA", text=False) is None
+    shot = listingjobs.export(_export_params(folder, part, out, "preview"))
+    assert Path(shot["output"]).read_bytes()[:8] == PNG and Path(shot["output"]).parent == out
+    assert reading._export_answer("preview", shot, str(out), "o02_boxA", text=False) == shot
+    with pytest.raises(OutputRefusedError):  # an existing file is replaced only when asked
+        listingjobs.export(_export_params(folder, part, out, "preview"))
+    with pytest.raises(OutputRefusedError):  # never inside the opened folder
+        listingjobs.export(_export_params(folder, part, folder / "x", "preview", overwrite=True))
+    asm = folder / "group0" / "o16_asm_features.SLDASM"
+    virtual = listingjobs.export(_export_params(folder, asm, out, "parasolid", nested=[VIRTUAL]))
+    assert virtual["written"] and all(
+        os.path.basename(w["output"]).startswith("o16_asm_features_Part12-sldprt") for w in virtual["written"]
+    )
+    for key, bad in (("kind", "step"), ("nested", ["a"] * 17), ("overwrite", "yes"), ("out_dir", None)):
+        with pytest.raises(Exception, match=key):
+            listingjobs.export({**_export_params(folder, part, out, "preview"), key: bad})
+
+    # A worker's answer is data: what does not say it wrote files of this document in the
+    # folder chosen is refused, never shown.
+    one = answer["written"][0]
+    name = os.path.basename(one["output"])
+    for written in (
+        [{**one, "output": str(tmp_path / name)}],  # outside the folder chosen
+        [{**one, "output": str(out / ("other" + name))}],  # not this document's
+        [{**one, "kind": "p_b"}],
+        [{**one, "bytes": -1}],
+        [{**one, "bytes": True}],
+        ["x"],
+        "x",
+    ):
+        changed = {**answer, "written": written}
+        assert reading._export_answer("parasolid", changed, str(out), "o02_boxA", text=True) is None
+    for changed in ({**answer, "problems": [{"error": 3}]}, {**answer, "bodies": -1}, []):
+        assert reading._export_answer("parasolid", changed, str(out), "o02_boxA", text=True) is None
+    for preview in (
+        {**shot, "output": str(tmp_path / "o02_boxA.png")},
+        {**shot, "output": str(out / "o02_boxA.exe")},
+        {**shot, "width": "wide"},
+        {**shot, "bytes": None},
+        {**shot, "mime": 5},
+        [],
+    ):
+        assert reading._export_answer("preview", preview, str(out), "o02_boxA", text=False) is None
+
+
+def _messages(monkeypatch, out: Path) -> list[tuple[str, str]]:
+    """The export dialog answered with ``out``, and the messages the window shows, recorded."""
+    from solidseas_app.viewer import window as window_module
+
+    shown: list[tuple[str, str]] = []
+
+    def show(_parent, _icon, title: str, text: str) -> None:
+        shown.append((title, text))
+
+    monkeypatch.setattr(window_module, "show_message", show)
+    monkeypatch.setattr(_Dialog, "folder_text", str(out))
+    monkeypatch.setattr(window_module, "ExportDialog", _Dialog)
+    return shown
+
+
+class _Dialog:
+    """The export dialog, answered with :attr:`folder_text`, Overwrite off and .x_t ticked."""
+
+    folder_text = ""
+
+    def __init__(self, *args, **kwargs) -> None:
+        folder = self.folder_text
+        self.folder = type("Line", (), {"text": lambda _self: folder})()
+        self.overwrite = type("Box", (), {"isChecked": lambda _self: False})()
+        self.text = type("Box", (), {"isChecked": lambda _self: True})()
+
+    def exec(self):
+        from solidseas_app.viewer.window import QDialog
+
+        return QDialog.DialogCode.Accepted
+
+
+class _Recording:
+    """The window's listing workers, each call's job recorded."""
+
+    def __init__(self, real) -> None:
+        self.real = real
+        self.jobs: list[str] = []
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def call(self, job, params, **kwargs):
+        self.jobs.append(job)
+        return self.real.call(job, params, **kwargs)
+
+
+def test_export_parasolid_and_preview_run_in_the_listing_workers_never_in_the_window(
+    app, tmp_path, monkeypatch
+):
+    """Nothing in the window's process opens the document: the in-process reads fail the
+    test if they are called (security review, finding 73). The dialogs and messages are
+    the ones the window always showed, a refusal in the worker included."""
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.listingpool import EXPORT_JOB
+    from solidseas_app.viewer.window import MainWindow
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a document was opened in the window's process")
+
+    monkeypatch.setattr(reading, "opened", refused)
+    monkeypatch.setattr(listing_mod, "read_entry", refused)
+    out = tmp_path / "out"
+    shown = _messages(monkeypatch, out)
+    w = MainWindow()
+    w.show()
+    workers = w.listing_workers = _Recording(w.listing_workers)
+    try:
+        w.open_folder(str(_folder(tmp_path, 1)))
+        _wait(app, lambda: w.listing_info is not None)
+        done: list[int] = []
+        w.detailsFinished.connect(done.append)
+        assert w.select_document("o02_boxA.SLDPRT")
+        _wait(app, lambda: bool(done))
+        w.export_parasolid()
+        _wait(app, lambda: len(shown) == 1)
+        title, text = shown[0]
+        assert title == "Export Parasolid" and text.startswith(f"Wrote 2 files to {out}:"), text
+        assert sorted(p.suffix for p in out.iterdir()) == [".x_b", ".x_t"]
+        w.export_preview()
+        _wait(app, lambda: len(shown) == 2)
+        title, text = shown[1]
+        assert title == "Export Preview Image" and text.startswith("Wrote the ") and str(out) in text, text
+        assert (out / "o02_boxA.png").read_bytes()[:8] == PNG
+        w.export_preview()  # again, with Overwrite off: refused in the worker, said as always
+        _wait(app, lambda: len(shown) == 3)
+        text = shown[2][1]
+        assert text.startswith("Nothing was written.") and "Tick Overwrite existing files" in text, text
+        assert workers.jobs.count(EXPORT_JOB) == 3
+    finally:
+        w.shutdown()
+        w.close()
+        w.deleteLater()
+        app.processEvents()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="peak memory is read with the resource module")
+def test_exporting_a_preview_that_inflates_to_hundreds_of_megabytes_costs_a_worker_not_the_window(
+    app, tmp_path
+):
+    """Export Preview Image of a crafted part, made here, whose PNG preview inflates to
+    200 MB (security review, finding 73). Run in the window's process it took the peak up
+    by 200 MB; run in a worker, the window gets only the written file's name and size, the
+    preview being the other image the part stores, and stays where it was."""
+    import resource
+
+    from solidseas_app.viewer import reading
+    from solidseas_app.viewer.listingpool import ListingPool
+
+    folder = tmp_path / "crafted"
+    folder.mkdir()
+    (folder / "bomb.SLDPRT").write_bytes(_bomb(200 << 20))
+    out = tmp_path / "out"
+    pool = ListingPool(workers=1)
+    try:
+        pool.start().join()
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        data = reading.export_pooled(
+            "preview", str(folder / "bomb.SLDPRT"), str(folder), str(out), pool, overwrite=False
+        )
+        grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - peak
+    finally:
+        pool.close()
+    if sys.platform != "darwin":
+        grown *= 1024  # kilobytes on Linux
+    assert grown < 50 << 20, f"the window's process grew by {grown >> 20} MB"
+    assert data["stream"] != "PreviewPNG" and data["bytes"] < 1 << 20
+    assert os.path.getsize(data["output"]) == data["bytes"] and os.path.dirname(data["output"]) == str(out)
+
+
+class _NotStarted:
+    """Listing workers that did not start, as :class:`.modelpool.ModelPool` says it."""
+
+    def __init__(self, real) -> None:
+        self.real = real
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def call(self, job, params, **kwargs):
+        from solidseas_app.viewer.modelpool import WorkersNotStartedError
+
+        raise WorkersNotStartedError(WorkerCrashedError("a worker process ended as it started (exit code 3)"))
+
+
+def test_an_export_whose_workers_do_not_start_says_so_and_writes_nothing(app, tmp_path, monkeypatch):
+    from solidseas_app.viewer.window import MainWindow
+
+    out = tmp_path / "out"
+    shown = _messages(monkeypatch, out)
+    w = MainWindow()
+    w.show()
+    real = w.listing_workers
+    try:
+        w.open_folder(str(_folder(tmp_path, 1)))
+        _wait(app, lambda: w.listing_info is not None)
+        done: list[int] = []
+        w.detailsFinished.connect(done.append)
+        assert w.select_document("o02_boxA.SLDPRT")
+        _wait(app, lambda: bool(done))
+        w.listing_workers = _NotStarted(real)
+        w.export_parasolid()
+        _wait(app, lambda: len(shown) == 1)
+        w.export_preview()
+        _wait(app, lambda: len(shown) == 2)
+        assert [title for title, _ in shown] == ["Export Parasolid", "Export Preview Image"]
+        for _title, text in shown:
+            assert text.startswith(
+                "Nothing was written: the worker processes that read documents did not start "
+                "(a worker process ended as it started (exit code 3))."
+            ), text
+            assert "30 seconds" in text and "Select another document" not in text
+        assert not out.exists()
+    finally:
+        w.listing_workers = real
+        w.shutdown()
+        w.close()
+        w.deleteLater()
+        app.processEvents()
