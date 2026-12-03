@@ -6,6 +6,14 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A drawing keeps saying why its sheet is larger.** When SolidSeas moves a
+  drawing to a larger sheet to clear text over text, the drawing's checks say so,
+  and now they keep saying so after the drawing is edited, saved and opened
+  again, instead of only until the first edit. The note goes away once you
+  choose another sheet size yourself.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

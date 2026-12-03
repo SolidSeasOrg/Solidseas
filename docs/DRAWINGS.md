@@ -1437,7 +1437,10 @@ insists on stays, flagged as an error.
    was taken instead of which and how many conflicts each had. A clean drawing
    is laid out once, a sheet the drawing or Drawing Settings name is never laid
    out again, and a retry starts only while the layout's time bound has room
-   for one more layout. Frozen after the first save.
+   for one more layout. Frozen after the first save. The drawing keeps why it
+   took the larger sheet (`larger_sheet`, 13.1), so its checks still say it
+   after an edit lays it out again on the frozen sheet, until the user chooses
+   another sheet.
 
 ### 11.2 Painting
 
@@ -1792,6 +1795,10 @@ Members:
   and regeneration keeps it removed; a deleted user dimension is gone.
 - `notes`, `title`, `status`, `signatures`, `revisions`, `outputs` (kind, name,
   hash, revision, released or not), `next_id`.
+- `larger_sheet`: why layout took a larger automatic sheet than the first the
+  views fit (11.1), `{"sheet": "C", "conflicts": 0, "first": "B",
+  "first_conflicts": 4}`, written before `sheet` and only when the drawing has
+  one, so other drawings' files are as they were. Signatures do not cover it.
 - `sheet`: the laid-out display list in compact form, so the drawing reopens
   view-only and exports without the model, and a released revision reproduces
   exactly in later SolidSeas versions. The geometry cache for editing without

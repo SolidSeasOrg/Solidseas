@@ -991,11 +991,55 @@ class Output:
     released: bool = False
 
 
+MAX_CONFLICTS = 1_000_000  # hard conflicts a larger sheet's note may count
+
+
+@dataclass(frozen=True)
+class LargerSheet:
+    """Why a drawing is on a larger sheet than the first size its views fit (11.1): on
+    an automatic sheet layout took ``sheet``, with ``conflicts`` hard conflicts (text over
+    text, or an item with no clear place), rather than ``first``, which had
+    ``first_conflicts``. The drawing keeps it, so a relayout on the sheet frozen from it
+    still says why that sheet was taken."""
+
+    sheet: str
+    conflicts: int
+    first: str
+    first_conflicts: int
+
+    def __post_init__(self) -> None:
+        _choice(self.sheet, SHEET_CHOICES[1:], "sheet")
+        _choice(self.first, SHEET_CHOICES[1:], "first")
+        if SHEET_CHOICES.index(self.first) >= SHEET_CHOICES.index(self.sheet):
+            raise InvalidArgumentError(
+                "the sheet taken must be larger than the first", detail={"parameter": "sheet"}
+            )
+        for name in ("conflicts", "first_conflicts"):
+            n = getattr(self, name)
+            if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= MAX_CONFLICTS:
+                raise InvalidArgumentError(f"{name} must be a count", detail={"parameter": name})
+        if self.conflicts >= self.first_conflicts:
+            raise InvalidArgumentError(
+                "the sheet taken must have fewer conflicts than the first", detail={"parameter": "conflicts"}
+            )
+
+    def words(self) -> str:
+        """The ``L.sheet`` check's message (R8.sheet, information)."""
+        word = "conflict" if self.first_conflicts == 1 else "conflicts"
+        return (
+            f"laid out on the {self.sheet} sheet rather than the {self.first} sheet: on {self.first} it "
+            f"had {self.first_conflicts} hard {word} (text over text, or with no clear place), on "
+            f"{self.sheet} {self.conflicts or 'none'}"
+        )
+
+
 @dataclass(frozen=True)
 class Drawing:
     """The in-memory ``.ssdrw`` (6.8, 13.1). ``sheet`` is the laid-out display list
     (:class:`~solidseas.drawing.display.Sheet`); ``model`` the source's identity as
-    13.1 lists it; ``unknown`` the members a newer SolidSeas wrote, kept unread."""
+    13.1 lists it; ``larger_sheet`` why that sheet is larger than the first the views
+    fit, when layout took a larger one; ``unknown`` the members a newer SolidSeas
+    wrote, kept unread."""
 
     id: str
     options: DrawingOptions
@@ -1011,6 +1055,7 @@ class Drawing:
     revisions: tuple[Revision, ...] = ()
     outputs: tuple[Output, ...] = ()
     next_id: tuple[tuple[str, int], ...] = (("f", 1), ("d", 1), ("n", 1), ("v", 1))
+    larger_sheet: LargerSheet | None = None
     sheet: Any = None
     checks: tuple[Any, ...] = ()
     coverage: Coverage = Coverage()
