@@ -718,6 +718,7 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
             window.details.preview.prepare_view()  # see PreviewPane.prepare_view
         window.show()
         _add_packages_beside()
+        window.updates.start_automatic()  # once a day at most, unless turned off (.updates)
         if args.path:
             window.open_path(os.path.abspath(args.path))
         elif last:

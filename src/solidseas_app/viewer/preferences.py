@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from solidseas import policy
+
 from . import experimental
 from .mesh3d import MAX_TRIANGLE_CAP, MIN_TRIANGLE_CAP
 from .settings import DRAWING_MODE_LABELS, LIST_VIEWS, MAX_RECENT, REINDEX_CHOICES, THUMBNAIL_LABELS, Settings
@@ -136,6 +138,12 @@ SESSION_NOTE = (
     "Off, the viewer also puts back Qt's record of the last folder its folder dialogs showed. "
     "Windows' own folder dialog keeps a recent folder for each program, which the viewer cannot clear."
 )
+UPDATES_NOTE = (
+    "Once a day, shortly after the viewer opens, ask GitHub whether a newer version of SolidSeas Viewer "
+    "is out, and say so in the status bar. Nothing about you or your files is sent. Help > Check for "
+    "Updates asks at any time."
+)
+UPDATES_POLICY_NOTE = "Set by your administrator: SolidSeas does not check for updates on this PC."
 INSIDE_ONLY_TEXT = "Look for referenced files only in the opened folder"
 INSIDE_ONLY_NOTE = (
     "An assembly or a drawing names each file it uses by the path it had when it was saved. Off (the "
@@ -292,9 +300,16 @@ class PreferencesDialog(QDialog):
         # had to come from somewhere for the dialog to keep within 800 pixels.
         self.remember = QCheckBox("Remember the last folder and the window layout")
         self.remember.setToolTip(tip(SESSION_NOTE))
+        self.check_updates = QCheckBox("Check for updates once a day")
+        if policy.current().updates_disabled:
+            self.check_updates.setEnabled(False)
+            self.check_updates.setToolTip(tip(UPDATES_POLICY_NOTE))
+        else:
+            self.check_updates.setToolTip(tip(UPDATES_NOTE))
         box_session = QGroupBox("Starting up")
         ls = QVBoxLayout(box_session)
         ls.addWidget(self.remember)
+        ls.addWidget(self.check_updates)
 
         # -- each folder's index, and the recent folders
         self.keep_index = QCheckBox("Keep each folder's index and show it again at once")
@@ -445,6 +460,7 @@ class PreferencesDialog(QDialog):
         self.thumbnail_size.setCurrentIndex(max(0, self.thumbnail_size.findData(s.thumbnail_size)))
         self.lock_files.setChecked(s.show_lock_files)
         self.remember.setChecked(s.remember_session)
+        self.check_updates.setChecked(s.check_for_updates)
         self.print_here.setChecked(s.print_next_to_model)
         self.all_formats.setChecked(s.show_all_formats)
         self.unreadable.setChecked(s.show_unreadable)
@@ -486,6 +502,7 @@ class PreferencesDialog(QDialog):
             list_view=self.list_view.currentData(),
             show_lock_files=self.lock_files.isChecked(),
             remember_session=self.remember.isChecked(),
+            check_for_updates=self.check_updates.isChecked(),
             print_next_to_model=self.print_here.isChecked(),
             show_all_formats=self.all_formats.isChecked(),
             show_unreadable=self.unreadable.isChecked(),
