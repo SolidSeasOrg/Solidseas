@@ -173,7 +173,8 @@ model off this PC. Under `DisableImages`, `preview` refuses and so does `list_fo
 ### The protocol
 
 The same as the assistant's (below): JSON-RPC 2.0, one message per line, protocol versions
-2025-06-18, 2025-03-26 and 2024-11-05 (the newest when the app asks for another). A tool
+2026-07-28 (no handshake, each request naming its version) and the older 2025-06-18,
+2025-03-26 and 2024-11-05 (agreed by `initialize`). A tool
 call runs on a thread of its own, so a ping or a cancellation is read meanwhile; a cancelled
 call's answer is not sent. Four calls run at once and 32 more may wait; a call past those is
 answered at once with error -32000, to be sent again later. Diagnostics and the log go to standard error. Before
@@ -314,9 +315,26 @@ bins folder (under your profile as `%USERPROFILE%`) and the names of the files w
 
 ### The protocol
 
-JSON-RPC 2.0, one message per line on standard input and output, ASCII JSON out, UTF-8 in;
-protocol versions 2025-06-18, 2025-03-26 and 2024-11-05 (the newest when the client asks for
-another). Diagnostics go to standard error. A tool call runs on a worker thread, so a ping or
+JSON-RPC 2.0, one message per line on standard input and output, ASCII JSON out, UTF-8 in.
+Diagnostics go to standard error. Both servers speak two generations of the protocol, chosen
+by each request as the 2026-07-28 specification asks of a server that keeps older clients
+working (`solidseas/mcpwire.py`):
+
+- **2026-07-28**, with no handshake. Each request names its protocol version and the
+  client's capabilities in `_meta` (`io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities`; a request without the capabilities is
+  refused as invalid params). `server/discover` gives the versions the server speaks, its
+  capabilities, its name and its instructions; `tools/list` and `tools/call` answer as
+  before. Every result carries `resultType` `complete` and the server's name and version in
+  `_meta` (`io.modelcontextprotocol/serverInfo`), and a discovery or a tool list carries
+  `ttlMs` 0 (fetch it again whenever it is needed) and `cacheScope` `private`. `ping` is
+  gone from this version. A request that names a version the server does not speak is
+  refused with error -32022, `Unsupported protocol version`, whose `data.supported` lists
+  every version it does and `data.requested` the one asked for.
+- **2025-06-18, 2025-03-26 and 2024-11-05**, agreed by `initialize` (the newest of the
+  three when the client asks for another), with `ping`, as before. A request that names no
+  version, or one of these, is answered this way.
+ A tool call runs on a worker thread, so a ping or
 a cancellation is read meanwhile; a cancelled `run_plan` never starts, or stops after the
 step in hand. When the client goes away the server stops runs after their step, keeps the
 finished ones, lets SOLIDWORKS go, and exits. A call whose `_meta` holds a `progressToken`

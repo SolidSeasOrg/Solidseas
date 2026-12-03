@@ -1,11 +1,23 @@
 """The Model Context Protocol's stdio transport, with the standard library alone: JSON-RPC
 2.0 messages, one per line, read from standard input and written to standard output.
 
-:class:`StdioEndpoint` speaks the protocol for a server that has tools: ``initialize``
-(the newest of :data:`PROTOCOL_VERSIONS` when a client asks for one it does not know),
-``notifications/initialized``, ``ping``, ``tools/list``, ``tools/call`` and
-``notifications/cancelled``. The server itself is two callables: one that lists its
-tools and one that answers a call. Nothing here knows what the tools do.
+:class:`StdioEndpoint` speaks the protocol for a server that has tools, in both of its
+eras, chosen request by request as the 2026-07-28 specification asks of a server that
+keeps older clients working:
+
+* **Modern** (:data:`MODERN_VERSIONS`): a request that names its version and the
+  client's capabilities in ``_meta`` (``io.modelcontextprotocol/protocolVersion`` and
+  ``clientCapabilities``), with no handshake. ``server/discover``, ``tools/list`` and
+  ``tools/call`` are answered with ``resultType`` complete and the server named in the
+  result's ``_meta``; a list or a discovery also carries ``ttlMs`` 0 and ``cacheScope``
+  private. A version it does not speak is refused with ``UnsupportedProtocolVersion``
+  (-32022), whose ``data.supported`` lists every version it does.
+* **Legacy** (:data:`LEGACY_VERSIONS`): ``initialize`` (the newest of those when a
+  client asks for one it does not know), ``notifications/initialized``, ``ping``,
+  ``tools/list`` and ``tools/call``, as before.
+
+``notifications/cancelled`` works in both. The server itself is two callables: one that
+lists its tools and one that answers a call. Nothing here knows what the tools do.
 
 * A tool call runs on a thread of its own (a daemon thread, so one that never returns
   never keeps the process alive), at most ``max_calls`` at once and at most
@@ -36,9 +48,15 @@ import traceback
 from collections.abc import Callable, Sequence
 from typing import Any, BinaryIO
 
-# Protocol versions this endpoint speaks, newest first; a client asking for another is
-# answered with the newest.
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+# Protocol versions this endpoint speaks, newest first. A modern version (2026-07-28 on)
+# is named in each request's _meta and has no handshake; a legacy one is agreed by
+# initialize, which answers the newest legacy version when a client asks for another.
+MODERN_VERSIONS = ("2026-07-28",)
+LEGACY_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOL_VERSIONS = MODERN_VERSIONS + LEGACY_VERSIONS
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
+META_SERVER = "io.modelcontextprotocol/serverInfo"
 MAX_LINE = 8 << 20  # bytes in one message read
 MAX_CALLS = 4  # tool calls running at once; more wait for one to finish
 MAX_WAITING = 32  # tool calls waiting for one to finish; more are refused until one ends
@@ -51,6 +69,7 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR =
     -32603,
 )
 SERVER_BUSY = -32000  # in the range JSON-RPC leaves to the server: too many calls at once
+UNSUPPORTED_PROTOCOL_VERSION = -32022  # defined by the 2026-07-28 specification
 
 
 class InvalidParams(ValueError):
@@ -58,8 +77,88 @@ class InvalidParams(ValueError):
     tool's result."""
 
 
-def error_message(rid: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+class ProtocolError(Exception):
+    """A request the protocol itself refuses: the JSON-RPC error ``code``, the message and
+    the error's ``data`` (None for none)."""
+
+    def __init__(self, code: int, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.data = data
+
+
+def error_message(rid: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": rid, "error": error}
+
+
+def request_version(method: str, params: dict[str, Any]) -> str | None:
+    """The modern protocol version a request is made in, as its ``_meta`` names it; None
+    for a legacy request (``initialize``, or one that names no version or a legacy one),
+    which is answered as the legacy versions are. Raises :class:`ProtocolError`: invalid
+    params for a version that is not text, or for a modern request without the client's
+    capabilities (both required in ``_meta``), and ``UnsupportedProtocolVersion``
+    (``data`` ``supported`` and ``requested``) for a version this endpoint does not speak."""
+    if method == "initialize":
+        return None
+    meta = params.get("_meta")
+    if not isinstance(meta, dict) or META_VERSION not in meta:
+        if method == "server/discover":
+            raise ProtocolError(
+                INVALID_PARAMS, f"server/discover names its protocol version in _meta ({META_VERSION})"
+            )
+        return None
+    version = meta[META_VERSION]
+    if not isinstance(version, str) or not 0 < len(version) <= 64:
+        raise ProtocolError(INVALID_PARAMS, f"{META_VERSION} is a version such as {MODERN_VERSIONS[0]}")
+    if version in LEGACY_VERSIONS:
+        return None
+    if version not in MODERN_VERSIONS:
+        raise ProtocolError(
+            UNSUPPORTED_PROTOCOL_VERSION,
+            "Unsupported protocol version",
+            {"supported": list(PROTOCOL_VERSIONS), "requested": version},
+        )
+    if not isinstance(meta.get(META_CAPABILITIES), dict):
+        raise ProtocolError(
+            INVALID_PARAMS, f"a request names the client's capabilities in _meta ({META_CAPABILITIES})"
+        )
+    return version
+
+
+def legacy_version(asked: Any) -> str:
+    """The version ``initialize`` agrees: the one asked for when it is a legacy version
+    this endpoint speaks, else the newest of those."""
+    return asked if isinstance(asked, str) and asked in LEGACY_VERSIONS else LEGACY_VERSIONS[0]
+
+
+def complete(result: dict[str, Any], server: dict[str, Any], *, cacheable: bool = False) -> dict[str, Any]:
+    """``result`` as a modern request's: ``resultType`` complete and the server named in
+    ``_meta``; with ``cacheable`` (a list, a discovery) the caching hints the protocol
+    requires there: ``ttlMs`` 0, to be fetched again whenever it is needed, and
+    ``cacheScope`` private, since it names this person's folders and tools."""
+    out = {"resultType": "complete", **result}
+    out["_meta"] = {**(result.get("_meta") or {}), META_SERVER: dict(server)}
+    if cacheable:
+        out["ttlMs"] = 0
+        out["cacheScope"] = "private"
+    return out
+
+
+def discover_result(server: dict[str, Any], instructions: str) -> dict[str, Any]:
+    """The answer to ``server/discover``: every version spoken (a legacy one through
+    ``initialize``), the tools capability, the server and its instructions."""
+    return complete(
+        {
+            "supportedVersions": list(PROTOCOL_VERSIONS),
+            "capabilities": {"tools": {"listChanged": False}},
+            "instructions": instructions,
+        },
+        server,
+        cacheable=True,
+    )
 
 
 def tool_result(
@@ -155,7 +254,7 @@ class StdioEndpoint:
         self._instructions = instructions
         self._tools = tools
         self._call = call
-        self.protocol = PROTOCOL_VERSIONS[0]
+        self.protocol = LEGACY_VERSIONS[0]  # the version initialize agreed, for a legacy client
         self._lock = threading.Lock()
         self._cancelled: set[Any] = set()
         self._running: set[Any] = set()
@@ -293,23 +392,27 @@ class StdioEndpoint:
             return error_message(rid, INVALID_PARAMS, "params must be an object")
         params = params or {}
         try:
-            if method == "initialize":
+            if request_version(method, params) is not None:  # modern: stateless, versioned per request
+                if method == "server/discover":
+                    result = discover_result(self.info, self._instructions())
+                elif method == "tools/list":
+                    result = complete({"tools": self._tools()}, self.info, cacheable=True)
+                elif method == "tools/call":
+                    result = complete(self._tool_call(params, rid), self.info)
+                else:
+                    return error_message(rid, METHOD_NOT_FOUND, f"this server has no method {method[:64]!r}")
+            elif method == "initialize":
                 result = self._initialize(params)
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
                 result = {"tools": self._tools()}
             elif method == "tools/call":
-                name, args = params.get("name"), params.get("arguments")
-                if not isinstance(name, str):
-                    raise InvalidParams("a tool call names its tool")
-                if args is None:
-                    args = {}
-                if not isinstance(args, dict):
-                    raise InvalidParams("a tool's arguments are an object")
-                result = self._call(name, args, rid)
+                result = self._tool_call(params, rid)
             else:
                 return error_message(rid, METHOD_NOT_FOUND, f"this server has no method {method[:64]!r}")
+        except ProtocolError as exc:
+            return error_message(rid, exc.code, str(exc), exc.data)
         except InvalidParams as exc:
             return error_message(rid, INVALID_PARAMS, str(exc))
         except Exception as exc:  # a fault of the server's own: said, and the server goes on
@@ -317,9 +420,18 @@ class StdioEndpoint:
             return error_message(rid, INTERNAL_ERROR, f"internal error ({type(exc).__name__})")
         return {"jsonrpc": "2.0", "id": rid, "result": result}
 
+    def _tool_call(self, params: dict[str, Any], rid: Any) -> dict[str, Any]:
+        name, args = params.get("name"), params.get("arguments")
+        if not isinstance(name, str):
+            raise InvalidParams("a tool call names its tool")
+        if args is None:
+            args = {}
+        if not isinstance(args, dict):
+            raise InvalidParams("a tool's arguments are an object")
+        return self._call(name, args, rid)
+
     def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
-        asked = params.get("protocolVersion")
-        self.protocol = asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+        self.protocol = legacy_version(params.get("protocolVersion"))
         return {
             "protocolVersion": self.protocol,
             "capabilities": {"tools": {"listChanged": False}},
@@ -336,15 +448,26 @@ __all__ = [
     "INTERNAL_ERROR",
     "INVALID_PARAMS",
     "INVALID_REQUEST",
+    "LEGACY_VERSIONS",
     "MAX_LINE",
+    "META_CAPABILITIES",
+    "META_SERVER",
+    "META_VERSION",
     "METHOD_NOT_FOUND",
+    "MODERN_VERSIONS",
     "PARSE_ERROR",
     "PROTOCOL_VERSIONS",
     "SERVER_BUSY",
+    "UNSUPPORTED_PROTOCOL_VERSION",
     "InvalidParams",
+    "ProtocolError",
     "StdioEndpoint",
     "claim_stdout",
+    "complete",
+    "discover_result",
     "error_message",
+    "legacy_version",
+    "request_version",
     "tool_result",
     "where",
 ]

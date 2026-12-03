@@ -149,12 +149,60 @@ def test_tools_list_their_routes_bounds_and_hints(conn):
 
 def test_initialize_names_the_roots_by_id_and_never_their_paths(conn, root):
     result = conn.rpc("initialize", {"protocolVersion": "2099-01-01"})["result"]
-    assert result["protocolVersion"] == mcpwire.PROTOCOL_VERSIONS[0]
+    assert result["protocolVersion"] == mcpwire.LEGACY_VERSIONS[0]  # initialize never agrees a modern one
     assert result["capabilities"] == {"tools": {"listChanged": False}}
     assert "jobs (project)" in result["instructions"] and str(root) not in result["instructions"]
     assert (
         conn.rpc("initialize", {"protocolVersion": "2024-11-05"})["result"]["protocolVersion"] == "2024-11-05"
     )
+
+
+MODERN = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+}
+
+
+def test_a_2026_07_28_client_needs_no_handshake(conn, root):
+    """The 2026-07-28 specification has no initialize: each request names its version and
+    the client's capabilities in _meta, and server/discover says what the server speaks."""
+    found = conn.rpc("server/discover", {"_meta": MODERN})["result"]
+    assert found["resultType"] == "complete" and found["supportedVersions"] == list(mcpwire.PROTOCOL_VERSIONS)
+    assert found["supportedVersions"][0] == "2026-07-28"
+    assert found["capabilities"] == {"tools": {"listChanged": False}}
+    assert found["_meta"] == {"io.modelcontextprotocol/serverInfo": conn.endpoint.info}
+    assert "jobs (project)" in found["instructions"] and str(root) not in found["instructions"]
+    assert (found["ttlMs"], found["cacheScope"]) == (0, "private")
+    listed = conn.rpc("tools/list", {"_meta": MODERN})["result"]
+    assert listed["resultType"] == "complete" and (listed["ttlMs"], listed["cacheScope"]) == (0, "private")
+    assert listed["tools"] == conn.rpc("tools/list")["result"]["tools"]
+    answer = conn.rpc("tools/call", {"name": "roots", "arguments": {}, "_meta": MODERN})["result"]
+    assert answer["resultType"] == "complete" and _ok(answer)["kind"] == "roots"
+    assert answer["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == mcp.SERVER_NAME
+    refused = conn.rpc("tools/call", {"name": "nope", "arguments": {}, "_meta": MODERN})["error"]
+    assert refused["code"] == mcpwire.INVALID_PARAMS
+    assert conn.rpc("ping", {"_meta": MODERN})["error"]["code"] == mcpwire.METHOD_NOT_FOUND  # no ping now
+
+
+def test_a_version_the_server_does_not_speak_is_refused_with_the_ones_it_does(conn):
+    asked = {**MODERN, "io.modelcontextprotocol/protocolVersion": "2099-01-01"}
+    error = conn.rpc("tools/call", {"name": "roots", "_meta": asked})["error"]
+    assert error["code"] == mcpwire.UNSUPPORTED_PROTOCOL_VERSION == -32022
+    assert error["message"] == "Unsupported protocol version"
+    assert error["data"] == {"supported": list(mcpwire.PROTOCOL_VERSIONS), "requested": "2099-01-01"}
+    for meta in (
+        {"io.modelcontextprotocol/protocolVersion": "2026-07-28"},  # no client capabilities
+        {**MODERN, "io.modelcontextprotocol/protocolVersion": 2026},
+    ):
+        assert conn.rpc("tools/list", {"_meta": meta})["error"]["code"] == mcpwire.INVALID_PARAMS
+    assert conn.rpc("server/discover")["error"]["code"] == mcpwire.INVALID_PARAMS  # it names no version
+    # an older client, which names no version or a legacy one, is answered as before
+    assert "resultType" not in conn.rpc("tools/list")["result"]
+    legacy = {**MODERN, "io.modelcontextprotocol/protocolVersion": "2025-06-18"}
+    assert "resultType" not in conn.rpc("tools/list", {"_meta": legacy})["result"]
+    old = conn.rpc("initialize", {"protocolVersion": "2025-06-18"})["result"]
+    assert old["protocolVersion"] == "2025-06-18"
 
 
 @pytest.mark.parametrize(
@@ -556,6 +604,10 @@ def test_a_real_pipe_from_initialize_to_a_clean_exit(tmp_path):
             assert reply["id"] == rid
             return reply["result"]
 
+        # a 2026-07-28 client first, with no handshake; then an older one, on the same pipe
+        assert ask("probe", "server/discover", {"_meta": MODERN})["supportedVersions"][0] == "2026-07-28"
+        modern = ask("now", "tools/call", {"name": "roots", "arguments": {}, "_meta": MODERN})
+        assert modern["resultType"] == "complete" and _ok(modern)["data"]["roots"][0]["id"] == "jobs"
         assert ask(1, "initialize", {"protocolVersion": "2025-06-18"})["protocolVersion"] == "2025-06-18"
         proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         assert {t["name"] for t in ask(2, "tools/list")["tools"]} == CORE_TOOLS

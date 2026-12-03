@@ -10,6 +10,7 @@ while the project takes shape.
 
 - `solidseas info` on a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) gives its overall size, the box it fills and its volume, in millimetres whatever unit the file uses, for packing and weight estimates. The size covers everything the file places, such as every object on a 3MF build plate. The volume is that of a solid only when the mesh is closed; for an open mesh `info` still gives the sum and says the mesh is not closed. With `--json` the numbers are in the summary's new `measures`, which the REST service's `/v1/document` sends too.
 - `solidseas mcp --formats` reads STEP, STL and the other model formats, as `solidseas serve --formats` does (provisional). An AI app can then list those files, read their summaries and properties, and see their pictures. `list_folder` lists every format the server reads unless its new `formats` argument names fewer.
+- Both MCP servers, `solidseas mcp` and the modeling assistant's `--mcp`, speak protocol version 2026-07-28, which has no opening handshake: each request names its version and the client's capabilities, and `server/discover` says what the server speaks. Apps on the older versions (2025-06-18, 2025-03-26 and 2024-11-05) connect with `initialize` as before.
 
 ### Fixed
 
