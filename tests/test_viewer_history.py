@@ -1,14 +1,17 @@
 """The viewer's History tab (``solidseas_app.viewer.history``): a file's versions newest
-first, the chosen version's preview and its differences from the one before, Take
-Snapshot and Compare with Working Copy, read in worker threads and only while the tab
-is shown.
+first with each one's preview, the chosen version's preview and its differences from
+the one before, Take Snapshot and Compare with Working Copy, read only while the tab is
+shown, and every stored version read in the tab's own worker processes
+(``solidseas_app.viewer.historyjobs``), never in the window's.
 
 Every file is a synthetic 3MF written here (``mesh_writers``) in ``tmp_path``; every
 snapshot goes to the session's temporary data folder (``conftest.py``), never beside
 the file; a Git history is made with the git command line in ``tmp_path``.
 """
 
+import json
 import os
+import struct
 import time
 from pathlib import Path
 
@@ -17,6 +20,7 @@ import pytest
 from mesh_writers import png, threemf
 from model_writers import box
 from solidseas import versions
+from solidseas.errors import InvalidArgumentError
 from test_versions_git import Repo, needs_git
 
 try:
@@ -108,6 +112,105 @@ def test_a_source_of_rows_can_be_given(tmp_path):
     full = history.FileHistory([row], ("The history was cut short",), str(tmp_path))
     got = history.load_work(str(tmp_path / "none.3mf"), lambda p: full)(None, lambda: False)
     assert got["warnings"] == ["The history was cut short"] and got["library"] == str(tmp_path)
+
+
+# --------------------------------------------------------------------------- the worker jobs
+def _png_size(data: bytes) -> tuple[int, int]:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">II", data[16:24])
+
+
+@needs_qt
+def test_the_worker_jobs_read_a_version_s_preview_and_differences(tmp_path):
+    """The jobs the tab's worker processes run, run here: a version named as JSON, its
+    preview drawn at the size asked, and the differences from it to the working copy."""
+    from solidseas import model
+    from solidseas_app.viewer import history, historyjobs
+
+    path = tmp_path / "box.3mf"
+    path.write_bytes(part(30))
+    versions.snapshot(path, note="first")
+    path.write_bytes(part(31))
+    working, first = history.version_rows(str(path))
+    params = {"path": str(path), "version": first.params(), "width": 240, "height": 180}
+    data, image = historyjobs.preview(json.loads(json.dumps(params)))
+    assert data == {"stored": True} and _png_size(image) == (240, 180)  # 16 x 12, filling the box
+    data, image = historyjobs.preview({**params, "version": working.params(), "width": 64, "height": 48})
+    assert data == {"stored": True} and _png_size(image) == (64, 48)
+
+    diff = historyjobs.diff({"path": str(path), "older": first.params(), "newer": history.WORKING})
+    diff = json.loads(model.dumps(diff))  # as it crosses the pipe
+    assert diff["from"]["kind"] == "snapshot" and diff["to"]["kind"] == "working"
+    assert ("  Size in z", "30 mm", "31 mm") in dict(history.diff_groups(diff))["Geometry"]
+
+    refused = [
+        {**params, "version": {"ref": "working", "kind": "snapshot"}},
+        {**params, "version": {"ref": first.ref, "kind": "working"}},
+        {**params, "version": {"ref": first.ref, "kind": "elsewhere"}},
+        {**params, "version": {"ref": first.ref, "kind": "vault"}},  # names no library
+        {**params, "width": 4096},
+        {**params, "path": ""},
+    ]
+    for bad in refused:
+        with pytest.raises(InvalidArgumentError):
+            historyjobs.preview(bad)
+
+
+class _Workers:
+    """Stands in for the tab's worker processes: answers each call with ``answer``, or
+    raises ``error``, and keeps the calls."""
+
+    def __init__(self, answer=None, error: Exception | None = None) -> None:
+        self.answer, self.error, self.calls = answer, error, []
+
+    def call(self, job, params, *, timeout=None):
+        self.calls.append((job, params, timeout))
+        if self.error is not None:
+            raise self.error
+        return self.answer
+
+
+def test_a_version_s_preview_in_words_when_there_is_none(tmp_path):
+    from solidseas.errors import WorkerJobError, WorkerTimeoutError
+    from solidseas.workers import WorkerResult
+    from solidseas_app.viewer import history, historyjobs
+
+    path = str(tmp_path / "box.3mf")
+    row = history.VersionRow("abcd1234ef56", 2, "snapshot", "2026-11-01T10:00:00Z", "first", 10)
+    workers = _Workers(WorkerResult({"stored": True}, b"\x89PNG..."))
+    assert history.preview_of(path, row, workers) == {"image": b"\x89PNG...", "why": ""}
+    job, params, _timeout = workers.calls[0]
+    assert job == historyjobs.PREVIEW_JOB and params["version"] == row.params()
+    assert (params["width"], params["height"]) == history.PREVIEW_SIZE
+    got = history.preview_of(path, row, _Workers(WorkerResult({"stored": False}, None)))
+    assert got == {"image": None, "why": "This version stores no preview image."}
+    got = history.preview_of(path, row, _Workers(WorkerResult({"stored": True}, None)))
+    assert got["why"] == "Its stored preview image could not be read." and got["failed"]
+    damaged = WorkerJobError({"code": "damaged_file", "exception": "SldFormatError"})
+    for error in (damaged, WorkerTimeoutError("the job did not finish in time")):
+        got = history.preview_of(path, row, _Workers(error=error))
+        assert got["image"] is None and got["failed"]
+        assert got["why"].startswith("Its preview could not be read. ")
+    # a deletion, or a Git LFS object not fetched, is said without a worker
+    nobody = _Workers(error=AssertionError("no worker is asked"))
+    deleted = history.VersionRow("c0ffee", 3, "commit", None, "", None, deleted=True)
+    assert history.preview_of(path, deleted, nobody)["why"] == "The file was deleted in this commit."
+    missing = history.VersionRow("c0ffee", 3, "commit", None, "", None, available=False)
+    assert history.preview_of(path, missing, nobody)["why"] == "This version is not on this computer."
+
+    # a comparison with the working copy names it, and has longer than a preview to finish
+    workers = _Workers(WorkerResult({"same_content": False}))
+    got = history.compare_work(path, row, None, workers)(None, lambda: False)
+    assert got == {"ok": True, "diff": {"same_content": False}, "why": ""}
+    job, params, timeout = workers.calls[0]
+    assert job == historyjobs.DIFF_JOB and params["newer"] == history.WORKING
+    assert params["older"] == row.params() and timeout == history.COMPARE_SECONDS
+
+    # a version chosen and left before its details were read: nothing is read
+    workers = _Workers(error=AssertionError("no worker is asked"))
+    emitted: list = []
+    got = history.detail_work(path, row, None, workers)(emitted.append, lambda: True)
+    assert got == {"ok": True, "diff": None, "why": ""} and emitted == [] and workers.calls == []
 
 
 # --------------------------------------------------------------------------- the window
@@ -264,6 +367,84 @@ def test_snapshots_their_previews_and_differences_in_the_tab(app, window, tmp_pa
     assert got[0]["ok"] and got[0]["diff"]["to"]["kind"] == "working"
     assert pane.diff_caption.text().endswith("to v2, the working copy.")
     assert ["  Size in z", "30 mm", "31 mm"] in _diff(w)["Geometry"]
+
+
+def _refuse_in_process(monkeypatch) -> None:
+    """The window's process never opens a stored version nor compares two: the tab's
+    worker processes, which start fresh, do."""
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a version was read in the window's process")
+
+    monkeypatch.setattr(versions, "open_version", refuse)
+    monkeypatch.setattr(versions, "compare", refuse)
+
+
+def _settled(app, ctl) -> None:
+    """Wait until the list's previews job has nothing more to read."""
+    _wait(app, lambda: ctl._previews_job is None and not ctl._pending and not ctl._view_moved.isActive())
+
+
+@needs_qt
+def test_each_version_shows_its_preview_read_in_the_tab_s_own_workers(app, window, tmp_path, monkeypatch):
+    folder = tmp_path / "Job"
+    folder.mkdir()
+    path = folder / "box.3mf"
+    for height in (30, 31, 32):
+        path.write_bytes(part(height))
+        versions.snapshot(path, note=f"{height} mm")
+    path.write_bytes(part(33))
+    _refuse_in_process(monkeypatch)
+    w = window
+    pane, ctl = w.details.history, w.file_history
+    previewed: list = []
+    ctl.previewed.connect(previewed.append)
+    _open(app, w, folder)
+    _select(app, w, "box.3mf")
+    _show_tab(app, w)
+    assert _rows(w)[0] == ["v4", "Working copy", "Changed since the newest snapshot"]
+    assert pane.image.pixmap() is not None and not pane.image.pixmap().isNull()
+    assert ["  Size in z", "32 mm", "33 mm"] in _diff(w)["Geometry"]
+    _wait(app, lambda: all(pane.has_row_preview(i) for i in range(4)))
+    _settled(app, ctl)
+    # the chosen version's preview came with its details, the others from the list's own job
+    assert sorted(key[2] for key, _result in previewed) == sorted(r.ref for r in ctl.rows[1:])
+    assert ctl.workers.running and os.getpid() not in ctl.workers.worker_pids()
+
+    # a version whose preview the list read shows it at once, before its comparison
+    del w.test_shown[:]
+    pane.choose(2)
+    assert not pane.image.pixmap().isNull() and pane.diff_caption.text() == "Reading this version..."
+    got = _results(app, w, 1)
+    assert got[0]["ok"] and (got[0]["diff"]["from"]["number"], got[0]["diff"]["to"]["number"]) == (1, 2)
+    assert len(previewed) == 3  # nothing was read again
+
+
+@needs_qt
+def test_the_list_reads_the_previews_of_the_rows_in_view(app, window, tmp_path):
+    from solidseas_app.viewer.history import ROWS_AHEAD
+
+    folder = tmp_path / "Job"
+    folder.mkdir()
+    path = folder / "box.3mf"
+    for height in range(30, 60):
+        path.write_bytes(part(height))
+        versions.snapshot(path)
+    w = window
+    pane, ctl = w.details.history, w.file_history
+    pane.tree.setFixedHeight(260)  # a few rows of 48-pixel previews
+    _open(app, w, folder)
+    _select(app, w, "box.3mf")
+    _show_tab(app, w)
+    _settled(app, ctl)
+    first = {i for i in range(30) if pane.has_row_preview(i)}
+    assert first == set(pane.visible_rows(ROWS_AHEAD)) and 0 < len(pane.visible_rows()) < len(first) < 20
+
+    pane.tree.scrollToBottom()
+    _wait(app, lambda: pane.has_row_preview(29))
+    _settled(app, ctl)
+    bottom = set(pane.visible_rows(ROWS_AHEAD))
+    assert 29 in bottom and {i for i in range(30) if pane.has_row_preview(i)} == first | bottom
 
 
 @needs_qt

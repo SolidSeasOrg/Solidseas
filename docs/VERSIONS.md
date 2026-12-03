@@ -5,8 +5,10 @@ Status: being built. The library and the command line are built (provisional,
 repository and from SolidSeas' own snapshots elsewhere, snapshots taken when asked,
 and what changed between any two versions in the document, its properties, its
 configurations and its geometry (`solidseas history`, `snapshot` and `diff`). The
-viewer's timeline with previews, the Git LFS guidance and the rest of section 9 are
-still to come. This is Phase 4 of `docs/ROADMAP.md`, and the decision of 2026-09-30 in
+viewer's History tab is built too: the timeline with each version's preview, what
+changed from the version before, Take Snapshot and Compare with Working Copy
+(`docs/guide/viewer.md`). The Git LFS guidance and the rest of section 9 are still to
+come. This is Phase 4 of `docs/ROADMAP.md`, and the decision of 2026-09-30 in
 `docs/ARCHITECTURE.md`: Git's history inside Git repositories, SolidSeas' snapshots
 everywhere else.
 
@@ -382,15 +384,23 @@ versions. With one name, that version is compared with the newest.
 - No program runs: not `git`, not anything a repository's configuration names.
 - Nothing reaches the network: a missing LFS object or a partial clone's missing object
   is reported, never fetched.
+- The viewer opens a stored version, and decodes its preview, only in worker processes
+  of the History tab's own (`solidseas_app/viewer/historyjobs.py`), with the caps it
+  gives every file it did not make: spawned below normal priority, 2 GiB of memory
+  each, 60 s for a preview and 150 s for a comparison, and on Windows no other process
+  but the OCCT backend's helper. A version from a cloned repository or a copied
+  project store is trusted no more than a file someone sent. The window's process
+  lists the versions (records, Git's objects and the working copy's hash) and gets back
+  JSON and PNG images the workers drew.
 - Tests keep every snapshot in a temporary data folder and fail the run if the user's
   store gained a file (`tests/conftest.py`).
 
 ## 9. Order of work
 
 1. The library and the command line (this slice): history, snapshots, comparison.
-2. The viewer's History tab: the timeline with each version's preview
-   (`versions.open_version(...).preview()`), the differences between a version and the
-   one before, Take Snapshot, and Compare with Working Copy.
+2. The viewer's History tab (built): the timeline with each version's preview
+   (`versions.open_version(...).preview()`), read for the rows in view, the differences
+   between a version and the one before, Take Snapshot, and Compare with Working Copy.
 3. Git LFS guidance: a page of the user guide on keeping CAD files in Git with LFS, and a
    note in the history when a repository keeps large CAD files as plain Git objects.
 4. Snapshots taken automatically, by choice: at each catalog scan for files that

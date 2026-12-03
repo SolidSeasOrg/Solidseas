@@ -11,10 +11,15 @@ store of its own (``.solidseas/history``, ``snapshot --project``), that store's
 snapshots too. A controller can be given another source of rows; a row says which
 history it came from, so its preview and differences are read from that history.
 
-**A version.** Choosing a row shows that version's stored preview
-(``versions.open_version(...).preview()``) and the differences between it and the
-version before it (``versions.compare``): document fields, properties,
-configurations and geometry, as the ``diff`` command reports them.
+**The timeline.** Each row shows its version's stored preview
+(``versions.open_version(...).preview()``) beside its number. The previews are read for
+the rows in view and a few below them, a few at a time, again as the list scrolls, and
+kept by version for the window's life (:data:`CACHED_PREVIEWS`), so a list of hundreds of
+versions reads only what is looked at.
+
+**A version.** Choosing a row shows that version's preview larger and the differences
+between it and the version before it (``versions.compare``): document fields,
+properties, configurations and geometry, as the ``diff`` command reports them.
 
 **Buttons.** Take Snapshot keeps a copy of the file as it is now in the user's data
 folder (``versions.snapshot``), never beside the file, and lists it; for a file in
@@ -26,15 +31,21 @@ View > History shows the tab (:attr:`HistoryController.act_history`).
 
 Every read, comparison and snapshot runs in a worker thread; the tab reads the
 versions only while it is shown, so selecting documents with another tab open costs
-nothing. Document text is shown as plain text, as everywhere in the viewer.
+nothing. A stored version may come from anyone (a cloned repository, a copied project
+store), so its document is parsed and its image decoded only in worker processes of the
+controller's own, with the caps the viewer gives every file it did not make
+(:mod:`.historyjobs`, :mod:`.modelpool`); the window's process gets JSON and PNG images
+the workers drew. Listing the versions reads only the history's records and the file's
+hash, in a thread. Document text is shown as plain text, as everywhere in the viewer.
 """
 
 import os
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, QThreadPool, Signal
-from PySide6.QtGui import QAction, QKeySequence, QPixmap
+from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -47,12 +58,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .historyjobs import DIFF_JOB, JOBS, PREVIEW_JOB, history_options
+from .modelpool import ModelPool
 from .reading import size_text, time_text
 from .wording import error_message, tip
 from .workers import Job
 
 TAB = "History"
-PREVIEW_SIZE = (240, 180)  # the chosen version's preview fits this box
+PREVIEW_SIZE = (240, 180)  # the chosen version's preview fits this box, and the workers draw this size
+ROW_PREVIEW_SIZE = (64, 48)  # each row's preview in the list
+WORKERS = 2  # processes: one keeps the list's previews coming while the other compares two versions
+CACHED_PREVIEWS = 256  # previews kept by version: a stored version's preview never changes
+ROWS_AHEAD = 4  # rows below those in view whose previews are read too
+ROWS_A_JOB = 8  # previews one job reads before the rows in view are looked at again
+# A comparison measures both versions' geometry in 60 s (versions.compare) after reading
+# them, and rebuilding a Git object from its deltas has 30 s each.
+COMPARE_SECONDS = 150.0
 SNAPSHOT_TEXT = "Take Snapshot"
 COMPARE_TEXT = "Compare with Working Copy"
 NO_HISTORY_TEXT = (
@@ -118,17 +139,11 @@ class VersionRow:
 
     def options(self) -> dict[str, Any]:
         """The ``solidseas.versions`` options that read this row's history."""
-        if self.kind == "vault":
-            from solidseas.pdm import VaultStore
+        return history_options(self.kind, self.library, self.project)
 
-            return {"source": "snapshots", "store": VaultStore(self.library)}
-        if self.kind == "snapshot":
-            return (
-                {"source": "snapshots", "project": self.project} if self.project else {"source": "snapshots"}
-            )
-        if self.kind == "commit":
-            return {"source": "git"}
-        return {}
+    def params(self) -> dict[str, Any]:
+        """The row as a worker job names a version (:mod:`.historyjobs`)."""
+        return {"ref": self.ref, "kind": self.kind, "library": self.library, "project": self.project}
 
 
 @dataclass(frozen=True)
@@ -347,14 +362,6 @@ def previous_of(rows: list[VersionRow], index: int) -> VersionRow | None:
     return None
 
 
-def pair_options(a: VersionRow, b: VersionRow | None) -> dict[str, Any]:
-    """The options that read both rows: those of the one that is not the working copy."""
-    for r in (a, b):
-        if r is not None and r.kind != "working":
-            return r.options()
-    return {}
-
-
 def working_comparable(rows: list[VersionRow], index: int, exists: bool) -> bool:
     """Whether Compare with Working Copy means something for row ``index``: the file is
     on disk, the row is a readable stored version, and it is not the working copy itself
@@ -368,15 +375,30 @@ def working_comparable(rows: list[VersionRow], index: int, exists: bool) -> bool
 
 
 # --------------------------------------------------------------------------- work, off the UI thread
-def load_work(path: str, source=None):
+WORKING = {"ref": "working", "kind": "working", "library": None, "project": None}  # the file as it is now
+
+
+def preview_key(path: str, row: VersionRow) -> tuple:
+    """What a version's preview is kept by: the file and the version, and for the working
+    copy, which changes, its time and size."""
+    if row.kind == "working":
+        return (path, "working", row.time_utc, row.size)
+    return (path, row.kind, row.ref, row.library, row.project)
+
+
+def load_work(path: str, source=None, workers: ModelPool | None = None):
     """A Job's work: the rows of the file at ``path`` from ``source`` (default
     :func:`file_history`; a source gives a :class:`FileHistory` or a list of rows), its
-    warnings, its library and whether the file is on disk now."""
+    warnings, its library and whether the file is on disk now. ``workers`` (the tab's)
+    are started again when the Extensions page changed what they may start
+    (:meth:`.ModelPool.stale`)."""
 
     def work(_emit, _cancelled) -> dict[str, Any]:
         got = (source or file_history)(path)
         if not isinstance(got, FileHistory):
             got = FileHistory(list(got))
+        if workers is not None and workers.running and workers.stale():
+            workers.restart()
         return {
             "ok": True,
             "rows": got.rows,
@@ -388,37 +410,51 @@ def load_work(path: str, source=None):
     return work
 
 
-def preview_of(path: str, row: VersionRow) -> dict[str, Any]:
-    """The stored preview of one version, scaled to :data:`PREVIEW_SIZE` as PNG bytes,
-    or None with the reason in words."""
-    from solidseas import versions
-
-    from .workers import thumbnail
-
+def preview_of(path: str, row: VersionRow, workers) -> dict[str, Any]:
+    """The stored preview of one version, read and scaled to :data:`PREVIEW_SIZE` in a
+    worker of ``workers`` (:func:`.historyjobs.preview`), as PNG bytes, or None with the
+    reason in words; ``failed`` when it could not be read. A deleted version or one not
+    on this computer is answered here, without a worker."""
     if row.deleted:
         return {"image": None, "why": "The file was deleted in this commit."}
     if not row.available:
         return {"image": None, "why": "This version is not on this computer."}
+    params = {"path": path, "version": row.params(), "width": PREVIEW_SIZE[0], "height": PREVIEW_SIZE[1]}
     try:
-        with versions.open_version(path, row.ref, **row.options()) as doc:
-            p = doc.preview()
-            image = thumbnail(p.data, PREVIEW_SIZE) if p is not None else None
-    except Exception as exc:
+        got = workers.call(PREVIEW_JOB, params)
+    except Exception as exc:  # a damaged version, a time-out, a worker that ran out of memory
         from solidseas import model
 
-        return {
-            "image": None,
-            "why": "Its preview could not be read. " + error_message(model.error_info(exc)),
-        }
-    return {"image": image, "why": "" if image else "This version stores no preview image."}
+        why = "Its preview could not be read. " + error_message(model.error_info(exc))
+        return {"image": None, "why": why, "failed": True}
+    if got.payload:
+        return {"image": got.payload, "why": ""}
+    if (got.data or {}).get("stored"):
+        return {"image": None, "why": "Its stored preview image could not be read.", "failed": True}
+    return {"image": None, "why": "This version stores no preview image."}
 
 
-def detail_work(path: str, row: VersionRow, previous: VersionRow | None):
-    """A Job's work: ``row``'s preview first (as progress), then the differences from
-    ``previous`` to it."""
+def previews_work(path: str, rows: list[tuple[tuple, VersionRow]], workers):
+    """A Job's work: the previews of ``rows`` (each with its :func:`preview_key`), one at a
+    time, each as progress ``(key, result)``; it stops when cancelled."""
 
     def work(emit, cancelled) -> dict[str, Any]:
-        emit(preview_of(path, row))
+        for key, row in rows:
+            if cancelled():
+                break
+            emit((key, preview_of(path, row, workers)))
+        return {"ok": True}
+
+    return work
+
+
+def detail_work(path: str, row: VersionRow, previous: VersionRow | None, workers, *, preview: bool = True):
+    """A Job's work: ``row``'s preview first (as progress, when ``preview``), then the
+    differences from ``previous`` to it. Cancelled before either, it does nothing."""
+
+    def work(emit, cancelled) -> dict[str, Any]:
+        if preview and not cancelled():
+            emit(preview_of(path, row, workers))
         if cancelled():
             return {"ok": True, "diff": None, "why": ""}
         if previous is None:
@@ -432,19 +468,23 @@ def detail_work(path: str, row: VersionRow, previous: VersionRow | None):
                 else "One of the two versions is not on this computer, so they cannot be compared."
             )
             return {"ok": True, "diff": None, "why": why}
-        return compare_work(path, previous.ref, row.ref, **pair_options(row, previous))(emit, cancelled)
+        return compare_work(path, previous, row, workers)(emit, cancelled)
 
     return work
 
 
-def compare_work(path: str, older: str, newer: str, **options: Any):
-    """A Job's work: ``version_diff`` data from ``older`` to ``newer`` (``options``:
-    those of ``solidseas.versions.compare`` that name the history)."""
+def compare_work(path: str, older: VersionRow, newer: VersionRow | None, workers):
+    """A Job's work: ``version_diff`` data from ``older`` to ``newer`` (None: the working
+    copy), compared in a worker of ``workers`` (:func:`.historyjobs.diff`)."""
 
     def work(_emit, _cancelled) -> dict[str, Any]:
-        from solidseas import versions
-
-        return {"ok": True, "diff": versions.compare(path, older, newer, **options), "why": ""}
+        params = {
+            "path": path,
+            "older": older.params(),
+            "newer": WORKING if newer is None else newer.params(),
+        }
+        got = workers.call(DIFF_JOB, params, timeout=COMPARE_SECONDS)
+        return {"ok": True, "diff": got.data, "why": ""}
 
     return work
 
@@ -603,13 +643,16 @@ def note_text(row: VersionRow) -> str:
 
 
 class HistoryPane(QWidget):
-    """The tab's content: a line on top with the two buttons, the versions, and under them
-    the chosen version's preview beside its differences. ``versionChosen`` carries the
-    chosen row's index; ``snapshotRequested`` and ``compareRequested`` the buttons."""
+    """The tab's content: a line on top with the two buttons, the versions with each one's
+    preview, and under them the chosen version's preview beside its differences.
+    ``versionChosen`` carries the chosen row's index; ``snapshotRequested`` and
+    ``compareRequested`` the buttons; ``viewChanged`` that the list scrolled or changed
+    size, so other rows may be in view."""
 
     versionChosen = Signal(int)
     snapshotRequested = Signal()
     compareRequested = Signal()
+    viewChanged = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -645,6 +688,12 @@ class HistoryPane(QWidget):
         self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.tree.currentItemChanged.connect(self._current)
+        self.tree.setIconSize(QSize(*ROW_PREVIEW_SIZE))
+        self.tree.verticalScrollBar().valueChanged.connect(lambda _v: self.viewChanged.emit())
+        self._viewport = self.tree.viewport()
+        self._viewport.installEventFilter(self)
+        self._blank: QIcon | None = None  # keeps the rows' height while their previews are read
+        self._previewed: set[int] = set()
 
         self.image = QLabel()
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -685,12 +734,18 @@ class HistoryPane(QWidget):
         layout.addWidget(split, 1)
         self.rows: list[VersionRow] = []
 
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._viewport and event.type() == QEvent.Type.Resize:
+            self.viewChanged.emit()
+        return super().eventFilter(watched, event)
+
     def _current(self, current: QTreeWidgetItem | None, _previous) -> None:
         if current is not None:
             self.versionChosen.emit(self.tree.indexOfTopLevelItem(current))
 
     def clear(self) -> None:
         self.rows = []
+        self._previewed.clear()
         self.tree.clear()
         self.status.setText("")
         self.show_warnings([])
@@ -712,6 +767,7 @@ class HistoryPane(QWidget):
     def show_rows(self, rows: list[VersionRow]) -> None:
         """List ``rows`` without choosing one (the controller chooses)."""
         self.rows = list(rows)
+        self._previewed.clear()
         self.tree.blockSignals(True)
         self.tree.clear()
         for r in rows:
@@ -725,6 +781,7 @@ class HistoryPane(QWidget):
                 ]
             )
             item.setTextAlignment(4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            item.setIcon(0, self._blank_icon())
             lines = [f"{r.source} {r.ref}" if r.kind != "working" else "The file as it is now"]
             if r.author:
                 lines.append(f"By {r.author}")
@@ -750,6 +807,50 @@ class HistoryPane(QWidget):
         self.tree.blockSignals(False)
         for c in (0, 1, 2, 4):
             self.tree.resizeColumnToContents(c)
+
+    def _blank_icon(self) -> QIcon:
+        if self._blank is None:
+            pix = QPixmap(*ROW_PREVIEW_SIZE)
+            pix.fill(Qt.GlobalColor.transparent)
+            self._blank = QIcon(pix)
+        return self._blank
+
+    def set_row_preview(self, index: int, image: bytes | None) -> None:
+        """Show ``image`` (a PNG a worker drew) as row ``index``'s preview; none when it is
+        None or does not decode."""
+        item = self.tree.topLevelItem(index)
+        if item is None:
+            return
+        pix = QPixmap()
+        if not image or not pix.loadFromData(image):
+            item.setIcon(0, self._blank_icon())
+            self._previewed.discard(index)
+            return
+        ratio = self.devicePixelRatioF()
+        width, height = ROW_PREVIEW_SIZE
+        pix = pix.scaled(
+            round(width * ratio),
+            round(height * ratio),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        pix.setDevicePixelRatio(ratio)
+        item.setIcon(0, QIcon(pix))
+        self._previewed.add(index)
+
+    def has_row_preview(self, index: int) -> bool:
+        return index in self._previewed
+
+    def visible_rows(self, ahead: int = 0) -> list[int]:
+        """The rows in view, top to bottom, then ``ahead`` rows below them."""
+        n = self.tree.topLevelItemCount()
+        if n == 0:
+            return []
+        top = self.tree.indexAt(QPoint(1, 1))
+        bottom = self.tree.indexAt(QPoint(1, max(1, self._viewport.height() - 2)))
+        first = top.row() if top.isValid() else 0
+        last = bottom.row() if bottom.isValid() else n - 1
+        return list(range(first, min(n, last + 1 + ahead)))
 
     def choose(self, index: int) -> None:
         item = self.tree.topLevelItem(index)
@@ -795,25 +896,34 @@ class HistoryPane(QWidget):
 # --------------------------------------------------------------------------- the controller
 class HistoryController(QObject):
     """The History tab of one window (see the module notes). ``shown`` carries each
-    result the tab showed: the versions, a version's differences, a snapshot taken
-    (for tests)."""
+    result the tab showed: the versions, a version's differences, a snapshot taken;
+    ``previewed`` each row preview the list's previews job read, as ``(key, result)``
+    (both for tests). The versions are read in :attr:`workers`, the tab's own worker
+    processes (a :class:`.modelpool.ModelPool` of :data:`WORKERS`), started on the first
+    preview or comparison and ended with the window (:meth:`stop`)."""
 
     shown = Signal(object)
+    previewed = Signal(object)
 
-    def __init__(self, window, source=None) -> None:
+    def __init__(self, window, source=None, workers: ModelPool | None = None) -> None:
         super().__init__(window)
         self.w = window
         self.source = source  # None: version_rows, looked up at each load
         self.pool = QThreadPool(self)
-        self.pool.setMaxThreadCount(
-            2
-        )  # the list and a version's details; a slow compare never holds the list
+        # the list, a version's details and the list's previews: a slow compare never holds the list
+        self.pool.setMaxThreadCount(3)
+        self.workers = workers if workers is not None else ModelPool(workers=WORKERS, jobs=JOBS)
         self.pane: HistoryPane = window.details.history
         self.page = window.details.pages[TAB]
         self.pane.versionChosen.connect(self._chosen)
         self.pane.snapshotRequested.connect(self.take_snapshot)
         self.pane.compareRequested.connect(self.compare_with_working)
-        window.details.tabs.currentChanged.connect(lambda _i: self._load_if_shown())
+        self._view_moved = QTimer(self)  # the list scrolled or grew: its new rows' previews, once it rests
+        self._view_moved.setSingleShot(True)
+        self._view_moved.setInterval(120)
+        self._view_moved.timeout.connect(self._want_previews)
+        self.pane.viewChanged.connect(self._view_moved.start)
+        window.details.tabs.currentChanged.connect(lambda _i: self._tab_changed())
         self.act_history = QAction("&History", window)
         self.act_history.setShortcut(QKeySequence("Ctrl+Shift+H"))
         self.act_history.setStatusTip("Show the versions of the selected file and what changed in each")
@@ -829,6 +939,11 @@ class HistoryController(QObject):
         self._generation = 0  # of the document shown and its list
         self._detail = 0  # of the chosen version's details
         self._snapshotting = False
+        self._detail_job: Job | None = None
+        self._previews_job: Job | None = None
+        self._cache: OrderedDict[tuple, dict[str, Any]] = OrderedDict()  # preview_key: preview_of's result
+        self._pending: set[tuple] = set()  # previews a job is reading
+        self._rows_of: dict[tuple, int] = {}  # preview_key: its row in the list
 
     @property
     def showing(self) -> bool:
@@ -862,8 +977,12 @@ class HistoryController(QObject):
         self._detail += 1
         self.path = None
         self.rows = []
+        self._rows_of = {}
         self.library = None
         self._loaded = False
+        for job in (self._detail_job, self._previews_job):
+            if job is not None:
+                job.cancel()  # the read in progress ends; the rest are dropped
         self.pane.clear()
         if entry is None or source is None:
             return
@@ -881,6 +1000,10 @@ class HistoryController(QObject):
         if self.path is not None and not self._loaded and self.showing:
             self.load()
 
+    def _tab_changed(self) -> None:
+        self._load_if_shown()
+        self._want_previews()
+
     def load(self) -> None:
         """Read the versions of the document shown (again), in a worker thread."""
         if self.path is None:
@@ -888,7 +1011,7 @@ class HistoryController(QObject):
         self._loaded = True
         self._generation += 1
         generation, path = self._generation, self.path
-        job = Job(load_work(path, self.source))
+        job = Job(load_work(path, self.source, self.workers))
         self.w._start(self.pool, job, on_finished=lambda result, g=generation: self._listed(g, result))
 
     def _listed(self, generation: int, result: dict[str, Any]) -> None:
@@ -947,12 +1070,18 @@ class HistoryController(QObject):
         self.pane.snapshot_button.setToolTip(tip(snapshot_tip))
         self.pane.compare_button.setEnabled(False)
         self.pane.show_rows(self.rows)
+        self._rows_of = {preview_key(self.path, r): i for i, r in enumerate(self.rows)}
+        for key, i in self._rows_of.items():
+            got = self._cache.get(key)
+            if got is not None:
+                self.pane.set_row_preview(i, got.get("image"))
         self.page.show_content()
         self.shown.emit(result)
         if self.rows:
             self.pane.choose(0)
         else:
             self.pane.clear_version("")
+        self._want_previews()
 
     def _chosen(self, index: int) -> None:
         if not 0 <= index < len(self.rows) or self.path is None:
@@ -962,20 +1091,93 @@ class HistoryController(QObject):
         previous = previous_of(self.rows, index)
         self._detail += 1
         detail = self._detail
+        if self._detail_job is not None:
+            self._detail_job.cancel()  # a version chosen before: its comparison is no longer wanted
         self.pane.clear_version("Reading this version...")
-        job = Job(detail_work(self.path, row, previous))
-        self.w._start(
+        key = preview_key(self.path, row)
+        cached = self._cache.get(key)
+        read = False
+        if cached is not None and not cached.get("failed"):
+            self.pane.show_preview(cached)
+        elif key not in self._pending:  # else the list's previews job is reading it and shows it
+            read = True
+            self._pending.add(key)
+        job = Job(detail_work(self.path, row, previous, self.workers, preview=read))
+        self._detail_job = self.w._start(
             self.pool,
             job,
-            on_progress=lambda result, d=detail: self._previewed(d, result),
-            on_finished=lambda result, d=detail: self._compared(d, result),
+            on_progress=lambda result, k=key: self._preview_read(k, result),
+            on_finished=lambda result, d=detail, k=key if read else None: self._compared(d, result, k),
         )
 
-    def _previewed(self, detail: int, result: dict[str, Any]) -> None:
-        if detail == self._detail:
+    def _preview_read(self, key: tuple, result: dict[str, Any]) -> None:
+        """A version's preview was read: kept, shown in its row, and shown larger when its
+        version is the one chosen."""
+        self._pending.discard(key)
+        self._cache[key] = result
+        self._cache.move_to_end(key)
+        while len(self._cache) > CACHED_PREVIEWS:
+            self._cache.popitem(last=False)
+        index = self._rows_of.get(key)
+        if index is None:
+            return
+        self.pane.set_row_preview(index, result.get("image"))
+        if index == self.pane.chosen:
             self.pane.show_preview(result)
 
-    def _compared(self, detail: int, result: dict[str, Any]) -> None:
+    def _want_previews(self) -> None:
+        """Read the previews of the rows in view, and :data:`ROWS_AHEAD` below them, that
+        are not read yet: :data:`ROWS_A_JOB` at a time in one job, then again, since the
+        list may have moved meanwhile. Only while the tab is shown."""
+        if self._previews_job is not None or self.path is None or not self.rows or not self.showing:
+            return
+        wanted: list[tuple[tuple, VersionRow]] = []
+        for i in self.pane.visible_rows(ROWS_AHEAD):
+            row = self.rows[i]
+            key = preview_key(self.path, row)
+            if key in self._cache or key in self._pending:
+                continue
+            if not row.readable:  # its reason, without a worker
+                self._preview_read(key, preview_of(self.path, row, None))
+                continue
+            wanted.append((key, row))
+            if len(wanted) == ROWS_A_JOB:
+                break
+        if not wanted:
+            return
+        keys = [key for key, _row in wanted]
+        self._pending.update(keys)
+        job = Job(previews_work(self.path, wanted, self.workers))
+        self._previews_job = self.w._start(
+            self.pool,
+            job,
+            on_progress=self._row_previewed,
+            on_finished=lambda result, ks=keys: self._previews_done(ks, result),
+        )
+
+    def _row_previewed(self, got: tuple[tuple, dict[str, Any]]) -> None:
+        key, result = got
+        self._preview_read(key, result)
+        self.previewed.emit(got)
+
+    def _previews_done(self, keys: list[tuple], result: dict[str, Any]) -> None:
+        self._previews_job = None
+        for key in keys:
+            if key in self._cache:
+                continue
+            self._pending.discard(key)
+            if not result.get("ok"):  # kept as failed, so the list does not read it again and again
+                self._cache[key] = {
+                    "image": None,
+                    "why": "Its preview could not be read. " + error_message(result.get("error")),
+                    "failed": True,
+                }
+        self._want_previews()
+
+    def _compared(self, detail: int, result: dict[str, Any], key: tuple | None = None) -> None:
+        if key is not None and key not in self._cache:
+            self._pending.discard(key)  # cancelled before its preview was read: the list reads it
+            self._want_previews()
         if detail != self._detail:
             return
         if not result.get("ok"):
@@ -1001,9 +1203,12 @@ class HistoryController(QObject):
         detail = self._detail
         self.pane.diff.clear()
         self.pane.diff_caption.setText("Comparing with the working copy...")
-        row = self.rows[index]
-        job = Job(compare_work(self.path, row.ref, "working", **row.options()))
-        self.w._start(self.pool, job, on_finished=lambda result, d=detail: self._compared(d, result))
+        if self._detail_job is not None:
+            self._detail_job.cancel()
+        job = Job(compare_work(self.path, self.rows[index], None, self.workers))
+        self._detail_job = self.w._start(
+            self.pool, job, on_finished=lambda result, d=detail: self._compared(d, result)
+        )
 
     def take_snapshot(self) -> None:
         """Keep a copy of the file shown in the user's data folder, then list it."""
@@ -1036,8 +1241,13 @@ class HistoryController(QObject):
         self.shown.emit(result)
 
     def stop(self) -> None:
-        """The window is closing: queued work is dropped; the window waits for :attr:`pool`."""
+        """The window is closing: queued work is dropped and the worker processes end, so a
+        read waiting on one ends at once; the window waits for :attr:`pool`."""
         self.pool.clear()
+        for job in (self._detail_job, self._previews_job):
+            if job is not None:
+                job.cancel()
+        self.workers.close()
 
 
 __all__ = [
@@ -1051,6 +1261,7 @@ __all__ = [
     "file_history",
     "has_history",
     "library_history",
+    "preview_key",
     "previous_of",
     "snapshot_history",
     "version_rows",
