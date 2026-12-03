@@ -283,6 +283,58 @@ def test_crash_reports_and_autosaved_designs_stay_out_of_reach_through_execute_a
     assert [c[1]["command"] for c in craft.calls] == ["doc.open", "file.save"]
 
 
+def test_solidcraft_keeps_its_autosaves_and_crash_reports_in_its_own_folder(tmp_path, monkeypatch):
+    """Security review, findings 75 and 76: ``solidcraft-cli mcp`` always adds its recovery
+    folder to the folders it may use, and its diagnostics read its crash folder, both the
+    person's own (``%LOCALAPPDATA%\\SolidCraft``) unless its variables move them. Started
+    through the extension's helper, SolidCraft gets both inside SolidSeas' folder for it, and
+    none of the SolidCraft variables set on the PC, current or former (a control port, or a
+    recovery folder of the person's)."""
+    import hashlib
+    import zipfile
+    from functools import partial
+
+    from solidseas import policy
+    from solidseas_app import extensions as X
+
+    program = X.CATALOG["solidcraft"].helper["program"]
+    stand_in = FAKE.read_bytes()
+    manifest = X.CATALOG["solidcraft"].to_json()
+    manifest["helper"] = {
+        "program": program,
+        "protocol": 1,
+        "memory_mb": 512,
+        "seconds": 60,
+        "files": {program: hashlib.sha256(stand_in).hexdigest()},
+    }
+    pkg = tmp_path / "solidcraft.zip"
+    with zipfile.ZipFile(pkg, "w") as z:
+        z.writestr("extension.json", json.dumps(manifest))
+        z.writestr(program, stand_in)
+    root = str(tmp_path / "extensions")
+    accepted = {"solidcraft": [hashlib.sha256(pkg.read_bytes()).hexdigest()]}
+    X.add_package(X.check_package(str(pkg), accepted=accepted), root=root)
+    launch = lambda path: [sys.executable, "-I", path]  # noqa: E731
+    start = partial(X.start_helper, pol=policy.Policy(), root=root, launcher=launch)
+    monkeypatch.setattr(S, "start_helper", start)
+    monkeypatch.setattr(S, "read_state", lambda: X.ExtensionState(frozenset({"solidcraft"})))
+    monkeypatch.setenv("SOLIDCRAFT_CONTROL_PORT", "4000")
+    monkeypatch.setenv("SOLIDCRAFT_RECOVERY_DIR", str(tmp_path / "the person's autosaves"))
+    monkeypatch.setenv("SOLVECRAFT_CRASH_DIR", str(tmp_path / "the person's crash reports"))
+    folder = tmp_path / "SolidCraft"
+    folder.mkdir()
+    client = S.SolidCraft(folder=str(folder))
+    try:
+        said = json.loads(client.call("solidcraft_echo", {})["content"][0]["text"])
+    finally:
+        client.close()
+    assert said["argv"] == ["mcp", "--allow-path", S.PLACEHOLDER]
+    assert said["env"] == {
+        "SOLIDCRAFT_RECOVERY_DIR": os.path.join(S.PLACEHOLDER, "recovery"),
+        "SOLIDCRAFT_CRASH_DIR": os.path.join(S.PLACEHOLDER, "crashes"),
+    }
+
+
 def test_a_path_under_any_key_is_checked(tmp_path):
     """A value that names a place on a drive or a share is checked whatever its key (a font
     file, the folder of recovery commands), not only under the keys that hold paths."""

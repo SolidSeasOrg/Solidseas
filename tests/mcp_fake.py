@@ -1,9 +1,11 @@
 """A stand-in MCP server on standard input and output, for tests of
 :class:`solidseas.helpers.McpHelper` and the SolidCraft extension: it lists three tools
-over two pages, answers ``echo`` with what it was given and an image, fails ``broken``
-with a tool error, and with ``--version V`` claims that MCP revision."""
+over two pages, answers ``echo`` with what it was given (and the SolidCraft variables it
+was started with) and an image, fails ``broken`` with a tool error, and with
+``--version V`` claims that MCP revision."""
 
 import json
+import os
 import sys
 
 version = sys.argv[sys.argv.index("--version") + 1] if "--version" in sys.argv else None
@@ -34,7 +36,9 @@ for line in sys.stdin:
         if page + 1 < len(PAGES):
             result["nextCursor"] = str(page + 1)
     elif method == "tools/call" and params.get("name") == "echo":
-        text = json.dumps({"args": params.get("arguments"), "initialized": initialized, "argv": sys.argv[1:]})
+        env = {k: v for k, v in os.environ.items() if k.upper().startswith(("SOLIDCRAFT_", "SOLVECRAFT_"))}
+        said = {"args": params.get("arguments"), "initialized": initialized, "argv": sys.argv[1:], "env": env}
+        text = json.dumps(said)
         result = {
             "content": [
                 {"type": "text", "text": text},

@@ -145,7 +145,9 @@ mesh children are Python worker processes of another kind and keep their own run
 - Started from the packaged viewer as 3D Print starts a slicer: without PyInstaller's
   variables, without the viewer's unpacked folder on its `PATH` or as its Qt plugin path, and
   with Windows' default DLL search order, so it never loads the viewer's own Python or Qt
-  libraries in place of its own.
+  libraries in place of its own. An extension may leave out the variables of its program
+  that are set on the PC and set its own (`start_helper`'s `drop` and `env`), as SolidCraft
+  does for its folders (section 9).
 - JSON lines on standard input and output, the bridge's framing: a first line naming the
   helper, its version, its protocol and its operations; then requests and replies by id, with
   a time limit on every request and cancellation. Every reply is data.
@@ -343,10 +345,18 @@ SolidCraft's files stay in one folder of SolidSeas' own (`SolidCraft` in SolidSe
 folder): SolidCraft is started with that folder alone and refuses the rest, and SolidSeas
 refuses first any call that names a path outside it, so SolidCraft never reads or writes beside
 a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC,
-and no `execute` or `batch` call may run a `diagnostics.*` command (the same crash reports) or
-a `doc.recover*` one (the designs SolidCraft's own window autosaved, at their own paths):
-SolidCraft reads both outside the folders it is given. While the machine policy
-`DisableImages` is set, `screenshot` is refused and no picture in an answer reaches the chat.
+and no `execute` or `batch` call may run a `diagnostics.*` command (the crash reports) or
+a `doc.recover*` one (autosaved designs, at their own paths): SolidCraft reads both without
+checking them against the folders it is given. The helper is started with both of those
+folders inside SolidSeas' folder for SolidCraft, as `recovery` and `crashes`
+(`SOLIDCRAFT_RECOVERY_DIR` and `SOLIDCRAFT_CRASH_DIR`, read from SolidCraft 0.11.1's source):
+`solidcraft-cli mcp` always adds its recovery folder to the folders it may use, and without
+them it would share both with the person's own SolidCraft window, in
+`%LOCALAPPDATA%\SolidCraft`. It gets none of the `SOLIDCRAFT_` variables set on the PC (a
+control port and its token, font folders, other recovery and crash folders), nor the former
+`SOLVECRAFT_` spellings that SolidCraft still reads when the new one is unset. While the
+machine policy `DisableImages` is set, `screenshot` is refused and no picture in an answer
+reaches the chat.
 The folder's path holds the person's user name, so the chat knows it only as `%SOLIDCRAFT%`,
 which SolidSeas expands in a call's arguments and writes back in place of the folder (and
 `%USERPROFILE%` in place of the profile) in SolidCraft's tools and answers; a failure reaches

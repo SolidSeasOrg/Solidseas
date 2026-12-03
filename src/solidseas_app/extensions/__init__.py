@@ -878,6 +878,8 @@ def start_helper(
     helper_class=None,
     args=(),
     manifests: Mapping[str, Iterable[str]] | None = None,
+    env: Mapping[str, str] | None = None,
+    drop: Iterable[str] = (),
 ):
     """Start the helper of the packaged extension ``extension_id`` and return it, a
     :class:`solidseas.helpers.Helper` (section 6): only while it is on (:func:`is_on`),
@@ -890,8 +892,11 @@ def start_helper(
     ``seconds``. From the packaged viewer it starts as 3D Print starts a slicer
     (:func:`solidseas_app.viewer.printing.launch_environment`): without PyInstaller's
     variables or the viewer's own folder on its ``PATH``, and with the default DLL search
-    order for the start. ``launcher(program)`` gives the command line (the program alone by
-    default; a test runs a stand-in through Python), and ``args`` follow it.
+    order for the start. An extension's own variables are layered on that environment:
+    every variable whose name starts with one of ``drop`` (in any case) is left out of it,
+    then ``env`` is set (SolidCraft's folders, and none of the SolidCraft variables set on
+    the PC: :mod:`.solidcraft`). ``launcher(program)`` gives the command line (the program
+    alone by default; a test runs a stand-in through Python), and ``args`` follow it.
     ``helper_class`` is the kind of helper (:class:`solidseas.helpers.McpHelper` for an
     MCP server, such as SolidCraft's)."""
     from solidseas.helpers import Helper
@@ -922,13 +927,18 @@ def start_helper(
     command = (launcher(program) if launcher is not None else [program]) + list(args)
     seconds = float(added.helper["seconds"])
     frozen = bool(getattr(sys, "frozen", False))
+    environment = printing.launch_environment(bundle=getattr(sys, "_MEIPASS", None) if frozen else None)
+    left_out = tuple(prefix.upper() for prefix in drop)
+    if left_out:
+        environment = {k: v for k, v in environment.items() if not k.upper().startswith(left_out)}
+    environment.update(env or {})
     return helper_class(
         command,
         label=f"the {m.name} helper",
         protocol=int(added.helper["protocol"]),
         memory_mb=int(added.helper["memory_mb"]),
         on_event=on_event,
-        env=printing.launch_environment(bundle=getattr(sys, "_MEIPASS", None) if frozen else None),
+        env=environment,
         hard_limit=seconds,
         thread_name=f"ext-{m.id}",
         starting=lambda: printing._DefaultDllDirectory(frozen),
