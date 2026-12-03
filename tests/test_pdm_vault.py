@@ -215,6 +215,41 @@ def test_status_reads_only_files_whose_size_or_time_changed(lib, monkeypatch):
     assert [(f.path, f.state) for f in st.files] == [("Jobs/big/part008.sldprt", "changed")]
 
 
+def store_records(lib) -> list:
+    return sorted((lib / ".solidseas" / "vault" / "store" / "files").rglob("*.json"))
+
+
+def test_a_file_touched_but_not_changed_is_read_once(lib):
+    """A copy tool or a Git checkout gives a file a new modification time and the same
+    content. The status that reads it notes the new time, without a new version, so the
+    next status takes the file as unchanged without reading it."""
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    stored = store_records(lib)
+    bump(part)
+    st = vault.status()
+    assert st.hashed == 1 and st.counts["unchanged"] == 3 and st.files == []
+    st = vault.status()
+    assert st.hashed == 0 and st.counts["unchanged"] == 3
+    assert store_records(lib) == stored  # no new version
+    assert [a.pending for a in vault.project_activity()] == [0, 0]
+    bump(part)  # a scan notes it too
+    assert vault.scan().data()["stored"] == 0 and vault.status().hashed == 0
+    assert store_records(lib) == stored
+    newest_file(lib).unlink()  # the note goes with the cache: the file is read once more
+    assert vault.status().hashed == 1
+    assert vault.status().hashed == 0
+    seen_ns = part.stat().st_mtime_ns
+    write(part, "bracket two")  # a new version: the time noted for the old one no longer counts
+    bump(part, 5)
+    vault.checkin([part], "second")
+    write(part, "bracket one")
+    os.utime(part, ns=(part.stat().st_atime_ns, seen_ns))
+    st = vault.status()
+    assert st.hashed == 1 and [f.state for f in st.files] == ["changed"]
+
+
 def test_status_on_many_files_is_quick(lib, monkeypatch):
     vault = pdm.init(lib)
     for k in range(3000):
@@ -976,7 +1011,7 @@ def test_status_reads_the_cache_not_every_record(lib, monkeypatch):
     assert bracket.snapshot.id == log["versions"][0]["id"]
 
 
-@pytest.mark.parametrize("damage", ["missing", "garbage", "other path", "another format"])
+@pytest.mark.parametrize("damage", ["missing", "garbage", "other path", "another format", "a time noted"])
 def test_a_cache_that_does_not_hold_up_is_rebuilt_from_the_records(lib, monkeypatch, damage):
     vault = pdm.init(lib)
     vault.checkin([lib], "first")
@@ -989,6 +1024,10 @@ def test_a_cache_that_does_not_hold_up_is_rebuilt_from_the_records(lib, monkeypa
     elif damage == "other path":
         key = next(iter(obj["files"]))
         obj["files"][key][1]["path"] = "Jobs/elsewhere.sldprt"
+        cache.write_text(json.dumps(obj))
+    elif damage == "a time noted":
+        key = next(iter(obj["files"]))
+        obj["seen"] = {key: [obj["files"][key][0], "not a time"]}
         cache.write_text(json.dumps(obj))
     else:
         obj["v"] = 99

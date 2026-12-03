@@ -5175,7 +5175,10 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   hidden attribute. A link is never followed: `status` lists it in `skipped` with
   reason `link`, and naming one is `link_refused`.
 - **Status.** A file whose size and modification time equal its newest version's is
-  unchanged and not read; any other is hashed (`hashed` counts them). A file gone since
+  unchanged and not read; any other is hashed (`hashed` counts them). A file hashed and
+  found to hold its newest version has its new time noted in `newest.json`, with no
+  new version and no record, so the next status takes it as unchanged without reading
+  it. A file gone since
   its newest version stays `gone` until a check-in that covers it records it removed.
   A folder that is gone may be named while the vault holds files below it; they are
   `gone`. The newest version of each file comes from `.solidseas/vault/newest.json`, a

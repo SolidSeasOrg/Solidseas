@@ -248,6 +248,14 @@ index, and the records stay the truth:
   the index is missing or does not hold up, every folder is read and it is made again.
 - A new version of a file that already had one, written by a program that writes no
   marks, is not seen until the index is made again: delete `newest.json`.
+- The index also notes, under `seen`, a modification time a file was found with while
+  it still held its newest version, with that version's record name. A status that
+  hashes a file whose time changed and finds its content unchanged (a copy tool, a Git
+  checkout) writes the note, and the index then gives that time as the version's, so
+  the next status does not hash the file again. Nothing is stored in the records: the
+  file has no new version. A note whose record is no longer the folder's newest is
+  dropped, and one lost with the index costs one more hash. An older SolidSeas ignores
+  the field and drops it when it writes the index.
 
 On a synthetic library of 20,000 files on the development VM, a status with nothing
 changed opened 60,789 files and took 2.4 to 2.8 s with the page cache warm and 6.5 s

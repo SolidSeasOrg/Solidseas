@@ -28,6 +28,7 @@ user's like any other, unless the settings' ``skip_hidden`` says otherwise.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import fnmatch
 import hashlib
@@ -82,6 +83,7 @@ _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _NEW_FILE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_BINARY | _O_NOFOLLOW | _O_CLOEXEC
 _KEY = re.compile(r"[0-9a-f]{32}\Z")
+_MTIME = re.compile(r"-?\d{1,20}\Z")
 _HIDDEN_ATTRIBUTE = 0x2  # FILE_ATTRIBUTE_HIDDEN
 NEWEST_NAME = "newest.json"
 NEWEST_VERSION = 1
@@ -347,6 +349,31 @@ class VaultStore(snapstore.SnapshotStore):
         except OSError:
             pass  # it stays pending, and is taken in once it is a day old
 
+    def note_seen(self, seen: list[tuple[snapstore.Snapshot, int, int]]) -> None:
+        """Note that each file, found with ``(size, mtime_ns)``, still holds its newest
+        version ``snapshot`` (a status hashed it and compared), so that the next status
+        takes it as unchanged without reading it (:class:`_NewestCache`, ``seen``). No
+        version is stored and no record written. Only an existing cache that holds up is
+        changed, and a note is kept only while its version is still the file's newest."""
+        try:
+            cache = _NewestCache.load(self)
+            if cache is None:
+                return
+            noted = False
+            for snap, size, mtime_ns in seen:
+                if not valid_relative(snap.path):
+                    continue
+                key = self.key_of(snap.path)
+                have = cache.entries.get(key)
+                if have is None or have.record != snap.record or have.size != size:
+                    continue  # another version was stored meanwhile
+                cache.seen[key] = (snap.record, mtime_ns)
+                noted = True
+            if noted:
+                cache.save(self)
+        except (OSError, SolidSeasError):
+            pass  # a note not kept costs one more reading of the file
+
     def _records_added(self, snaps: list[snapstore.Snapshot], marks: list[str]) -> None:
         """Bring the cache up to date with the records just written, so the next status
         need not read them. Only an existing cache that holds up is updated."""
@@ -374,11 +401,25 @@ class _NewestCache:
     a folder with none that holds up), and the marks already taken in. It is derived from
     the records and rebuilt from them whenever it is missing or does not hold up, so it
     is written with a temporary name and a rename but never flushed, and a crash that
-    cuts it short costs one full read of the records."""
+    cuts it short costs one full read of the records.
 
-    def __init__(self, entries: dict[str, snapstore.Snapshot | None], marks: set[str]) -> None:
+    ``seen`` holds, for a record folder, a modification time its file was found with
+    while it still held the newest version (hashed and compared by a status), with that
+    version's record name: a file a copy tool or a Git checkout only touched is then
+    taken as unchanged without being read again (:meth:`index`). It is not history, so it
+    is kept here and never in the records: the file has no new version, and a note lost
+    with the cache costs one more reading of the file. A note whose record is no longer
+    the folder's newest is dropped."""
+
+    def __init__(
+        self,
+        entries: dict[str, snapstore.Snapshot | None],
+        marks: set[str],
+        seen: dict[str, tuple[str, int]] | None = None,
+    ) -> None:
         self.entries = entries
         self.marks = marks
+        self.seen = {} if seen is None else seen
 
     @staticmethod
     def path(store: VaultStore) -> str:
@@ -418,7 +459,23 @@ class _NewestCache:
             if snap is None or not valid_relative(snap.path) or store.key_of(snap.path) != key:
                 return None
             entries[key] = snap
-        return cls(entries, set(marks))
+        seen: dict[str, tuple[str, int]] = {}
+        noted = obj.get("seen", {})  # a cache an older SolidSeas wrote has none
+        if not isinstance(noted, dict):
+            return None
+        for key, item in noted.items():
+            if (
+                not _KEY.match(key)
+                or not isinstance(item, list)
+                or len(item) != 2
+                or not isinstance(item[0], str)
+                or not snapstore._RECORD_NAME.match(item[0])
+                or not isinstance(item[1], str)
+                or not _MTIME.match(item[1])
+            ):
+                return None
+            seen[key] = (item[0], int(item[1]))
+        return cls(entries, set(marks), seen)
 
     def save(self, store: VaultStore) -> None:
         """Write the cache; a cache that cannot be written is left as it was."""
@@ -428,6 +485,7 @@ class _NewestCache:
             "files": {
                 k: None if s is None else [s.record, s.to_json()] for k, s in sorted(self.entries.items())
             },
+            "seen": {k: [record, str(mtime)] for k, (record, mtime) in sorted(self.current_seen().items())},
         }
         data = json.dumps(obj, ensure_ascii=True, separators=(",", ":")).encode("ascii")
         path = self.path(store)
@@ -443,8 +501,27 @@ class _NewestCache:
             if os.path.lexists(tmp):
                 os.remove(tmp)
 
+    def current_seen(self) -> dict[str, tuple[str, int]]:
+        """The notes of :attr:`seen` whose record is still their folder's newest."""
+        out = {}
+        for key, (record, mtime) in self.seen.items():
+            snap = self.entries.get(key)
+            if snap is not None and snap.record == record:
+                out[key] = (record, mtime)
+        return out
+
     def index(self) -> dict[str, snapstore.Snapshot]:
-        return {_folded(s.path): s for s in self.entries.values() if s is not None}
+        """The newest snapshot of every file, keyed by its folded path, with the
+        modification time noted in :attr:`seen` in place of the record's when there is
+        one: the time the file was last found to hold that version."""
+        seen = self.current_seen()
+        out = {}
+        for key, s in self.entries.items():
+            if s is None:
+                continue
+            noted = seen.get(key)
+            out[_folded(s.path)] = s if noted is None else dataclasses.replace(s, mtime_ns=noted[1])
+        return out
 
 
 class _CheckinIndex:
@@ -1096,6 +1173,7 @@ class Vault:
         skipped: list[dict[str, Any]] = []
         hashed = 0
         seen: set[str] = set()
+        touched: list[tuple[snapstore.Snapshot, int, int]] = []  # read: they hold their newest version
 
         def look(frel: str, full: str, st: os.stat_result) -> None:
             nonlocal hashed
@@ -1114,6 +1192,8 @@ class Vault:
                         return
                     hashed += 1
                     fs.state = "unchanged" if fs.sha256 == snap.sha256 else "changed"
+                    if fs.state == "unchanged":
+                        touched.append((snap, fs.size, fs.mtime_ns))
             counts[fs.state] += 1
             if fs.state != "unchanged" or unchanged:
                 files.append(fs)
@@ -1147,6 +1227,8 @@ class Vault:
                 continue  # checked in as gone
             counts["gone"] += 1
             files.append(FileState(snap.path, "gone", None, None, None, snap))
+        if touched:
+            self.store.note_seen(touched)
         files.sort(key=lambda f: (f.path.casefold(), f.path))
         skipped.sort(key=lambda s: s["path"])
         return Status(self.root, rel, files, counts, skipped, hashed)

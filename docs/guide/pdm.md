@@ -55,7 +55,10 @@ solidseas pdm status D:\CAD\Jobs\1042
 
 `status` lists files that are **new** (no version yet), **changed** since their
 newest version, or **gone**. A file whose size and modified time match its newest
-version is not read at all, so a status of a large library is quick. A folder you
+version is not read at all, so a status of a large library is quick. A file whose
+modified time changed but whose content did not, as after a copy or a Git checkout,
+is read once; its new time is noted, without a new version, and later statuses and
+scans skip it again. A folder you
 deleted can still be named: its files are listed as gone. The newest
 version of every file is kept in one file, `.solidseas\vault\newest.json`, which
 check-ins and scans keep up to date, so `status` does not have to look through the
