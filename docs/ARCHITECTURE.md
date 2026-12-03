@@ -250,12 +250,13 @@ timeline, previews in it and the Git LFS guidance come next.
 
 ### 5. Conversion: `solidseas.convert`
 
-One job interface, several backends. Each backend declares what it can read
-and write, and the engine picks the best available one.
+One job interface, several backends. Each backend declares the conversions it
+does, as pairs of a source and a target format, and the engine picks by the
+pair, never by the target alone.
 
 | Backend | Needs | Reads | Writes |
 |---|---|---|---|
-| native | nothing | SLDPRT, SLDASM, and every format `solidseas.formats` reads (STEP, Parasolid, STL, 3MF, OBJ, PLY, OFF, glTF, AMF, ACIS SAB, Alibre Design) | Parasolid extracted from a SOLIDWORKS file; STL and 3MF from any of them, tessellated from B-rep bodies or taken from the file's own triangles (`solidseas.export`); STEP of a part from its Parasolid bodies, a SOLIDWORKS part's or a Parasolid transmit file's (`solidseas.step`) |
+| native | nothing | SLDPRT, SLDASM, and every format `solidseas.formats` reads (STEP, Parasolid, STL, 3MF, OBJ, PLY, OFF, glTF, AMF, ACIS SAB, Alibre Design) | Parasolid extracted from a SOLIDWORKS file; STL and 3MF from any of them, tessellated from B-rep bodies or taken from the file's own triangles (`solidseas.export`); STEP of a SOLIDWORKS part or assembly, a Parasolid file, and a STEP, ACIS SAB or Alibre Design part, from their Parasolid bodies (`solidseas.step`) |
 | occt | the OCCT backend extension (Open CASCADE, in a helper program of its own) | IGES, OCCT's BREP, STEP | IGES, BREP, STEP |
 | cadquery | CadQuery (OpenCASCADE) | STEP, CadQuery scripts; built so far: a CadQuery model's recording, which the native backend writes as an SLDPRT with no CadQuery present (`solidseas.nativewrite.cqrecording`) | STEP, STL, 3MF, glTF |
 | solidworks | local SOLIDWORKS, Windows | SLDPRT, SLDASM, Parasolid, STEP | SLDPRT, SLDASM, Parasolid, STEP, STL, 3MF |
@@ -265,6 +266,36 @@ Parasolid, and no open implementation writes native SOLIDWORKS files. So
 Parasolid to SLDPRT, and anything that must produce an editable SOLIDWORKS
 document, goes through the `solidworks` backend.
 
+**How the engine chooses (built for `convert`).** `solidseas.convert` holds the
+native and occt backends; cadquery and solidworks keep their places in its
+order until they are built. A backend declares its pairs (`Backend.pairs`, by
+default each format it reads to each it writes) and says whether it can run
+here now (`unavailable()`, the words that name what to add). For a source and a
+target, `routes()` lists every declared route, best first: each backend that
+converts the pair alone, in the order native, occt, cadquery, solidworks, then
+each two that meet in STEP, the first writing STEP of the source and the
+second converting that STEP. `route()` takes the first route whose backends are
+all available. When no backend declares the pair the conversion is refused
+with the formats that can be converted (`not_implemented`, rule
+`model_file`); when some do but none is available, with the backend the
+conversion needs and what to add (`format_not_supported`, rule
+`needs_extension`). A backend that refuses the document itself, such as an
+assembly the native STEP writer does not take or geometry it cannot write
+without loss, passes it to the next available route. The routes `convert`
+takes today:
+
+| Source | STEP | IGES, BREP |
+|---|---|---|
+| SOLIDWORKS part or assembly, Parasolid file, ACIS SAB or Alibre Design part | native | native STEP, then occt |
+| STEP | native (a part), else occt | occt |
+| IGES, OCCT's BREP | occt | occt |
+
+The command line's `convert`, the viewer's File > Convert and the readers of
+IGES and BREP files (and so the viewer's workers and the REST service, which
+read them) all choose through it (`route()`, and `reader()` for the backend that
+turns a format into STEP). The REST service writes no files, so it has no
+conversion route of its own.
+
 **The conversion matrix (planned work).** Sources down, targets across. *Now*
 is built; *CV-n* is a staged follow-up (below); *Never* is not possible without
 the vendor's program, or has nothing to convert from.
@@ -272,12 +303,12 @@ the vendor's program, or has nothing to convert from.
 | Source | STL, 3MF | OBJ, PLY, GLB | STEP (B-rep) | STEP (faceted or AP242 tessellated) | Parasolid `.x_t`, `.x_b` | Native (SLDPRT, AD_PRT) |
 |---|---|---|---|---|---|---|
 | Mesh formats (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) | Now | CV-2 | Never (no surfaces to recover) | CV-6 | CV-6 (a body of planar faces; research) | Never |
-| SOLIDWORKS part or assembly | Now | CV-2 | Now (parts), CV-5 (assemblies) | CV-6 | Now (`parasolid` command; an assembly as one transmit, `solidseas.parasolid`) | SOLIDWORKS backend |
-| Parasolid file | Now | CV-2 | Now (parts), CV-5 (assemblies) | CV-6 | CV-3 (text to binary and back) | SOLIDWORKS backend |
-| STEP | Now | CV-2 | CV-4 (through Parasolid) | CV-6 | CV-3 | SOLIDWORKS backend |
-| Alibre part | Now (B-rep body, else the display mesh) | CV-2 | CV-4 (SAB to Parasolid to STEP) | CV-6 | CV-3 | Never |
+| SOLIDWORKS part or assembly | Now | CV-2 | Now | CV-6 | Now (`parasolid` command; an assembly as one transmit, `solidseas.parasolid`) | SOLIDWORKS backend |
+| Parasolid file | Now | CV-2 | Now | CV-6 | CV-3 (text to binary and back) | SOLIDWORKS backend |
+| STEP | Now | CV-2 | Now (parts, through Parasolid), CV-5 (assemblies) | CV-6 | CV-3 | SOLIDWORKS backend |
+| Alibre part | Now (B-rep body, else the display mesh) | CV-2 | Now (SAB to Parasolid to STEP) | CV-6 | CV-3 | Never |
 | Alibre assembly | Now (found parts placed; 3MF keeps the items) | CV-2 | CV-5 | CV-6 | CV-3 per part | Never |
-| Standalone ACIS SAB | Now | CV-2 | CV-4 | CV-6 | CV-3 | Never |
+| Standalone ACIS SAB | Now | CV-2 | Now | CV-6 | CV-3 | Never |
 
 One command does every conversion, `solidseas export FILE --format F -o OUT`
 with the CLI's write guards; the matrix becomes data
@@ -292,12 +323,13 @@ both read. The stages, each a bead to file:
 - **CV-3**: Parasolid from any B-rep, through the transmit writer the readers'
   builder already feeds (`write_text`, `write_binary`, a common header,
   `validate()` checked); `export --format x_t` and `x_b`.
-- **CV-4**: STEP from the other B-rep formats (STEP, standalone ACIS SAB and
-  Alibre Design parts), through Parasolid bodies: `solidseas.step`'s
+- **CV-4** (built): STEP from the other B-rep formats (STEP, standalone ACIS
+  SAB and Alibre Design parts), through Parasolid bodies: `solidseas.step`'s
   `step_transmit` fed by `bodies()`, with names, colours and units, as a
   SOLIDWORKS part's and a Parasolid file's parts already are.
 - **CV-5**: STEP assemblies (products, occurrences, placements) from
-  SOLIDWORKS, Parasolid, STEP and Alibre assemblies (needs CV-4).
+  SOLIDWORKS, Parasolid, STEP and Alibre assemblies (needs CV-4). SOLIDWORKS
+  and Parasolid assemblies are built; STEP and Alibre assemblies remain.
 - **CV-6**: meshes to STEP, as AP242 tessellated geometry or a `FACETED_BREP`
   for AP214 readers.
 - **CV-7**: colours and names kept across conversions (3MF materials, STEP
@@ -306,7 +338,11 @@ both read. The stages, each a bead to file:
   and IGES through OpenCASCADE, an optional extra) and SOLIDWORKS (native
   outputs, in its own SOLIDWORKS process, on the bridge of section 6, whose
   `solidseas.swapi.batch` already converts SOLIDWORKS documents to STEP,
-  Parasolid, STL and 3MF outside the engine).
+  Parasolid, STL and 3MF outside the engine). The engine they plug into is
+  built: declared pairs, routes chosen by source and target, and the native
+  and occt backends. Still to do: those two backends, and checking the
+  engine's STEP, STL, 3MF and glTF of the fixtures against SOLIDWORKS' own
+  exports of them.
 
 Reading more formats is planned the same way: an IGES reader through the
 readers' B-rep builder (trimmed NURBS surfaces, curves on surfaces, manifold
@@ -318,7 +354,9 @@ OCP only and offered only when it is installed. It is built as the `occt`
 backend (`solidseas.convert`, `docs/EXTENSIONS.md` section 9): Open CASCADE runs
 in the OCCT extension's helper program, IGES and BREP files are converted there
 to STEP and read by SolidSeas' own STEP reader, and `solidseas convert` writes
-IGES, BREP and STEP through it. The library's own readers stay pure Python.
+IGES and BREP through it, and STEP of an IGES or BREP file or of a STEP file
+SolidSeas' own writer does not take. The library's own readers stay pure
+Python.
 
 ### 6. SOLIDWORKS automation: `solidseas.swapi`
 

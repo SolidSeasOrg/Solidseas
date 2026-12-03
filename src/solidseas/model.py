@@ -1679,7 +1679,8 @@ def build_file_written(
 ) -> dict[str, Any]:
     """``file_written`` data: one file the command line wrote (``dump``, ``preview``,
     ``convert`` and ``openapi``). ``source`` says where a preview came from (``stored`` in the file, or
-    ``rendered`` from its geometry), or which backend wrote a converted file (``occt``)."""
+    ``rendered`` from its geometry), or which backend wrote a converted file (``native`` or
+    ``occt``, :mod:`solidseas.convert`)."""
     return to_json_data(
         {
             "output": output,

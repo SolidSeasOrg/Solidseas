@@ -4188,20 +4188,48 @@ mapping of ACIS bodies to Parasolid nodes in `solidseas.formats.acis._xt`
 
 #### 3.20.10 IGES and BREP, and the conversion backends: `solidseas.convert`
 
-`solidseas.convert` is the conversion seam of `docs/ARCHITECTURE.md` section 5:
-a `Backend` names the registry ids it `reads` and `writes`, says why it cannot
-work here now (`unavailable()`, None when it can) and converts a file in memory
-(`convert_bytes(data, format_id, target, *, name=None)`, a `Converted` with the
-file's `data`, its `format` and the backend's `report`). The one backend so far
-is `occt` (`solidseas.convert.occt`): Open CASCADE, run in the helper program of
-the OCCT backend extension (`docs/EXTENSIONS.md` section 9, `docs/OCCT.md`
-tier 1), never in this process. It is available while the machine policy
-allows the extension and either `SOLIDSEAS_OCCT_HELPER_PYTHON` names a Python
-where OCP imports (a source checkout), or the extension's package is added and
-switched on; `unavailable(format_id)` gives the words otherwise.
+`solidseas.convert` is the conversion engine of `docs/ARCHITECTURE.md`
+section 5 (provisional): a `Backend` names the registry ids it `reads` and
+`writes`, declares the conversions it does as `(source, target)` pairs
+(`pairs()`, by default each format it reads to each it writes), says why it
+cannot work here now (`unavailable()`, None when it can) and converts a file in
+memory (`convert_bytes(data, format_id, target, *, name=None)`, or
+`convert_document(doc, format_id, target, *, name=None, configuration=None,
+allow_partial=False)` for an open document, each a `Converted` with the file's
+`data`, its `format`, the backend's `report` and its `warnings`). There are two
+backends, in the order of `ORDER` (`native`, `occt`, then `cadquery` and
+`solidworks`, which are not built yet):
 
-While it is available, `open_model` and `open_any` open `iges` and `occt_brep`
-files as an `OcctDocument` (`solidseas.formats.occt`). Its head is read in pure
+- `native` (`solidseas.convert.native`): SolidSeas itself, always available.
+  It writes STEP (3.19) of a SOLIDWORKS part or assembly, a Parasolid file, and
+  a part read from a STEP, ACIS SAB or Alibre Design file, solids and surface
+  bodies both; its `report` gives `products`, `instances`, `solids`, `sheets`,
+  `faces`, `exact`, `max_deviation_mm`, `partial` and `left_out` (each body
+  left out, `{"name", "reason", "message"}`).
+- `occt` (`solidseas.convert.occt`): Open CASCADE, run in the helper program of
+  the OCCT backend extension (`docs/EXTENSIONS.md` section 9, `docs/OCCT.md`
+  tier 1), never in this process. It converts IGES, BREP and STEP to each
+  other. It is available while the machine policy allows the extension and
+  either `SOLIDSEAS_OCCT_HELPER_PYTHON` names a Python where OCP imports (a
+  source checkout), or the extension's package is added and switched on;
+  `unavailable(format_id)` gives the words otherwise.
+
+`routes(source, target)` lists every route the backends declare for a pair of
+registry ids, available or not, best first: each backend that converts the pair
+alone, by `ORDER`, then each two that meet in STEP (`VIA`), the first writing
+STEP of the source and the second converting it. A `Route` has its `hops` (each
+a `Hop` of `backend`, `source` and `target`), `backends` (their names) and
+`unavailable()`. `route(source, target)` is the first route whose backends are
+all available; it raises `UnsupportedOperationError` (rule `model_file`) when no
+backend converts the pair, naming the formats that can be converted, and
+`FormatNotSupportedError` (rule `needs_extension`, `detail.value` the target)
+naming the backend the conversion needs and what to add when none of those
+that convert it is available. `sources(target)` gives the registry ids some
+route converts to `target`, and `reader(format_id)` the backend that turns a
+file of that format into STEP for the readers below (`KeyError` for none).
+
+While the `occt` backend is available, `open_model` and `open_any` open `iges`
+and `occt_brep` files as an `OcctDocument` (`solidseas.formats.occt`). Its head is read in pure
 Python, nothing converted: an IGES file's global section gives `units` (its unit
 flag), `application` (the sending system and preprocessor version),
 `fields.title` (the product id), `fields.author`, `fields.last_saved_utc` (the
@@ -4221,20 +4249,28 @@ and `detail.value` the format id, and its message says what to add.
 ```python
 from solidseas import convert
 
-convert.convert("bracket.SLDPRT", "out/bracket.igs", "iges")   # a ConvertResult
+convert.convert("bracket.SLDPRT", "out/bracket.step", "step")  # native: no extension needed
+convert.convert("bracket.SLDPRT", "out/bracket.igs", "iges")   # native STEP, then occt
 convert.convert_document(doc, "out/part.brep", "brep", overwrite=False)
+convert.route("parasolid", "iges").backends   # ("native", "occt"), or what to add
 convert.unavailable("iges")   # None, or what to add
 ```
 
 `convert(src, out, format, *, overwrite=False, within=None,
-max_file_bytes=None)` writes an IGES, BREP or STEP file, a SOLIDWORKS part or
-assembly, or a Parasolid file as `iges`, `brep` or `step` through the backend
-that writes it, a SOLIDWORKS document or a Parasolid file through the STEP of
-3.19 first; `convert_document` does the same for an open document. The output
-is created new as every export is (`OutputRefusedError` for a file that exists,
-unless `overwrite`), and a source no backend converts (a mesh) raises
+max_file_bytes=None)` writes a SOLIDWORKS part or assembly, a Parasolid file, a
+STEP, ACIS SAB or Alibre Design part, or an IGES or BREP file as `iges`, `brep`
+or `step` along `route()`, checked before anything is read;
+`convert_document(doc, out, format, *, overwrite=False, configuration=None,
+allow_partial=False)` does the same for an open document, `configuration` and
+`allow_partial` going to the native STEP. When a backend refuses the document
+itself (`UnsupportedOperationError`, such as a STEP assembly the native writer
+does not take, or `NotRepresentableError`), the next available route is tried,
+and with none left the first refusal is raised. The output is created new as
+every export is (`OutputRefusedError` for a file that exists, unless
+`overwrite`), and a source no backend converts (a mesh) raises
 `UnsupportedOperationError` (rule `model_file`). `ConvertResult` holds `path`,
-`format`, `bytes`, `backend`, `source_format` and `report`.
+`format`, `bytes`, `backend` (the one that wrote the file), `source_format`,
+`report`, `route` (the backends that ran, in order) and `warnings`.
 
 `solidseas.convert.occt.BACKEND.check_bytes(data)` (provisional) has Open
 CASCADE read a STEP file back in the same helper, as another CAD program would
@@ -5642,7 +5678,8 @@ they describe.
   written; fields a command does not set are null. `source` (provisional) says
   where a preview came from: `stored` in the file, or `rendered` from a model
   file's geometry (3.21); for `convert`, the backend that wrote the file
-  (`occt`, 3.20.10); null for `dump`.
+  (`native` for STEP SolidSeas wrote itself, `occt` for a file Open CASCADE
+  wrote, an open set, 3.20.10); null for `dump`.
 - `parasolid_result`: `{"bodies", "written", "problems", "assembly"}`. Each
   written file is `{"output", "kind", "bytes", "body", "configuration",
   "configuration_id", "source", "body_type", "schema", "valid", "transmit"}`
@@ -6556,7 +6593,7 @@ it.
 | `dump FILE STREAM -o OUT` | `--raw`, `--force`, `--allow-source-dir` | `file_written` |
 | `preview FILE -o OUT` | `--prefer png` (default) or `dib`, `--nested STREAM`, `--render`, `--stored`, `--max-mb N`, `--force`, `--allow-source-dir` | `file_written` |
 | `parasolid FILE -o DIR` | `--text`, `--raw` and `--local-bodies fallback` (default), `always` or `never` (a part), `--configuration NAME`, `--allow-partial`, `--other-configurations` and `--include-hidden` (an assembly), `--max-mb N`, `--force`, `--allow-source-dir` | `parasolid_result` |
-| `convert FILE --format iges\|brep\|step` | `-o FILE` (or a folder that exists; default: the document's name in the current folder), `--max-mb N`, `--force`, `--allow-source-dir`; needs the OCCT backend extension (3.20.10) | `file_written` (provisional) |
+| `convert FILE --format iges\|brep\|step` | `-o FILE` (or a folder that exists; default: the document's name in the current folder), `--max-mb N`, `--force`, `--allow-source-dir`; STEP of a SOLIDWORKS document, a Parasolid file or a STEP, ACIS or Alibre Design part needs nothing more, IGES and BREP need the OCCT backend extension (3.20.10) | `file_written` (provisional) |
 | `export FILE --format 3mf\|stl\|step` | `-o FILE` (or a folder that exists; default: the document's name in the current folder), `--configuration NAME`, `--chord MM` (0.0001 to 10) and `--merge` (3MF and STL), `--sheets`, `--allow-partial`, `--exact-only`, `--include-hidden` and `--check` (STEP), `--max-mb N`, `--force`, `--allow-source-dir` | `export_result` (provisional) |
 | `sldprt DESIGN` | `-o FILE` (or a folder that exists; default: the design's name with `.SLDPRT` in the current folder), `--allow-partial`, `--property NAME=VALUE` (repeatable), `--allow-source-dir`; never replaces a file, so no `--force` | `sldprt_written` (provisional) |
 | `list FOLDER` | `--formats solidworks\|all\|IDS` (default `solidworks`), `--recursive`, `--include properties,configurations`, `--preview none`, `meta` (default) or `inline`, `--max-depth N`, `--limit N`, `--max-examined N`, `--timeout SECONDS`, `--file-timeout SECONDS` (default 30), `--memory-mb N` (default 2048), `--in-process` | `listing` |

@@ -265,14 +265,27 @@ solidseas convert part.igs --format step -o D:\Out\part.step
 solidseas convert part.step --format brep -o D:\Out       # Open CASCADE's own BREP
 ```
 
-`convert` takes an IGES, BREP or STEP file, a SOLIDWORKS part or assembly, or a
-Parasolid file, and writes `--format iges`, `brep` or `step` in millimetres. A
-SOLIDWORKS document or a Parasolid file goes through the STEP SolidSeas writes
-of it first, so the same bodies are written. The output follows the export's
-rules: never next to the source unless you add `--allow-source-dir`, never over
-a file unless you add `--force`. Without the extension, these commands stop
-with a message that says what to add (`format_not_supported`, rule
-`needs_extension`).
+`convert` takes a SOLIDWORKS part or assembly, a Parasolid file, a STEP, ACIS
+or Alibre Design part, or an IGES or BREP file, and writes `--format iges`,
+`brep` or `step` in millimetres. SolidSeas writes STEP itself wherever it can,
+so STEP of a SOLIDWORKS document, a Parasolid file or one of those parts needs
+no extension:
+
+```bash
+solidseas convert bracket.SLDPRT --format step -o D:\Out  # written by SolidSeas, no extension
+```
+
+IGES and BREP are written by Open CASCADE. A SOLIDWORKS document, a Parasolid
+file or an ACIS or Alibre Design part goes through the STEP SolidSeas writes of
+it first, so the same bodies are written, solids and surface bodies both. A STEP
+assembly, which SolidSeas' own STEP writer does not take, goes to Open CASCADE
+when the extension is on. The message after the command, and `source` in its
+`--json` output, say which wrote the file (`native` or `occt`). The output
+follows the export's rules: never next to the source unless you add
+`--allow-source-dir`, never over a file unless you add `--force`. A conversion
+that needs the extension while it is not there stops before anything is
+written, with a message that names the extension and what to add
+(`format_not_supported`, rule `needs_extension`).
 
 ## The REST service
 
