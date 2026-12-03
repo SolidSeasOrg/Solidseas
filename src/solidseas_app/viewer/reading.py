@@ -27,6 +27,8 @@ output folder must not be the folder of the document or the opened folder, or
 lie inside either; a SOLIDWORKS file, the source document and a hard link are
 never written; and an existing file is replaced only when the user asks. A BOM
 export writes the BOM the panel shows, as CSV or as the ``bom`` JSON envelope.
+The window runs the Parasolid and preview exports, which open the document, in a
+listing worker (:func:`export_pooled`), never in its own process.
 """
 
 import datetime
@@ -315,6 +317,13 @@ FIRST_SECTIONS = ("summary", "preview", "components")
 LATER_SECTIONS = ("references", "bom", "paths")
 
 
+def _index_file(pool, cache_key: str | None) -> str | None:
+    """The file in which ``pool``'s workers share the folder index of ``cache_key``
+    (:meth:`.listingpool.ListingPool.index_file`), or None: each worker then keeps its own."""
+    name = getattr(pool, "index_file", None)
+    return name(cache_key) if name is not None and cache_key is not None else None
+
+
 def _pooled(pool, params: dict[str, Any], names: tuple[str, ...], timeout: float | None):
     """The sections the details job (:func:`.listingjobs.details`) read in a worker of
     ``pool``, as :func:`read_sections` yields them, or the error section of a call that
@@ -381,7 +390,9 @@ def read_document_pooled(
     Preview tab, and ``bytes`` the stored image's length. A first call that fails is the
     ``open`` section's error; a later one that fails is the error of each of its sections.
     ``cache_key`` names the folder index a worker keeps between documents: a new key (a
-    folder opened again) makes it index the folder again."""
+    folder opened again) makes it index the folder again. The pool's workers share that
+    index through the file the pool names for the key (:func:`_index_file`), so one walk
+    of the folder serves them all."""
     from .listingpool import DETAILS_SECONDS
 
     params = {
@@ -391,6 +402,7 @@ def read_document_pooled(
         "nested": list(nested),
         "outside": outside,
         "cache_key": cache_key,
+        "index_file": _index_file(pool, cache_key),
     }
     for names, timeout in ((FIRST_SECTIONS, None), (LATER_SECTIONS, DETAILS_SECONDS)):
         if cancelled():
@@ -438,6 +450,7 @@ def read_section_pooled(
         "nested": list(nested),
         "outside": outside,
         "cache_key": cache_key,
+        "index_file": _index_file(pool, cache_key),
         "configuration": configuration,
     }
     got = _pooled(pool, params, (name,), DETAILS_SECONDS if name == "bom" else None)
@@ -516,6 +529,105 @@ def export_preview(
     return model.build_file_written(
         target, len(pv.data), stream=pv.stream, mime=pv.mime, width=pv.width, height=pv.height
     )
+
+
+EXPORTS = ("parasolid", "preview")  # what the export job (.listingjobs.export) writes
+_PREVIEW_EXTENSIONS = (".png", ".bmp")
+
+
+def _count(value: Any) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _written_here(output: Any, folder: str, stem: str, extensions: tuple[str, ...]) -> bool:
+    """Whether ``output`` names a file directly in ``folder`` whose name starts with the
+    document's ``stem`` and ends with one of ``extensions``: what an export writes."""
+    if not isinstance(output, str):
+        return False
+    name = os.path.basename(output)
+    return (
+        os.path.normcase(os.path.dirname(output)) == os.path.normcase(folder)
+        and name.startswith(stem)
+        and name.lower().endswith(extensions)
+    )
+
+
+def _export_answer(kind: str, data: Any, out_dir: str, stem: str, *, text: bool) -> dict[str, Any] | None:
+    """``data``, the answer of the export job (:func:`.listingjobs.export`) of ``kind``,
+    when it says what that export writes: files named after the document (``stem``) of
+    the kinds asked for, directly in ``out_dir``, with their sizes. None otherwise."""
+    try:
+        folder = _cli.final_path(out_dir)  # the folder the worker's guards wrote in
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    if kind == "preview":
+        ok = (
+            _written_here(data.get("output"), folder, stem, _PREVIEW_EXTENSIONS)
+            and _count(data.get("bytes"))
+            and all(data.get(k) is None or _count(data[k]) for k in ("width", "height"))
+            and all(data.get(k) is None or isinstance(data[k], str) for k in ("mime", "stream"))
+        )
+        return data if ok else None
+    written, problems = data.get("written"), data.get("problems")
+    if not _count(data.get("bodies")) or not isinstance(written, list) or not isinstance(problems, list):
+        return None
+    kinds = ("x_b", "x_t") if text else ("x_b",)
+    for w in written:
+        if not (
+            isinstance(w, dict)
+            and w.get("kind") in kinds
+            and _written_here(w.get("output"), folder, stem, ("." + w["kind"],))
+            and _count(w.get("bytes"))
+        ):
+            return None
+    if not all(isinstance(p, dict) and isinstance(p.get("error"), str) for p in problems):
+        return None
+    return data
+
+
+def export_pooled(
+    kind: str,
+    path: str,
+    folder: str,
+    out_dir: str,
+    pool,
+    *,
+    overwrite: bool,
+    text: bool = False,
+    within: str | None = None,
+    nested: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """:func:`export_parasolid` (``kind`` ``parasolid``) or :func:`export_preview`
+    (``preview``) run in a worker of ``pool`` (the window's
+    :class:`.listingpool.ListingPool`), which opens the document and writes the files:
+    never in this process. Returns the same data, or raises what the worker raised, its
+    code and rule kept (a refusal says which guard refused). Raises ``WorkerCrashedError``
+    when the answer is not what the export writes (:func:`_export_answer`)."""
+    from solidseas.errors import WorkerCrashedError
+
+    from .listingpool import EXPORT_ANSWER_BYTES, EXPORT_JOB, EXPORT_SECONDS
+
+    if kind not in EXPORTS:
+        raise InvalidArgumentError("kind is parasolid or preview", detail={"parameter": "kind"})
+    # Absolute here, so the worker's guards and this check read the same folder.
+    out_dir = out_dir if os.path.isabs(out_dir) else os.path.abspath(out_dir)
+    params = {
+        "kind": kind,
+        "path": path,
+        "folder": folder,
+        "within": within or folder,
+        "nested": list(nested),
+        "out_dir": out_dir,
+        "overwrite": overwrite,
+        "text": text,
+    }
+    result = pool.call(EXPORT_JOB, params, timeout=EXPORT_SECONDS, max_result_bytes=EXPORT_ANSWER_BYTES)
+    data = _export_answer(kind, result.data, out_dir, export_stem(path, nested), text=text)
+    if data is None or result.payload is not None:
+        raise WorkerCrashedError("the worker's answer was not the files the export job writes")
+    return data
 
 
 def export_bom(

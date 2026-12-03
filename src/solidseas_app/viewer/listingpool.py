@@ -26,7 +26,18 @@ read again alone, so a bad file costs its own entry only.
 
 The details panel reads the SOLIDWORKS document the person selects in these workers
 too (:data:`DETAILS_JOB`, :func:`.reading.read_document_pooled`), each read by itself:
-a call waits only for the batches already waiting for a worker.
+a call waits only for the batches already waiting for a worker. So do File > Export
+Parasolid and Export Preview Image (:data:`EXPORT_JOB`, :func:`.reading.export_pooled`):
+the worker opens the document and writes the files, and answers only what it wrote.
+
+An assembly's or a drawing's references need an index of the opened folder. Each
+worker kept its own, so on a file share the first such read in each worker walked the
+folder again, which takes seconds over a slow link. The first worker to walk it now
+writes the index to a file of the pool's (:meth:`ListingPool.index_file`), in a folder
+of its own in the temporary folder, and the others read it there
+(:func:`.listingjobs.details`). The window never reads that file; a worker reads it as
+data from elsewhere, bounded in size and checked
+(:meth:`solidseas.resolve.index.FolderIndex.from_data`).
 
 The window starts the pool once it shows (:meth:`ListingPool.start`, in a thread of
 its own, so the window never waits for it), and it ends with the window. Each worker
@@ -36,7 +47,10 @@ then starts the pool itself. Nothing here imports Qt; :mod:`.listingjobs`, which
 in the workers, does.
 """
 
+import hashlib
 import os
+import shutil
+import tempfile
 import threading
 from typing import Any
 
@@ -48,13 +62,20 @@ from .modelpool import MEMORY_MB, TIMEOUT_S, ModelPool
 
 JOB = "viewer_listing_entries"
 DETAILS_JOB = "viewer_document_details"
+EXPORT_JOB = "viewer_document_export"
 JOBS = {  # not imported here: the workers import them
     JOB: "solidseas_app.viewer.listingjobs:entries",
     DETAILS_JOB: "solidseas_app.viewer.listingjobs:details",
+    EXPORT_JOB: "solidseas_app.viewer.listingjobs:export",
 }
 # The deadline of a details call that reads an assembly's references and BOM, which open
 # other files: the REST service's for a BOM. Every other call has the pool's.
 DETAILS_SECONDS = 120.0
+# An export's deadline: a large part's .x_t is written as text, which takes longer than
+# reading it. The window had none for an export before it ran here.
+EXPORT_SECONDS = 120.0
+EXPORT_ANSWER_BYTES = 1 << 20  # what an export answers is a list of the files it wrote
+INDEX_PREFIX = "solidseas-index-"  # the temporary folder of a pool's shared folder indexes
 WORKERS = max(2, min(4, (os.cpu_count() or 2) // 2))
 BATCH = 4  # documents a worker reads at once
 MAX_BATCH = 16
@@ -139,6 +160,10 @@ class ListingPool:
         )
         self._lock = threading.Lock()
         self._waiting: list[_Call] = []
+        self._index_lock = threading.Lock()
+        self._index_dir: str | None = None  # made on first use, removed by close
+        self._index_name: str | None = None
+        self._closed = False
 
     @property
     def running(self) -> bool:
@@ -150,10 +175,17 @@ class ListingPool:
     def worker_pids(self) -> list[int]:
         return self.pool.worker_pids()
 
-    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None) -> WorkerResult:
+    def call(
+        self,
+        job: str,
+        params: dict[str, Any],
+        *,
+        timeout: float | None = None,
+        max_result_bytes: int | None = None,
+    ) -> WorkerResult:
         """Run ``job`` in a worker by itself (:meth:`.ModelPool.call`): the details panel's
-        reads (:data:`DETAILS_JOB`)."""
-        return self.pool.call(job, params, timeout=timeout)
+        reads (:data:`DETAILS_JOB`) and the exports (:data:`EXPORT_JOB`)."""
+        return self.pool.call(job, params, timeout=timeout, max_result_bytes=max_result_bytes)
 
     def start(self) -> threading.Thread:
         """Start the workers now, in a thread of their own, unless they run: what the first
@@ -165,6 +197,43 @@ class ListingPool:
 
     def close(self) -> None:
         self.pool.close()
+        with self._index_lock:
+            self._closed = True
+            folder, self._index_dir = self._index_dir, None
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def index_file(self, key: str | None) -> str | None:
+        """Where the workers share the opened folder's index for the cache key ``key``
+        (:func:`.listingjobs.details`): a file in a folder of this pool's own, made in the
+        temporary folder on first use, private to this user, and removed by :meth:`close`.
+        A new key (a folder opened again) removes the old key's file, which indexed the
+        folder as it was. None without a key, after :meth:`close`, or when the folder
+        cannot be made: each worker then indexes the folder itself."""
+        if key is None:
+            return None
+        name = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32] + ".json"
+        with self._index_lock:
+            if self._closed:
+                return None
+            if self._index_dir is None:
+                try:
+                    self._index_dir = tempfile.mkdtemp(prefix=INDEX_PREFIX)
+                except OSError:
+                    return None
+            folder = self._index_dir
+            if name != self._index_name:
+                self._index_name = name
+                try:
+                    old = [n for n in os.listdir(folder) if n != name]
+                except OSError:
+                    old = []
+                for n in old:
+                    try:
+                        os.remove(os.path.join(folder, n))
+                    except OSError:
+                        pass
+        return os.path.join(folder, name)
 
     def reader(self, thumb_size: tuple[int, int] | None = None) -> "Reader":
         """What one listing passes to :func:`solidseas.scan` as its ``pool``, with the
@@ -251,6 +320,9 @@ __all__ = [
     "BATCH",
     "DETAILS_JOB",
     "DETAILS_SECONDS",
+    "EXPORT_ANSWER_BYTES",
+    "EXPORT_JOB",
+    "EXPORT_SECONDS",
     "JOB",
     "JOBS",
     "WORKERS",

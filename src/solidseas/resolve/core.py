@@ -86,7 +86,7 @@ document carries ``context_varies``.
 """
 
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from ..errors import InvalidArgumentError, ReaderWarning
@@ -382,11 +382,23 @@ class IndexCache:
     """Folder indexes and file identities kept between resolution calls, for a batch
     over many documents. An index is a snapshot of its root when it was built: make
     a new cache to see later changes. Identities are keyed by path, size and
-    modification time, so a changed file is read again."""
+    modification time, so a changed file is read again.
 
-    def __init__(self) -> None:
+    ``load``, when given, is asked for a root's index made elsewhere (another process's
+    walk, :meth:`.FolderIndex.from_data`) before a resolution walks a root the cache has
+    no index of; it returns None to have the root walked. It is asked only when a
+    resolution needs the index, so reading a part's references never calls it."""
+
+    def __init__(self, load: Callable[[Root], FolderIndex | None] | None = None) -> None:
         self.indexes: dict[tuple[str, bool], FolderIndex] = {}
         self.identities: dict[tuple, Identity] = {}
+        self.load = load
+
+    @staticmethod
+    def key_of(root: Root) -> tuple[str, bool]:
+        """The key of ``root``'s index in :attr:`indexes`: one index serves every root of
+        the same folder and recursion, whatever its id or role."""
+        return fold(root.path), root.recursive
 
 
 # --------------------------------------------------------------------------- internals
@@ -525,8 +537,14 @@ class Resolver:
     def _build_indexes(self) -> None:
         spent = 0
         for root in self.roots:
-            ck = (fold(root.path), root.recursive)
+            ck = IndexCache.key_of(root)
             index = self.cache.indexes.get(ck)
+            if index is None and self.cache.load is not None:
+                index = self.cache.load(root)  # made elsewhere: no walk, and none of max_examined spent
+                if index is not None and IndexCache.key_of(index.root) != ck:
+                    index = None  # another folder's: this one is walked
+                if index is not None:
+                    self.cache.indexes[ck] = index
             if index is None:
                 try:
                     index = self.gateway.build_index(

@@ -177,6 +177,7 @@ from .viewmath import FREE, MOUSE_STYLES, ROTATION_MODES, SOLIDWORKS, STANDARD, 
 from .whereused import WhereUsedController
 from .wording import (
     error_message,
+    export_not_started_text,
     needs_extension,
     plural,
     refusal_text,
@@ -3167,6 +3168,7 @@ class MainWindow(QMainWindow):
         overwrite, text = dialog.overwrite.isChecked(), dialog.text.isChecked()
         image = self.details.preview_png() if self.details.model_file and not parasolid else None
         pv = ((self.details.sections.get("preview") or {}).get("data")) or {}
+        documents = self.listing_workers  # a SOLIDWORKS document is opened there, never here
 
         def work(_emit, _cancelled):
             if image is not None:  # a PNG SolidSeas wrote, which the panel already holds
@@ -3183,16 +3185,12 @@ class MainWindow(QMainWindow):
                         source=pv.get("source"),
                     ),
                 }
-            if parasolid:
-                return {
-                    "ok": True,
-                    "data": reading.export_parasolid(
-                        path, folder, out_dir, text=text, overwrite=overwrite, **where
-                    ),
-                }
+            kind = "parasolid" if parasolid else "preview"
             return {
                 "ok": True,
-                "data": reading.export_preview(path, folder, out_dir, overwrite=overwrite, **where),
+                "data": reading.export_pooled(
+                    kind, path, folder, out_dir, documents, overwrite=overwrite, text=text, **where
+                ),
             }
 
         self.statusBar().showMessage("Exporting...")
@@ -3220,6 +3218,8 @@ class MainWindow(QMainWindow):
                 if out_dir:
                     text += f"\n\nOutput folder: {out_dir}"
                 show_message(self, warn, title, text)
+            elif (reason := workers_not_started(err)) is not None:
+                show_message(self, warn, title, export_not_started_text(reason))
             else:
                 show_message(self, warn, title, "The export failed.\n\n" + error_message(err, path=path))
             return

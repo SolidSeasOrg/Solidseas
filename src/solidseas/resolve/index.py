@@ -13,13 +13,50 @@ case-insensitive the way NTFS is, on every operating system. A
 case-sensitive filesystem can hold two names that fold alike; both are kept,
 and a lookup returns both. A second key, :func:`.names.nfc_fold`, finds a
 name that matches only after NFC normalisation; such a lookup says so.
+
+:meth:`FolderIndex.to_data` gives an index as JSON data, and
+:meth:`FolderIndex.from_data` the same index again from it, so processes that
+search one folder can walk it once (the viewer's listing workers). The data is
+checked as input from elsewhere: no entry may leave the root or name a folder
+the data does not hold, and the number of entries is bounded.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
+from ..errors import InvalidArgumentError
 from ..roots import Root
-from .names import HostPath, fold, is_reference_name, nfc_fold
+from .names import HOST_WINDOWS, MAX_COMPONENT, HostPath, fold, host_split, is_reference_name, nfc_fold
+
+DATA_VERSION = 1
+PARTIAL_REASONS = ("max_examined", "deadline", "max_depth")
+MAX_REL_CHARS = 32_767  # the longest path Windows has
+
+
+def _bad(what: str) -> InvalidArgumentError:
+    return InvalidArgumentError(f"not a folder index of this root: {what}", detail={"parameter": "index"})
+
+
+def _count(value: Any) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _rel(value: Any) -> str:
+    """``value`` when it is a relative path the walk can give: ``/``-separated
+    components, none of them empty, ``.`` or ``..``, and none holding a separator of
+    this machine or a NUL."""
+    if not isinstance(value, str) or not value or len(value) > MAX_REL_CHARS:
+        raise _bad("a path is not a relative path")
+    for c in value.split("/"):
+        if (
+            c in ("", ".", "..")
+            or len(c) > MAX_COMPONENT
+            or "\x00" in c
+            or (HOST_WINDOWS and ("\\" in c or ":" in c))
+        ):
+            raise _bad("a path leaves the root or is no name")
+    return value
 
 
 @dataclass(frozen=True)
@@ -129,6 +166,75 @@ class FolderIndex:
             other._by_nfc[nkey] = list(other._by_nfc.get(nkey, ()))
             other.add_file(rel, name, size, mtime_ns, False)
         return other
+
+    # ------------------------------------------------------------------ as data
+    def to_data(self) -> dict[str, Any]:
+        """This index as JSON data, for :meth:`from_data`: the root it was built for, how
+        the walk ended, and every folder and file in the order the walk found them."""
+        # The walk lists one folder at a time, in the order the folders went in (that of
+        # _folders), each folder's names sorted as walk._sort_key sorts them: the files in
+        # that order go in as the walk put them, so every lookup answers in the same order.
+        order = {rel: k for k, rel in enumerate(self._folders)}
+        found = [f for node in self._folders.values() for same in node.files.values() for f in same]
+        found.sort(key=lambda f: (order["/".join(f.folder)], f.name.casefold(), f.name))
+        files = [[f.rel, f.size, f.mtime_ns, f.placeholder] for f in found]
+        return {
+            "version": DATA_VERSION,
+            "root": self.root.path,
+            "recursive": self.root.recursive,
+            "partial": self.partial,
+            "unreadable": self.unreadable,
+            "examined": self.examined,
+            "folders": [rel for rel in self._folders if rel],
+            "files": files,
+        }
+
+    @classmethod
+    def from_data(cls, root: Root, data: Any, *, max_entries: int = 250_000) -> "FolderIndex":
+        """The index :meth:`to_data` gave, for ``root``. Raises ``InvalidArgumentError``
+        when ``data`` is not an index of that folder (and recursion), when an entry
+        leaves it or names a folder the data does not hold, or when it holds more than
+        ``max_entries`` folders and files."""
+        if not isinstance(data, dict) or data.get("version") != DATA_VERSION:
+            raise _bad("not index data of this version")
+        if (
+            not isinstance(data.get("root"), str)
+            or fold(data["root"]) != fold(root.path)
+            or data.get("recursive") is not root.recursive
+        ):
+            raise _bad("it indexes another folder")
+        folders, files = data.get("folders"), data.get("files")
+        if not isinstance(folders, list) or not isinstance(files, list):
+            raise _bad("folders and files are lists")
+        if len(folders) + len(files) > max_entries:
+            raise _bad(f"it holds more than {max_entries} entries")
+        partial = data.get("partial")
+        if partial is not None and partial not in PARTIAL_REASONS:
+            raise _bad("partial names no bound")
+        if not _count(data.get("unreadable")) or not _count(data.get("examined")):
+            raise _bad("unreadable and examined are counts")
+        index = cls(root, host_split(root.path))
+        index.partial, index.unreadable, index.examined = partial, data["unreadable"], data["examined"]
+        for rel in folders:
+            parent, _, name = _rel(rel).rpartition("/")
+            if parent not in index._folders or rel in index._folders:
+                raise _bad("a folder is not below one it holds")
+            index.add_folder(rel, name)
+        seen: set[str] = set()
+        for f in files:
+            if not (isinstance(f, list) and len(f) == 4):
+                raise _bad("a file is not [path, size, time, placeholder]")
+            rel, size, mtime_ns, placeholder = f
+            parent, _, name = _rel(rel).rpartition("/")
+            if parent not in index._folders or rel in seen:
+                raise _bad("a file is not in a folder it holds, or is there twice")
+            seen.add(rel)
+            if not (size is None or _count(size)) or not (mtime_ns is None or type(mtime_ns) is int):
+                raise _bad("a file's size or time is not a number")
+            if type(placeholder) is not bool:
+                raise _bad("placeholder is true or false")
+            index.add_file(rel, name, size, mtime_ns, placeholder)
+        return index
 
     # ------------------------------------------------------------------ lookups
     def covers(self, host: HostPath) -> tuple[str, ...] | None:
