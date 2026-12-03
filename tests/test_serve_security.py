@@ -1834,6 +1834,21 @@ def test_nothing_planted_reaches_the_logs(srv, tree):
 
 
 def test_no_response_carries_cors_headers(srv):
+    # Every answer the module's other tests collected, and, since a parallel run may give this
+    # test a worker of its own, a spread of answers of every kind asked for here too: found,
+    # not modified, a preview, not found, no token, refused and an unknown route, each from a
+    # browser-like origin.
+    ok = srv.request("/v1/document?root=jobs&path=o02_boxA.SLDPRT")
+    origin = {"Origin": "https://example.com"}
+    for _ in range(15):
+        srv.request("/v1/document?root=jobs&path=o02_boxA.SLDPRT", headers=origin)
+        again = {**origin, "If-None-Match": ok.headers["etag"]}
+        srv.request("/v1/document?root=jobs&path=o02_boxA.SLDPRT", headers=again)
+        srv.request("/v1/preview?root=jobs&path=o02_boxA.SLDPRT", headers=origin)
+        srv.request("/v1/document?root=jobs&path=missing.SLDPRT", headers=origin)
+        srv.request("/v1/version", token=None, headers=origin)
+        srv.request("/v1/document?root=jobs&path=..%2Fx.SLDPRT", headers=origin)
+        srv.request("/v1/nope", headers=origin)
     assert len(srv.responses) >= 100, "too few responses were collected to say anything"
     assert not any("access-control-allow-origin" in r.headers for r in srv.responses)
 
