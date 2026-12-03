@@ -214,7 +214,7 @@ def test_the_cli_keeps_its_identity_key_beside_the_token_file(tmp_path, capsys, 
     nonce = secrets.token_urlsafe(32)
     proofs: list[str] = []
 
-    def serve_once(server) -> None:  # in place of run_until_signalled: one question, then stop
+    def serve_once(server, **_) -> None:  # in place of run_until_signalled: one question, then stop
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=30)

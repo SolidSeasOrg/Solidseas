@@ -221,7 +221,7 @@ def started(monkeypatch):
     ServeConfig is kept, and the service stops at once."""
     configs = []
 
-    def stop_at_once(server) -> None:
+    def stop_at_once(server, **_) -> None:
         configs.append(server.config)
         server.shutdown(close_pool=True)
 

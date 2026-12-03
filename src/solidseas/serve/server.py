@@ -108,12 +108,13 @@ import queue
 import re
 import signal
 import socket
+import stat
 import sys
 import threading
 import time
 import traceback
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -2310,21 +2311,105 @@ class _Stop(BaseException):
     """A stop signal arrived."""
 
 
-def run_until_signalled(server: Server) -> None:  # pragma: no cover - runs in a service process
-    """Serve until SIGINT, SIGTERM or Ctrl+Break, then shut down within the budget and
-    end the process with ``os._exit`` (``python-stuck-thread-exit``): exit 0, or 1
-    when a request thread was still stuck, after logging where it was."""
+# How often Windows looks whether the pipe on standard input was closed (``watch_input``).
+INPUT_POLL_S = 0.2
+_ERROR_BROKEN_PIPE = 109
+
+
+def input_pipe(stream: Any) -> int | None:
+    """The file descriptor of ``stream`` when it is a pipe, else None. Only a pipe reaches
+    its end because the program holding its other end closed it or ended, so a console, the
+    null device, a file or no stream at all never stops the service (``serve
+    --stop-on-stdin-close``)."""
+    try:
+        fd = stream.fileno()
+        return fd if stat.S_ISFIFO(os.fstat(fd).st_mode) else None
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def watch_input(fd: int, on_end: Callable[[], None]) -> threading.Thread:
+    """Call ``on_end`` on a thread of its own once the pipe ``fd`` reaches its end: every
+    program holding its other end has closed it or ended. Whatever arrives before that is
+    read and ignored. A read that fails another way leaves the service running."""
+
+    def run() -> None:
+        try:
+            if sys.platform == "win32":  # pragma: no cover - Windows
+                _poll_to_end(fd)
+            else:
+                _read_to_end(fd)
+        except OSError as exc:
+            LOG.warning("standard input could not be read (%s); stop the service another way", exc)
+            return
+        on_end()
+
+    thread = threading.Thread(target=run, name="solidseas-stdin", daemon=True)
+    thread.start()
+    return thread
+
+
+def _read_to_end(fd: int) -> None:
+    while True:
+        try:
+            if not os.read(fd, 65536):
+                return
+        except BrokenPipeError:
+            return
+
+
+def _poll_to_end(fd: int) -> None:  # pragma: no cover - Windows
+    """Windows: ask the pipe how much it holds rather than wait in a read. A read left
+    waiting holds the pipe's handle, and another thread that asks about that handle, as
+    starting a worker process may, would then wait for the read too."""
+    import _winapi
+    import msvcrt
+
+    handle = msvcrt.get_osfhandle(fd)
+    while True:
+        try:
+            available, _left = _winapi.PeekNamedPipe(handle)
+        except OSError as exc:
+            if isinstance(exc, BrokenPipeError) or getattr(exc, "winerror", None) == _ERROR_BROKEN_PIPE:
+                return
+            raise
+        if available:
+            os.read(fd, available)  # it is there: the read does not wait
+        else:
+            time.sleep(INPUT_POLL_S)
+
+
+def run_until_signalled(  # pragma: no cover - runs in a service process
+    server: Server, *, stop_input: int | None = None
+) -> None:
+    """Serve until SIGINT, SIGTERM or Ctrl+Break, or, given ``stop_input`` (the file
+    descriptor of a pipe, ``serve --stop-on-stdin-close``), until that pipe reaches its
+    end. Then shut down within the budget and end the process with ``os._exit``
+    (``python-stuck-thread-exit``): exit 0, or 1 when a request thread was still stuck,
+    after logging where it was."""
+    stopping = threading.Event()  # one stop is enough: a second signal changes nothing
 
     def stop(signum, frame) -> None:
-        raise _Stop()
+        if not stopping.is_set():
+            stopping.set()
+            raise _Stop()
+
+    def input_ended() -> None:
+        if not stopping.is_set():
+            stopping.set()
+            LOG.info("standard input closed")
+            server.httpd.shutdown()  # serve_forever returns in the main thread
 
     signals = [getattr(signal, n) for n in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, n)]
     for sig in signals:
         signal.signal(sig, stop)
+    if stop_input is not None:
+        watch_input(stop_input, input_ended)
     try:
         server.serve_forever()
     except (_Stop, KeyboardInterrupt):
         pass
+    stopping.set()
     for sig in signals:
         signal.signal(sig, signal.SIG_IGN)
     LOG.info("stopping: waiting up to %.1f s for requests in flight", server.config.shutdown_budget_s)
