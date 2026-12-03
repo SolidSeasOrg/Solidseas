@@ -1,6 +1,7 @@
 """The window's worker processes for 3D files of other formats.
 
-SOLIDWORKS documents are read in the window's own threads, as they always were.
+The SOLIDWORKS documents of a folder the window lists are read in another pool of
+this class (:mod:`.listingpool`), and a document selected in the window's own threads.
 A file of any other format (STEP, STL, 3MF, Alibre Design...) is read only in a
 :class:`solidseas.workers.WorkerPool` of the window's own: the listing's entries
 (the job ``model_entry``), the details panel's sections and the rendered
@@ -50,10 +51,22 @@ class ModelPool:
     """A :class:`~solidseas.workers.WorkerPool` started on first use (see the module notes).
     :meth:`call` is safe from any thread; :meth:`restart` ends the workers and lets the
     next call start new ones; :meth:`close` ends them for good, and a call after it raises
-    :class:`~solidseas.errors.WorkerCrashedError`."""
+    :class:`~solidseas.errors.WorkerCrashedError`. ``helpers`` fixes how many processes
+    each worker may start (None: one while the OCCT backend can run), and ``jobs`` the
+    viewer's jobs its workers run besides the library's (:data:`.modeljobs.JOBS`)."""
 
-    def __init__(self, *, workers: int = WORKERS, memory_mb: int = MEMORY_MB, timeout_s: float = TIMEOUT_S):
+    def __init__(
+        self,
+        *,
+        workers: int = WORKERS,
+        memory_mb: int = MEMORY_MB,
+        timeout_s: float = TIMEOUT_S,
+        helpers: int | None = None,
+        jobs: dict[str, str] | None = None,
+    ):
         self.workers, self.memory_mb, self.timeout_s = workers, memory_mb, timeout_s
+        self._helpers = helpers  # None: decided when the pool starts (_helpers)
+        self._jobs = JOBS if jobs is None else jobs
         self._lock = threading.Lock()
         self._pool: Any = None
         self._closed = False
@@ -80,13 +93,13 @@ class ModelPool:
                         self.workers,
                         timeout_s=self.timeout_s,
                         memory_mb=self.memory_mb,
-                        jobs=JOBS,
+                        jobs=self._jobs,
                         priority="below_normal",
                         # an IGES or BREP file's worker starts the OCCT backend's helper,
                         # which runs in a Job Object of its own inside the pool's; only
                         # while that backend is there, so a pool without it keeps its
                         # workers from starting any process
-                        helpers_per_worker=_helpers(),
+                        helpers_per_worker=_helpers() if self._helpers is None else self._helpers,
                     )
                 except Exception as exc:
                     self._failed = (time.monotonic(), exc)
@@ -96,19 +109,28 @@ class ModelPool:
                 self.started += 1
             return self._pool
 
-    def call(self, job: str, params: dict[str, Any], *, timeout: float | None = None):
+    def call(
+        self,
+        job: str,
+        params: dict[str, Any],
+        *,
+        timeout: float | None = None,
+        max_result_bytes: int | None = None,
+    ):
         """Run ``job`` with ``params`` in a worker (:meth:`solidseas.workers.WorkerPool.call`).
         A job whose pool was restarted under it runs once more on the new pool, so a switch
-        changed meanwhile costs it time, not its result."""
+        changed meanwhile costs it time, not its result. ``max_result_bytes`` caps the
+        answer below the pool's 64 MiB."""
+        capped = {} if max_result_bytes is None else {"max_result_bytes": max_result_bytes}
         pool = self._get()
         try:
-            return pool.call(job, params, timeout=timeout)
+            return pool.call(job, params, timeout=timeout, **capped)
         except WorkerCrashedError:
             with self._lock:
                 replaced = not self._closed and self._pool is not pool
             if not replaced:
                 raise
-        return self._get().call(job, params, timeout=timeout)
+        return self._get().call(job, params, timeout=timeout, **capped)
 
     def alive(self) -> int:
         with self._lock:
@@ -125,7 +147,7 @@ class ModelPool:
         pool started now would: the OCCT backend was switched on or off since it started."""
         with self._lock:
             running, helpers = self._pool is not None, self.helpers
-        return running and helpers != _helpers()
+        return running and self._helpers is None and helpers != _helpers()
 
     def restart(self) -> bool:
         """End the running workers, if any, so the next call starts a new pool, which

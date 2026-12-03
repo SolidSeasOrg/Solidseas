@@ -143,8 +143,10 @@ Open Settings > AI Settings (or the assistant's AI Settings button) and set:
   again; the page only says whether one is stored.
 
 **Test Connection** checks it, and the monthly budget caps what the assistant
-may spend. These settings, never the key, are kept in `AI.json` beside
-`Viewer.ini`.
+may spend. Under Runs, tick **Always confirm the plan before a run** to have
+every Automatic run wait for you to press Run plan, and every plan a chat runs
+wait for your Yes, even a plan that only adds features. These settings, never
+the key, are kept in `AI.json` beside `Viewer.ini`.
 
 With no AI provider set up, the drafting controls are hidden, the window says so
 with a button to AI Settings, and typed code still runs. A provider your

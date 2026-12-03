@@ -333,8 +333,8 @@ overwrite:
 - Any `suppress`, `unsuppress` or `set_property` step, and any `set_dimension`
   whose value came from the model, makes the run wait for one press of Run.
   That is the only point where Automatic mode stops to ask.
-- The setting "Always confirm the plan before a run" makes every run wait. It
-  is off by default.
+- The setting "Always confirm the plan before a run", a check box on the AI
+  settings page, makes every run wait. It is off by default.
 
 Automatic mode is a deliberate, bounded exception to the
 `untrusted-input-defaults` rule that a model never triggers a side effect
@@ -843,9 +843,14 @@ tools and what each returns.
   (`solidseas_app.assistant.picture`, through the meshes 3D Print makes), so
   changes not yet saved in SOLIDWORKS are not in it, and its caption says so; a
   picture of SOLIDWORKS' own view, unsaved changes included, through the
-  bridge, is still to come. One that cannot be made is said in the log, and the
-  request goes without it. The chat server's `show_part` tool gives the same
-  picture.
+  bridge, is still to come. The file is read and drawn in a worker process
+  with the viewer's caps (`solidseas_app.assistant.picturejob`: below normal
+  priority, 2 GiB, 60 s, and on Windows no process of its own to start), never
+  in the window's or the chat server's own process, so a damaged or crafted
+  part costs that worker only. The worker starts with the first picture and
+  ends with the window or the chat server. One that cannot be made is said in
+  the log, and the request goes without it. The chat server's `show_part` tool
+  gives the same picture.
 - With "Show it the part after each step" also ticked, an Automatic run sends
   one more request after each step that passed its checks: the goal, that step
   as the Plan panel shows it, and a picture drawn the same way from a copy of
@@ -1192,6 +1197,10 @@ window's AI Settings button. It holds:
 - **The monthly budget**: tokens, and optionally dollars with the model's
   prices per million input and output tokens, with this month's use read from
   the usage file on a worker thread.
+- **Runs**: "Always confirm the plan before a run", off until ticked, saved as
+  `always_confirm`. Every Automatic run then waits for Run plan, and every plan
+  the chat server runs for Yes in its confirmation box. The assistant window
+  and the chat server read the saved value again before each run.
 - **The machine policy**, read when the page opens. Under `LocalProviderOnly`
   the cloud providers and the key field stay visible, greyed, with "Set by
   your administrator", and an Ollama address that is not local or approved is

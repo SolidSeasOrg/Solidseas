@@ -240,7 +240,13 @@ def parse_ini(data: bytes) -> Sections | None:
     return sections
 
 
-_TITLES = {"preferences": "Preferences", "session": "Session", "print": "Print", "connector": "Connector"}
+_TITLES = {
+    "preferences": "Preferences",
+    "session": "Session",
+    "print": "Print",
+    "connector": "Connector",
+    "index": "Index",
+}
 
 
 def format_ini(sections: Sections) -> str:

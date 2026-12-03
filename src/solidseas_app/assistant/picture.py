@@ -7,7 +7,10 @@ Off until ticked, and off for good where an administrator set ``DisableImages``
 never a file the person or the model names, and is drawn the same way (:func:`drawn`:
 :func:`solidseas.render.render_preview` of the meshes 3D Print makes, white background,
 the home view). Making one reads a file read-only, as every SolidSeas read does, and takes
-a second or two, so it is made on a worker thread.
+a second or two, so it is made on a worker thread, and the file is read and drawn in a
+worker process with the viewer's caps (:mod:`.picturejob`), never in the window's or the
+chat server's own (security review, finding 47). The process starts with the first
+picture and ends with the window or the chat server (:func:`close_workers`).
 
 * :func:`saved_picture`: the part's file as it was last saved, sent beside a draft or a
   plan. Its caption says so, since changes not yet saved in SOLIDWORKS are not in it.
@@ -28,14 +31,16 @@ fallback.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from typing import Any, Protocol
 
 from solidseas import policy
 from solidseas.ai.base import CallOptions
 from solidseas.ai.http import Cancel
-from solidseas.ai.prompts import MAX_IMAGE_SIDE, PartImage, part_image
+from solidseas.ai.prompts import MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, PartImage, part_image
 
+from .picturejob import JOB
 from .run import StepLook, StepRecord, step_text
 
 PICTURE_TEXT = "Show the AI a picture of the part"
@@ -77,33 +82,42 @@ def saved_picture(path: str, *, side: int = SIDE) -> PartImage:
 def drawn(path: str, caption: str, *, side: int = SIDE) -> PartImage:
     """The part or model file at ``path`` rendered as a PNG at most ``side`` pixels a side
     (a SOLIDWORKS part through the meshes 3D Print makes, a model file from its own scene),
-    with ``caption``. Raises the library's errors (an unreadable file, a part with nothing
-    to draw)."""
-    from solidseas.formats import open_any
-    from solidseas.render import render_preview
-
-    doc = open_any(path)
-    try:
-        scene = doc if callable(getattr(doc, "scene", None)) else _scene_of(doc)
-        rendered = render_preview(scene, width=side, height=side, background=(255, 255, 255))
-    finally:
-        close = getattr(doc, "close", None)
-        if callable(close):
-            close()
-    return part_image(rendered.data, caption)
-
-
-def _scene_of(doc):
-    """A SOLIDWORKS part's or assembly's meshes as a scene the renderer draws."""
-    from solidseas.export import print_model
-    from solidseas.formats.base import SCENE_COUNTS, MeshObject, Scene, SceneItem
-
-    model = print_model(doc)
-    objects = tuple(
-        MeshObject(name=o.name, positions=o.positions, triangles=o.triangles) for o in model.objects
+    with ``caption``, drawn in the worker process (:func:`.picturejob.draw`). Raises the
+    worker's errors: :class:`~solidseas.errors.WorkerJobError` with the library's code
+    (an unreadable file, a part with nothing to draw, the worker's memory cap reached),
+    :class:`~solidseas.errors.WorkerTimeoutError` or
+    :class:`~solidseas.errors.WorkerCrashedError`."""
+    result = _pool().call(
+        JOB, {"path": os.fspath(path), "side": side}, max_result_bytes=MAX_IMAGE_BYTES + (64 << 10)
     )
-    items = tuple(SceneItem(object=i.object, instance=i.instance, placement=i.placement) for i in model.items)
-    return Scene(objects, items, {k: None for k in SCENE_COUNTS})
+    return part_image(result.payload or b"", caption)
+
+
+_lock = threading.Lock()
+_workers: Any = None
+
+
+def _pool():
+    """The worker that draws the pictures, started on the first (a
+    :class:`solidseas_app.viewer.modelpool.ModelPool` of one worker with the viewer's caps,
+    allowed no helper process)."""
+    global _workers
+    with _lock:
+        if _workers is None:
+            from solidseas_app.viewer.modelpool import ModelPool
+
+            _workers = ModelPool(workers=1, helpers=0, jobs={JOB: "solidseas_app.assistant.picturejob:draw"})
+        return _workers
+
+
+def close_workers() -> None:
+    """End the worker that draws the pictures, if it runs; the next picture starts another.
+    The window and the chat server call it as they close."""
+    global _workers
+    with _lock:
+        pool, _workers = _workers, None
+    if pool is not None:
+        pool.close()
 
 
 # --------------------------------------------------------------------------- after each step
@@ -207,6 +221,7 @@ __all__ = [
     "PictureLook",
     "PictureSource",
     "allowed",
+    "close_workers",
     "drawn",
     "saved_picture",
     "step_caption",

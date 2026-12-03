@@ -131,6 +131,7 @@ from PySide6.QtWidgets import (
 
 from solidseas import __version__
 from solidseas.bom import TYPE_NAMES as BOM_TYPE_NAMES
+from solidseas.listing import PENDING
 from solidseas.resolve import IndexCache
 from solidseas.trademarks import DISCLAIMER
 
@@ -157,6 +158,7 @@ from .documents import (
     is_lock_file,
 )
 from .history import HistoryController
+from .listingpool import ListingPool
 from .lookstore import LookStore
 from .menus import relay_status_tips
 from .meshproc import MeshReader
@@ -501,7 +503,7 @@ class MainWindow(QMainWindow):
         self.assistant: Any = None  # the modeling assistant's window, while it is open
         self.ai_dialog: Any = None  # the AI settings page, while it is open
         self.settings_window: Any = None  # the Settings window, while it is open
-        self._staged: list | None = None  # a re-index's rows, until it is read
+        self._staged: dict | None = None  # a re-index's rows by path, until it is read
         self._index_read_at: float | None = None  # when the shown index was read
         # The extension formats (savedindex.extension_formats) readable when the listing
         # running, and the one shown, were read: what a switch changed is read again.
@@ -519,6 +521,7 @@ class MainWindow(QMainWindow):
         self.check_pool.setMaxThreadCount(1)
         self.mesh_reader = MeshReader()  # its process starts when the 3D view first needs a mesh
         self.models = ModelPool()  # the worker processes that read files of other formats, when there are any
+        self.listing_workers = ListingPool()  # those that read a listed folder's SOLIDWORKS documents
         self.export_pool = QThreadPool(self)  # Export for 3D Printing waits on its process here
         self.export_pool.setMaxThreadCount(1)
         self._export_job: Job | None = None
@@ -1599,7 +1602,7 @@ class MainWindow(QMainWindow):
         until the new one is read (a re-index)."""
         from .savedindex import extension_formats
 
-        self._staged = [] if staged else None
+        self._staged = {} if staged else None
         self._listing_extensions = extension_formats()
         if not staged:  # its rows are the list from the first batch on
             self._shown_extensions = self._listing_extensions
@@ -1612,7 +1615,11 @@ class MainWindow(QMainWindow):
         self.progress.show()
         self.cancel_button.show()
         work = listing_work(
-            folder, self.settings.thumbnail_pixels, formats=self._formats(), foreign_pool=self.models
+            folder,
+            self.settings.thumbnail_pixels,
+            formats=self._formats(),
+            pool=self.listing_workers,
+            foreign_pool=self.models,
         )
         job = Job(work)
         self._listing = job
@@ -1640,27 +1647,40 @@ class MainWindow(QMainWindow):
         )
         item.setToolTip(0, tip((self.folder or "") + "\n" + text if f == "" else text))
 
-    def _listing_batch(self, job: Job, batch: list) -> None:
+    def _listing_batch(self, job: Job, value: tuple[list, threading.Event]) -> None:
+        batch, shown = value
+        # The listing sends its next rows once these are shown and the window has painted.
+        QTimer.singleShot(0, shown.set)
         if job is not self._listing:
             return
         if self._staged is not None:  # a re-index: kept until the new listing is read
-            self._staged.extend(batch)
+            for entry, thumb in batch:  # a document read takes its pending entry's place
+                self._staged[entry["path"]] = (entry, thumb)
             self.status_label.setText(f"Re-indexing {self.folder}... {len(self._staged):,} entries")
             return
         self._add_rows(batch)
-        self.status_label.setText(f"Listing {self.folder}... {self._listed:,} entries")
+        pending = self.model.pending
+        read = f", {pending:,} still to read" if pending else ""
+        self.status_label.setText(f"Listing {self.folder}... {self._listed:,} entries{read}")
 
     def _add_rows(self, batch: list) -> None:
-        rows = self.model.append(batch)
+        """Rows for a listing's ``batch``: new rows, and the documents read since their
+        names were listed (pending rows, replaced in place)."""
+        rows, replaced = self.model.merge(batch)
         self._listed += len(rows)
+        self._count_rows(rows, replaced)
+
+    def _count_rows(self, rows: list, replaced: list) -> None:
+        """The folder tree's counts for ``rows`` added and the ``(old, new)`` rows ``replaced``."""
         touched: set[str] = set()
-        for row in rows:
+
+        def count(row: Any, step: int) -> None:
             if row.entry["type"] == "folder" and row.entry["status"] == "ok":
-                continue
+                return
             kind = _folder_kind(row.entry)
             for f in ["", *folder_chain(row.folder)]:
                 counts = self._folder_counts.setdefault(f, [0, 0, 0, 0])
-                counts[kind] += 1
+                counts[kind] += step
                 touched.add(f)
                 if f not in self._folders:
                     parent = self._folders[f.rpartition("/")[0]]
@@ -1668,6 +1688,15 @@ class MainWindow(QMainWindow):
                     item.setData(0, _FolderRole, f)
                     item.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon))
                     self._folders[f] = item
+
+        for row in rows:
+            count(row, 1)
+        for old, new in replaced:
+            count(old, -1)
+            count(new, 1)
+            if old.entry is self._entry:  # shown while it was being read: the actions follow the read
+                self._entry = new.entry
+                self._update_actions()
         for f in touched:
             self._folder_label(f)
         self._folders[""].setExpanded(True)
@@ -1686,7 +1715,9 @@ class MainWindow(QMainWindow):
                 self.status_label.setText("Re-indexing was stopped; the saved index is still shown.")
                 self._update_actions()
                 return
-            self._swap_rows(staged)
+            self._swap_rows(list(staged.values()))
+        if self.model.pending:  # stopped before every document was read
+            self._count_rows([], self.model.settle_pending())
         self.index_bar.hide()
         self._index_read_at = time.time()
         self._shown_extensions = self._listing_extensions
@@ -1895,11 +1926,12 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _worth_reading(entry: dict[str, Any]) -> bool:
-        """A document the listing read, or one it could not read for a reason that
-        passes, such as a lock: that one is read again when it is selected."""
+        """A document the listing read, one it has yet to read or stopped before reading,
+        or one it could not read for a reason that passes, such as a lock: that one is
+        read again when it is selected."""
         if entry["type"] != "file":
             return False
-        if entry["status"] == "ok":
+        if entry["status"] in ("ok", PENDING) or entry.get("reason") == "not_read":
             return True
         return entry["status"] == "error" and bool((entry.get("error") or {}).get("retryable"))
 
@@ -3434,6 +3466,7 @@ class MainWindow(QMainWindow):
         self.connector.shutdown()  # the local API's process, when it runs
         self.updates.stop()  # a check or a download in progress
         self.models.close()  # its workers end; a read waiting on one gets an error at once
+        self.listing_workers.close()
         pools = (
             self.mesh_pool,
             self.listing_pool,

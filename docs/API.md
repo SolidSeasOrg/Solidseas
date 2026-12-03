@@ -673,6 +673,19 @@ returns the whole `listing` data. Afterwards `counts`, `truncated_reason`,
   The entries, their order, the counts and the inline images are exactly those
   of `threads=1`; only the bounds are checked against the entries yielded, so a
   listing they stop may have read a few documents more than it lists.
+- `Scan.unordered()` (provisional) gives the listing the way a file browser
+  shows it while it reads, as `(entry, image)` pairs: every name the walk finds
+  at once, a document still to be read as an entry with status `pending` (its
+  `file` object, every document field null), then each document's entry, with
+  the same path, as its read ends, `threads` at a time and in the order they
+  end. The image is the preview's bytes when `include` asks for
+  `preview_data`, never inlined. Now and then the iterator gives None while
+  reads are still running and none has ended, so the caller can show what it
+  has. `pending` is never a status of a finished listing and is not in the
+  listing schema. `counts` counts the entries given, pending ones not.
+  `max_entries` and `after` are refused; `max_seconds` stops it between items,
+  the documents still being read left pending. The viewer lists folders this
+  way.
 - The other options are what the REST service pages with (provisional):
   `within` is the folder documents are opened below (the listed folder when not
   given; a pool with roots needs one of them), `root_id` and `folder_rel` give
@@ -686,17 +699,18 @@ returns the whole `listing` data. Afterwards `counts`, `truncated_reason`,
   (`"stl,3mf"`). A file of a format SolidSeas reads is opened with `open_any`
   and becomes an entry with status `ok`, its SOLIDWORKS fields null and a
   `model` object (5.7); with a pool it is read by the job `model_entry`, in
-  `foreign_pool` when one is given, else in `pool`. With a `foreign_pool` and no
-  `pool` (a desktop application reading SOLIDWORKS documents in its own threads
-  and everything else in workers), a file wearing a SOLIDWORKS extension over
-  another format's content is read in `foreign_pool` too when `open_document`
-  finds no SOLIDWORKS container in it: the caller's process then looks only at
-  its first bytes. A compound file (an Alibre, Inventor or Solid Edge file
-  renamed) or a 2015+ container is a SOLIDWORKS container to `open_document`:
-  it is read in the caller's process as the SOLIDWORKS document its name says,
-  its compound-file directory and streams parsed there as for any `.sldprt`,
-  and listed as one (3.20.3: the extension picks among compound-file
-  formats). A file of a format SolidSeas
+  `foreign_pool` when one is given, else in `pool`. With a `foreign_pool` (a
+  desktop application reading SOLIDWORKS documents in one pool, or in its own
+  threads without `pool`, and everything else in another), a file wearing a
+  SOLIDWORKS extension over another format's content is read in `foreign_pool`
+  too when `open_document` finds no SOLIDWORKS container in it: where
+  SOLIDWORKS documents are read, only its first bytes are looked at. A compound
+  file (an Alibre, Inventor or Solid Edge file renamed) or a 2015+ container is
+  a SOLIDWORKS container to `open_document`: it is read where SOLIDWORKS
+  documents are (`pool`, else the caller's process) as the SOLIDWORKS document
+  its name says, its compound-file directory and streams parsed there as for
+  any `.sldprt`, and listed as one (3.20.3: the extension picks among
+  compound-file formats). A file of a format SolidSeas
   lists but cannot read yet is an entry with status `unsupported` and is never
   opened. A Solid Edge `.asm` is listed only when the file starts with the
   compound-file signature, and an NX `.prt` not at all, since other programs

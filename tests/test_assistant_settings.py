@@ -513,6 +513,30 @@ def test_saving_keeps_a_change_another_window_saved(app, config):
 
 
 @needs_qt
+def test_always_confirm_the_plan_is_saved_and_read_back(app, config):
+    d = _page(config)
+    try:
+        box = d.always_confirm
+        assert box.text() == "Always confirm the plan before a run" and not box.isChecked()
+        box.setChecked(True)
+        assert d.save(), d.error.text()
+        assert AISettingsStore(config.settings.path).load().always_confirm is True
+    finally:
+        d.reject()
+    d = _page(config)  # opened again: as it was saved
+    try:
+        assert d.always_confirm.isChecked()
+        AISettingsStore(config.settings.path).update(monthly_tokens=750_000)  # another window
+        d.always_confirm.setChecked(False)
+        assert d.save(), d.error.text()
+        saved = AISettingsStore(config.settings.path).load()
+        assert saved.always_confirm is False and saved.monthly_tokens == 750_000
+        assert not d.always_confirm.isChecked()
+    finally:
+        d.reject()
+
+
+@needs_qt
 def test_settings_that_were_not_valid_are_said(app, config):
     with open(config.settings.path, "w", encoding="utf-8") as fh:
         json.dump({"schema": SCHEMA, "provider": "ollama", "model": "a b"}, fh)

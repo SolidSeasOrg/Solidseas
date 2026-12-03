@@ -38,6 +38,11 @@ counts and the inline images are exactly those of a listing read one file at a
 time; only the bounds are checked against the entries yielded, so a listing
 stopped by them may have read a few files more than it lists.
 
+:meth:`Scan.unordered` (provisional) gives every name the walk finds at once, a
+document still to be read as an entry with status ``pending``, and each document's
+entry as its read ends, in the order the reads end: what a file browser shows
+while it reads (the viewer).
+
 ``after`` resumes a listing after the entry with that path (relative to the
 listed folder), in the walk's own order, so a page of a long listing can
 continue where the last one stopped; :meth:`Scan.fingerprint` hashes what a
@@ -54,13 +59,14 @@ format SolidSeas lists but cannot read yet is listed with status
 ``unsupported``, ``detected`` its format id and ``model.readable`` false, and is
 never opened. A name an extension shared with other programs gives (``.asm``,
 ``.prt``) is listed only when the file's first bytes are that format's. With a
-``foreign_pool`` and no ``pool`` (the viewer: SOLIDWORKS documents in its own
-threads, everything else in workers), a file wearing a SOLIDWORKS extension over
-another format's content is read in the foreign pool too when ``open_document``
-finds no SOLIDWORKS container in it. A compound file (an Alibre, Inventor or
-Solid Edge file renamed) or a 2015+ container is one to ``open_document``: it is
-read in the caller's process as the SOLIDWORKS document its name says, as any
-``.sldprt`` is, and listed as one.
+``foreign_pool`` (the viewer: SOLIDWORKS documents in a pool of their own, or in
+the caller's threads without one, everything else in other workers), a file
+wearing a SOLIDWORKS extension over another format's content is read in the
+foreign pool too when ``open_document`` finds no SOLIDWORKS container in it. A
+compound file (an Alibre, Inventor or Solid Edge file renamed) or a 2015+
+container is one to ``open_document``: it is read where SOLIDWORKS documents are
+(``pool``, else the caller's process) as the SOLIDWORKS document its name says,
+as any ``.sldprt`` is, and listed as one.
 
 ``scan`` returns a :class:`Scan`: iterate it for the entries (plain JSON data,
 exactly what the CLI and REST send), then read :attr:`Scan.counts`; or call
@@ -88,6 +94,8 @@ _STATUSES = ("ok", "error", "skipped", "link", "placeholder", "not_solidworks", 
 _SIGNATURE_BYTES = 8
 MAX_THREADS = 32
 _AHEAD = 4  # files read ahead per thread
+PENDING = "pending"  # an unordered listing's entry for a document not read yet
+_WAIT_SECONDS = 0.1  # an unordered listing gives None after this long without a read ending
 
 
 def sniff_format(path: str, *, within: str | None = None) -> str | None:
@@ -429,27 +437,28 @@ class Scan:
 
     def _read(self, we: WalkEntry, rel: str, file: dict[str, Any] | None) -> dict[str, Any]:
         others = None if self._only_solidworks else sorted(self.formats)
-        if self.pool is None and others is not None and self.foreign_pool is not None:
-            # SOLIDWORKS documents are read here, as always; a file wearing a SOLIDWORKS
-            # extension over another format's content that open_document refuses is read
-            # only in the foreign pool (its first bytes alone are looked at here). A compound
-            # file or 2015+ container is a SOLIDWORKS document to open_document, read here.
-            entry, image = read_entry(
-                we.path,
-                rel,
-                we.name,
-                file,
-                within=self.within,
-                include=self.include,
-                reader_message=self.reader_message,
-            )
+        if others is not None and self.foreign_pool is not None:
+            # SOLIDWORKS documents are read in ``pool``, or here without one, as always; a
+            # file wearing a SOLIDWORKS extension over another format's content that
+            # open_document refuses is read only in the foreign pool (its first bytes alone
+            # are looked at here). A compound file or 2015+ container is a SOLIDWORKS
+            # document to open_document, read as one.
+            entry, image = self._read_solidworks(we, rel, file, None)
             if entry["status"] in ("not_solidworks", "error"):
                 other = _content_format(we.path, we.name, self.within)
                 if other is not None and other in self.formats and registry.readable(other):
                     return self._read_model(we, rel, file)
             return self._inline(entry, image)
+        entry, image = self._read_solidworks(we, rel, file, others)
+        return self._inline(entry, image)
+
+    def _read_solidworks(
+        self, we: WalkEntry, rel: str, file: dict[str, Any] | None, others: list[str] | None
+    ) -> tuple[dict[str, Any], bytes | None]:
+        """A file with a SOLIDWORKS extension, read here or in ``pool``; with ``others``
+        (format ids), one holding another of those formats is read as that format."""
         if self.pool is None:
-            entry, image = read_entry(
+            return read_entry(
                 we.path,
                 rel,
                 we.name,
@@ -459,24 +468,22 @@ class Scan:
                 reader_message=self.reader_message,
                 formats=others,
             )
-        else:
-            params = {
-                "path": we.path,
-                "rel": rel,
-                "name": we.name,
-                "file": file,
-                "within": self.within,
-                "include": list(self.include),
-                "reader_message": self.reader_message,
-            }
-            if others is not None:
-                params["formats"] = others
-            try:
-                result = self.pool.call("listing_entry", params, timeout=self.file_timeout)
-                entry, image = result.data, result.payload
-            except Exception as exc:  # a worker that timed out or crashed is this entry's error
-                return model.listing_entry(rel, "file", "error", file=file, error=self._error(exc))
-        return self._inline(entry, image)
+        params = {
+            "path": we.path,
+            "rel": rel,
+            "name": we.name,
+            "file": file,
+            "within": self.within,
+            "include": list(self.include),
+            "reader_message": self.reader_message,
+        }
+        if others is not None:
+            params["formats"] = others
+        try:
+            result = self.pool.call("listing_entry", params, timeout=self.file_timeout)
+            return result.data, result.payload
+        except Exception as exc:  # a worker that timed out or crashed is this entry's error
+            return model.listing_entry(rel, "file", "error", file=file, error=self._error(exc)), None
 
     def _inline(self, entry: dict[str, Any], image: bytes | None) -> dict[str, Any]:
         if self._deferred:  # the inline budget is spent in walk order, by _run
@@ -555,6 +562,12 @@ class Scan:
             return True
         return False
 
+    def _count(self, we: WalkEntry, entry: dict[str, Any]) -> None:
+        counts = self.counts
+        counts["entries"] += 1
+        counts[entry["status"]] = counts.get(entry["status"], 0) + 1
+        self.last_rel = we.rel
+
     def _run(self) -> Iterator[dict[str, Any]]:
         counts = self.counts
         try:
@@ -563,14 +576,125 @@ class Scan:
                     return
                 if entry is None:
                     continue
-                counts["entries"] += 1
-                counts[entry["status"]] = counts.get(entry["status"], 0) + 1
-                self.last_rel = we.rel
+                self._count(we, entry)
                 yield entry
             if self._walk.stats.truncated and self.truncated_reason is None:
                 self.truncated_reason = self._walk.stats.truncated  # max_examined or deadline
         finally:
             counts["folders"] = self._walk.stats.folders if self._folders_at is None else self._folders_at
+
+    # -- names first, documents as they are read -------------------------------------------
+    def _plan(self, we: WalkEntry) -> tuple[bool, dict[str, Any] | None]:
+        """Whether the entry of ``we`` needs its file read and, when it does, the pending
+        entry that stands for it until then: None for a name other programs share, which
+        may turn out not to be listed at all. Nothing is opened here."""
+        if we.kind != "file":
+            return False, None
+        if not self._only_solidworks:
+            spec = registry.by_extension(we.name)
+            if spec is None:  # pragma: no cover - _relevant listed only known extensions
+                return False, None
+            if registry.extension_of(we.name) in spec.needs_signature:
+                return True, None
+            if spec.id != registry.SOLIDWORKS and not registry.readable(spec.id):
+                return False, None  # listed as unsupported, never opened
+        file = model.file_object(we.name, we.size, we.mtime_ns)
+        return True, model.listing_entry(self._rel(we), "file", PENDING, file=file)
+
+    def unordered(self) -> Iterator[tuple[dict[str, Any], bytes | None] | None]:
+        """The listing as a file browser shows it while it reads (provisional): every name
+        the walk finds at once, each document's entry as its read ends.
+
+        Each item is ``(entry, image)``, or None now and then while documents are being
+        read and none has ended, so a caller can show what it has:
+
+        * as the walk finds them, the entries that need no read (folders, links,
+          placeholders, skipped files, files of a format SolidSeas cannot read) and,
+          for each document to be read, an entry with status ``pending``: its ``file``
+          object, every document field null;
+        * as each read ends, ``threads`` at a time and in the order they end, the
+          document's entry, with the path of its pending entry, and its preview image
+          when ``include`` asks for ``preview_data``. The image is never inlined:
+          ``preview.data_base64`` stays null, so ``max_preview_data_bytes`` does not
+          apply. A file whose extension other programs share (``.asm``, ``.prt``) has
+          no pending entry; its entry comes once it is read, if it is listed at all.
+
+        :attr:`counts` counts the entries given, pending ones not. ``max_seconds`` stops
+        the listing between items, the documents still being read left pending;
+        ``max_entries`` and ``after`` are not taken. A scan is iterated once, either way.
+        """
+        if self._started:
+            raise RuntimeError("a Scan can be iterated once")
+        for name, value in (("max_entries", self.max_entries), ("after", self._after)):
+            if value is not None:
+                raise InvalidArgumentError(
+                    f"an unordered listing takes no {name}", detail={"parameter": name}
+                )
+        self._started = True
+        return self._unordered()
+
+    def _ended(self, we: WalkEntry, future) -> tuple[dict[str, Any], bytes | None] | None:
+        try:
+            entry = future.result()
+        except Exception as exc:  # one bad file never stops the listing
+            file = model.file_object(we.name, we.size, we.mtime_ns)
+            entry = model.listing_entry(self._rel(we), "file", "error", file=file, error=self._error(exc))
+        if entry is None:
+            return None
+        image = entry.pop(_IMAGE, None)
+        self._count(we, entry)
+        return entry, image if "preview_data" in self.include else None
+
+    def _unordered(self) -> Iterator[tuple[dict[str, Any], bytes | None] | None]:
+        import queue
+        from concurrent.futures import ThreadPoolExecutor
+
+        self._deferred = True  # each read entry carries its image, never inlined
+        done: queue.SimpleQueue = queue.SimpleQueue()
+        pool = ThreadPoolExecutor(self.threads, thread_name_prefix="solidseas-listing")
+        reading = 0
+        try:
+            for we in self._wanted():
+                if self._stop():
+                    return
+                read, pending = self._plan(we)
+                if not read:
+                    entry = self._entry(we)  # nothing is opened for these
+                    if entry is not None:
+                        self._count(we, entry)
+                        yield entry, None
+                else:
+                    if pending is not None:
+                        yield pending, None
+                    pool.submit(self._entry, we).add_done_callback(lambda f, we=we: done.put((we, f)))
+                    reading += 1
+                while reading:  # what has been read meanwhile, without waiting for more
+                    try:
+                        ended = done.get_nowait()
+                    except queue.Empty:
+                        break
+                    reading -= 1
+                    item = self._ended(*ended)
+                    if item is not None:
+                        yield item
+            while reading:
+                if self._stop():
+                    return
+                try:
+                    ended = done.get(timeout=_WAIT_SECONDS)
+                except queue.Empty:
+                    yield None
+                    continue
+                reading -= 1
+                item = self._ended(*ended)
+                if item is not None:
+                    yield item
+            if self._walk.stats.truncated and self.truncated_reason is None:
+                self.truncated_reason = self._walk.stats.truncated  # max_examined or deadline
+        finally:
+            self.counts["folders"] = self._walk.stats.folders
+            # A file still being read finishes in its thread; nothing waits for it.
+            pool.shutdown(wait=False, cancel_futures=True)
 
     def listing(self, *, cursor: Callable[[str], str] | None = None) -> dict[str, Any]:
         """The whole ``listing`` data: runs the scan to the end (or to a limit).
@@ -641,6 +765,7 @@ def scan(folder: str | os.PathLike, **options: Any) -> Scan:
 
 __all__ = [
     "MAX_PREVIEW_DATA_BYTES",
+    "PENDING",
     "Scan",
     "read_entry",
     "read_model_entry",

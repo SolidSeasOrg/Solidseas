@@ -16,6 +16,8 @@ Settings button.
   Cancel stops waiting for it; the window never waits.
 * **The monthly budget** in tokens and, optionally, in dollars with the model's prices, and
   this month's use from the usage file, read on a worker thread.
+* **Runs**: "Always confirm the plan before a run", which makes every Automatic run and
+  every plan the chat runs wait for the person (:func:`.automatic.confirmation`).
 * **The machine policy**, read when the page opens. Under ``LocalProviderOnly`` the cloud
   providers and the key field stay visible, greyed, with "Set by your administrator". When
   the policy has an error, the page shows it with the key path.
@@ -37,6 +39,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -78,6 +81,12 @@ BUDGET_NOTE = (
     "The monthly budgets apply to cloud providers; Ollama runs on your own server and is counted, not "
     "limited. With a cost limit, set both prices for the model: without them every cloud request is "
     "refused, because its cost cannot be checked."
+)
+CONFIRM_TEXT = "Always confirm the plan before a run"
+CONFIRM_NOTE = (
+    "Every plan waits for you before its first step: Run plan in the assistant window, or Yes in the box "
+    "SolidSeas shows when a chat runs one. Off, a plan waits only when it would change something you "
+    "already have, such as a dimension to a value you did not give."
 )
 CHECKING = "Checking..."
 CANCELLED = "Cancelled. A check already sent ends by itself, and its answer is ignored."
@@ -274,6 +283,12 @@ class AISettingsDialog(QDialog):
         bf.addRow(_row("This month:"), self.usage)
         bf.addRow(_row(""), _plain(BUDGET_NOTE))
 
+        self.runs_group = QGroupBox("Runs")
+        rv = QVBoxLayout(self.runs_group)
+        self.always_confirm = QCheckBox(CONFIRM_TEXT)
+        rv.addWidget(self.always_confirm)
+        rv.addWidget(_plain(CONFIRM_NOTE))
+
         self.error = _plain()
         self.error.setStyleSheet("color: #b00020;")
         self.buttons = QDialogButtonBox(
@@ -298,6 +313,7 @@ class AISettingsDialog(QDialog):
         cv.addWidget(self.policy_box)
         cv.addWidget(self.provider_group)
         cv.addWidget(self.budget_group)
+        cv.addWidget(self.runs_group)
         cv.addStretch(1)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -334,6 +350,7 @@ class AISettingsDialog(QDialog):
         self.cost.setText(show_number(s.monthly_cost))
         self.price_in.setText(show_number(s.price_input_per_mtok))
         self.price_out.setText(show_number(s.price_output_per_mtok))
+        self.always_confirm.setChecked(s.always_confirm)
         problems = self.config.settings.problems
         if problems:
             self.error.setText(
@@ -434,6 +451,7 @@ class AISettingsDialog(QDialog):
             "monthly_cost": money(self.cost.text(), "The monthly cost budget"),
             "price_input_per_mtok": money(self.price_in.text(), "The input price"),
             "price_output_per_mtok": money(self.price_out.text(), "The output price"),
+            "always_confirm": self.always_confirm.isChecked(),
         }
         return replace(self.settings, **values)
 
@@ -448,6 +466,7 @@ class AISettingsDialog(QDialog):
                 "monthly_cost",
                 "price_input_per_mtok",
                 "price_output_per_mtok",
+                "always_confirm",
             )
             if getattr(wanted, name) != getattr(self.settings, name)
         }

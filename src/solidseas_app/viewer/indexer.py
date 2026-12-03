@@ -38,7 +38,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-SECTION = "Index"  # the settings file's section for indexing
+SECTION = "index"  # the settings file's [Index] section; names are read in lower case
 KEY = "index_opened_folders"
 DEFAULT_ON = True  # the tests switch it off for every window but the ones that test it
 STOP_WAIT_S = 3.0

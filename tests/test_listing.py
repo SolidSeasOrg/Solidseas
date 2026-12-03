@@ -617,3 +617,63 @@ def test_threads_is_checked_and_a_stopped_threaded_listing_leaves_no_thread_wait
     while any(t.name.startswith("solidseas-listing") for t in threading.enumerate()):
         assert time.monotonic() < deadline, "a listing thread kept running"
         time.sleep(0.05)
+
+
+# --------------------------------------------------------------------------- names first
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"include": ("preview_data", "properties")}, {"formats": "all"}],
+    ids=["default", "images", "all_formats"],
+)
+def test_an_unordered_listing_names_each_document_first_then_gives_the_same_entries(tmp_path, options):
+    folder = _copies(tmp_path)
+    (folder / "d2" / "other.prt").write_bytes(b"\0" * 64)  # a name other programs use: no pending entry
+    ordered = scan(folder, recursive=True, **options)
+    want = {e["path"]: e for e in ordered}
+    s = scan(folder, recursive=True, threads=4, **options)
+    entries = [item for item in s.unordered() if item is not None]
+    order = [e["path"] for e, _ in entries]
+    pending = [e for e, _ in entries if e["status"] == listing_mod.PENDING]
+    read = {e["path"]: (e, image) for e, image in entries if e["status"] != listing_mod.PENDING}
+    assert len(read) == len(entries) - len(pending)  # one entry a path, besides its pending one
+    assert read.keys() == want.keys()
+    for e in pending:  # first, with the file's name, size and time, every document field null
+        assert order.index(e["path"]) < len(order) - 1 - order[::-1].index(e["path"])
+        assert e["file"] == want[e["path"]]["file"] and e["doc_type"] is None and e["error"] is None
+    files_read = {p for p, e in want.items() if e["type"] == "file" and e["status"] != "skipped"}
+    assert {e["path"] for e in pending} == files_read
+    for path, e in want.items():
+        got, image = read[path]
+        if "preview_data" in options.get("include", ()) and e["status"] == "ok":
+            assert image == base64.b64decode(e["preview"]["data_base64"])
+            e = {**e, "preview": {**e["preview"], "data_base64": None}}
+        else:
+            assert image is None
+        assert got == e, path
+    assert s.counts == ordered.counts and s.truncated_reason is None
+
+
+def test_an_unordered_listing_takes_no_page_and_is_iterated_once(tmp_path):
+    folder = _fixture_folder(tmp_path, PARTS[:1])
+    for options in ({"max_entries": 3}, {"after": "x.SLDPRT"}):
+        with pytest.raises(InvalidArgumentError):
+            scan(folder, **options).unordered()
+    s = scan(folder)
+    s.unordered()
+    with pytest.raises(RuntimeError):
+        s.unordered()
+    with pytest.raises(RuntimeError):
+        iter(s)
+
+
+def test_an_unordered_listing_stopped_early_leaves_no_thread_waiting(tmp_path):
+    import threading
+
+    folder = _copies(tmp_path)
+    items = scan(folder, recursive=True, threads=4).unordered()
+    next(items)
+    items.close()  # the viewer's Cancel
+    deadline = time.monotonic() + 10
+    while any(t.name.startswith("solidseas-listing") for t in threading.enumerate()):
+        assert time.monotonic() < deadline, "a listing thread kept running"
+        time.sleep(0.05)

@@ -279,6 +279,22 @@ def test_the_setting_reads_back_whatever_the_file_says():
     assert indexer.load_enabled(Store({indexer.KEY: "perhaps"})) is True
 
 
+@needs_qt
+def test_the_setting_is_read_back_from_the_settings_file(tmp_path):
+    """Saved, read by a new store from the file, and found as saved: the section was
+    written as ``[Index]`` and looked up by that name, where the file's section names
+    are read in lower case, so a saved off came back on."""
+    from solidseas_app.viewer import indexer
+    from solidseas_app.viewer.settings import SettingsStore
+
+    path = tmp_path / "Viewer.ini"
+    for on in (False, True, False):
+        indexer.save_enabled(SettingsStore(str(path)), on)
+        assert indexer.load_enabled(SettingsStore(str(path))) is on
+    text = path.read_text(encoding="utf-8")
+    assert text.count("[Index]") == 1 and "[index]" not in text
+
+
 def test_ago_reads_like_a_person():
     from solidseas_app.viewer.wording import ago  # no Qt: runs where PySide6 is not installed
 

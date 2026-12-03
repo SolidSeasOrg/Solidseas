@@ -1,0 +1,421 @@
+"""The viewer's folder listing: names first, then each document as its read ends, read in
+the listing's worker processes (``solidseas_app.viewer.listingpool``), never in the
+window's own process, and the window answering throughout.
+
+What it fixes: the listing read one document at a time in the window's threads and
+made each thumbnail there, so a folder of thousands of documents showed nothing for a
+while and then held the window for seconds at a time (bead SolidSeas-aum), and a
+crafted part whose preview inflates to hundreds of megabytes inflated in the window's
+own process (security review, finding 73). The crafted parts here are made by the
+tests themselves.
+"""
+
+import os
+import shutil
+import struct
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from builders import rebuild
+from solidseas import listing as listing_mod
+from solidseas.errors import WorkerCrashedError
+from solidseas.workers import WorkerResult
+from support import FIXTURES, fixture_path, within
+
+try:
+    import PySide6.QtWidgets  # noqa: F401
+except ImportError:  # the window tests need the [app] extra
+    HAVE_QT = False
+else:
+    HAVE_QT = True
+
+pytestmark = pytest.mark.skipif(not HAVE_QT, reason="PySide6 is not installed: the viewer is not tested")
+
+DOCUMENTS = sorted(
+    p.name for p in FIXTURES.iterdir() if p.suffix.upper() in {".SLDPRT", ".SLDASM", ".SLDDRW"}
+)
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def _png_size(data: bytes) -> tuple[int, int]:
+    assert data[:8] == PNG
+    return struct.unpack(">II", data[16:24])
+
+
+def _folder(tmp_path: Path, copies: int = 2) -> Path:
+    """The fixture documents, ``copies`` times over in subfolders."""
+    root = tmp_path / "jobs"
+    for k in range(copies):
+        d = root / f"group{k}"
+        d.mkdir(parents=True)
+        for name in DOCUMENTS:
+            shutil.copyfile(fixture_path(name), d / name)
+    return root
+
+
+@pytest.fixture(scope="module")
+def app():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def _wait(app, condition, timeout: float = 60.0) -> None:
+    end = time.monotonic() + within(timeout)
+    while not condition():
+        assert time.monotonic() < end, "timed out waiting for the viewer"
+        app.processEvents()
+        time.sleep(0.005)
+
+
+def _run(work) -> tuple[list[list], dict]:
+    """Run a listing's work as the window would, showing each batch at once."""
+    batches: list[list] = []
+
+    def emit(value):
+        rows, shown = value
+        batches.append(rows)
+        shown.set()
+
+    return batches, work(emit, lambda: False)
+
+
+# --------------------------------------------------------------------------- the worker's job
+def test_the_job_reads_a_batch_and_draws_each_thumbnail_at_the_size_asked(tmp_path):
+    from solidseas import jobs
+    from solidseas_app.viewer import listingpool
+
+    folder = _folder(tmp_path, 1)
+    jobs.configure(
+        {"roots": [], "refuse_hard_links": False, "max_file_bytes": None, "formats": None, "limits": None}
+    )
+    names = DOCUMENTS[:5]
+    files = [
+        {
+            "path": str(folder / "group0" / n),
+            "rel": f"group0/{n}",
+            "name": n,
+            "file": None,
+            "within": str(folder),
+            "include": ["preview_data"],
+            "thumb": [96, 72],
+        }
+        for n in names
+    ]
+    data, payload = listingpool.entries({"files": files})
+    assert [e["path"] for e in data["entries"]] == [f"group0/{n}" for n in names]
+    results = listingpool._split(WorkerResult(data, payload), len(names))
+    assert results is not None
+    for r in results:
+        if r.payload is not None:
+            w, h = _png_size(r.payload)
+            assert w <= 96 and h <= 72 and (w == 96 or h == 72)
+    assert any(r.payload is not None for r in results)
+    with pytest.raises(Exception, match="thumb"):
+        listingpool.entries({"files": [{**files[0], "thumb": [96, 5000]}]})
+    with pytest.raises(Exception, match="files"):
+        listingpool.entries({"files": files * 4})
+
+
+# --------------------------------------------------------------------------- batches
+class FakeModels:
+    """Stands in for the listing pool's workers: answers the batch job from ``read``, and
+    records each call's documents."""
+
+    def __init__(self, read) -> None:
+        self.read = read
+        self.calls: list[list[str]] = []
+        self.lock = threading.Lock()
+
+    def call(self, job, params, *, timeout=None):
+        paths = [f["path"] for f in params["files"]]
+        with self.lock:
+            self.calls.append(paths)
+        return self.read(paths)
+
+    def close(self):
+        pass
+
+
+def _answer(paths, image=b"png"):
+    entries = [{"path": p, "status": "ok"} for p in paths]
+    return WorkerResult({"entries": entries, "images": [len(image)] * len(paths)}, image * len(paths))
+
+
+def _pool(read, batch=4):
+    from solidseas_app.viewer.listingpool import ListingPool
+
+    pool = ListingPool(workers=2, batch=batch)
+    pool.pool = FakeModels(read)
+    return pool
+
+
+def _read_all(pool, paths, thumb=(128, 96)):
+    reader = pool.reader(thumb)
+    out: dict[str, object] = {}
+
+    def one(p):
+        try:
+            out[p] = reader.call("listing_entry", {"path": p}, timeout=5)
+        except Exception as exc:
+            out[p] = exc
+
+    threads = [threading.Thread(target=one, args=(p,)) for p in paths]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    return out
+
+
+def test_calls_from_the_scan_s_threads_go_to_a_worker_a_batch_at_a_time():
+    from solidseas_app.viewer.listingpool import Thumbnail
+
+    pool = _pool(_answer)
+    paths = [f"d{k}.SLDPRT" for k in range(10)]
+    out = _read_all(pool, paths)
+    assert sorted(out) == paths
+    for p, r in out.items():
+        assert r.data == {"path": p, "status": "ok"} and isinstance(r.payload, Thumbnail)
+    calls = pool.pool.calls
+    assert sorted(p for c in calls for p in c) == paths
+    assert max(len(c) for c in calls) == 4 and len(calls) <= 5  # at most a batch, mostly whole ones
+    assert isinstance(_read_all(_pool(_answer), ["x.SLDPRT"], thumb=None)["x.SLDPRT"].payload, bytes)
+
+
+def test_a_batch_that_fails_is_read_again_one_document_at_a_time():
+    def read(paths):
+        if "bad.SLDPRT" in paths:
+            raise WorkerCrashedError("the worker stopped")
+        return _answer(paths)
+
+    pool = _pool(read)
+    paths = ["a.SLDPRT", "b.SLDPRT", "bad.SLDPRT", "c.SLDPRT"]
+    out = _read_all(pool, paths)
+    assert isinstance(out["bad.SLDPRT"], WorkerCrashedError)  # the bad file's own entry only
+    for p in ("a.SLDPRT", "b.SLDPRT", "c.SLDPRT"):
+        assert out[p].data["status"] == "ok", p
+    assert ["bad.SLDPRT"] in pool.pool.calls
+
+
+def test_a_document_out_of_memory_in_a_batch_and_an_answer_out_of_turn_are_read_again_alone():
+    def read(paths):
+        if len(paths) > 1 and "big.SLDPRT" in paths:
+            answer = _answer(paths)
+            entries = answer.data["entries"]
+            entries[paths.index("big.SLDPRT")] = {"status": "error", "error": {"code": "limit_exceeded"}}
+            return answer
+        if len(paths) > 1 and "odd.SLDPRT" in paths:
+            return WorkerResult({"entries": [], "images": []}, None)  # not one of its documents
+        return _answer(paths)
+
+    for odd in ("big.SLDPRT", "odd.SLDPRT"):
+        pool = _pool(read)
+        paths = ["a.SLDPRT", "b.SLDPRT", odd, "c.SLDPRT"]
+        out = _read_all(pool, paths)
+        assert all(out[p].data["status"] == "ok" for p in paths), odd
+        assert [odd] in pool.pool.calls
+
+
+# --------------------------------------------------------------------------- the listing
+def test_the_listing_reads_every_solidworks_document_in_its_workers_names_first(app, tmp_path, monkeypatch):
+    """Nothing in this process opens a document: the library's in-process read fails the
+    test if it is called. The first rows are the names, each document pending."""
+    from solidseas_app.viewer.listingpool import ListingPool
+    from solidseas_app.viewer.workers import listing_work
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a document was read in the window's process")
+
+    monkeypatch.setattr(listing_mod, "read_entry", refused)
+    folder = _folder(tmp_path)
+    pool = ListingPool(workers=2)
+    try:
+        batches, result = _run(listing_work(str(folder), (128, 96), formats="all", pool=pool))
+    finally:
+        pool.close()
+    assert result["ok"] and result["counts"]["ok"] == 2 * len(DOCUMENTS) and result["counts"]["error"] == 0
+    rows = [row for batch in batches for row in batch]
+    first = batches[0]
+    assert first and all(e["status"] == listing_mod.PENDING for e, _ in first)
+    read = {e["path"]: thumb for e, thumb in rows if e["status"] != listing_mod.PENDING}
+    assert len(read) == 2 * len(DOCUMENTS)
+    thumbs = [t for t in read.values() if t is not None]
+    assert thumbs and all(
+        type(t) is bytes and max(_png_size(t)[0] / 128, _png_size(t)[1] / 96) == 1 for t in thumbs
+    )
+
+
+def _bomb(size: int) -> bytes:
+    """A part whose stored preview inflates to ``size`` bytes from a few hundred kilobytes."""
+    return rebuild(fixture_path("o02_boxA.SLDPRT"), {"PreviewPNG": PNG + bytes(size - len(PNG))})
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="peak memory is read with the resource module")
+def test_parts_whose_preview_inflates_to_hundreds_of_megabytes_cost_the_workers_not_the_window(app, tmp_path):
+    import resource
+
+    from solidseas_app.viewer.listingpool import ListingPool
+    from solidseas_app.viewer.workers import listing_work
+
+    folder = tmp_path / "crafted"
+    folder.mkdir()
+    bomb = _bomb(200 << 20)
+    for k in range(4):
+        (folder / f"bomb{k}.SLDPRT").write_bytes(bomb)
+    for name in DOCUMENTS[:4]:
+        shutil.copyfile(fixture_path(name), folder / name)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    pool = ListingPool(workers=2)
+    try:
+        batches, result = _run(listing_work(str(folder), formats="solidworks", pool=pool))
+    finally:
+        pool.close()
+    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - peak
+    if sys.platform != "darwin":
+        grown *= 1024  # kilobytes on Linux
+    assert grown < 150 << 20, f"the window's process grew by {grown >> 20} MB"
+    read = {e["path"]: (e, t) for b in batches for e, t in b if e["status"] != listing_mod.PENDING}
+    assert len(read) == 8 and result["ok"]
+    for name in DOCUMENTS[:4]:
+        assert read[name][0]["status"] == "ok", name
+
+
+# --------------------------------------------------------------------------- the list's rows
+def _entry(path: str, status: str) -> dict:
+    from solidseas import model
+
+    file = model.file_object(path.rpartition("/")[2], 10, 0)
+    return model.listing_entry(path, "file", status, file=file)
+
+
+def test_a_read_document_takes_its_pending_row_s_place_even_in_the_same_batch(app):
+    from solidseas_app.viewer.documents import GEOMETRY_UNREADABLE, STATUS, DocumentModel
+
+    m = DocumentModel()
+    changed: list[tuple[int, int]] = []
+    m.dataChanged.connect(lambda a, b, *_: changed.append((a.row(), b.row())))
+    rows, replaced = m.merge([(_entry(f"p{k}.STL", listing_mod.PENDING), None) for k in range(4)])
+    assert len(rows) == 4 and replaced == [] and m.pending == 4
+    rows, replaced = m.merge(
+        [
+            (_entry("p1.STL", "ok"), None),
+            (_entry("p2.STL", "ok"), None),
+            (_entry("new.STL", listing_mod.PENDING), None),
+            (_entry("new.STL", "ok"), b"png"),  # read before its pending row was shown
+        ]
+    )
+    assert [r.entry["path"] for r in rows] == ["new.STL"] and rows[0].thumb == b"png"
+    assert [(o.entry["status"], n.entry["path"]) for o, n in replaced] == [
+        (listing_mod.PENDING, "p1.STL"),
+        (listing_mod.PENDING, "p2.STL"),
+    ]
+    assert (1, 2) in changed  # one signal for the two rows next to each other
+    assert m.rowCount() == 5 and m.pending == 2
+    m.mark_unusable(0, "no faces")  # the details panel read it while the listing still was
+    m.merge([(_entry("p0.STL", "ok"), None)])
+    assert m.rows[0].unusable and m.rows[0].display[STATUS] == GEOMETRY_UNREADABLE
+    settled = m.settle_pending()
+    assert [n.entry["reason"] for _, n in settled] == ["not_read"] and m.pending == 0
+    assert m.rows[3].display[STATUS] == "Not read, listing stopped"
+
+
+# --------------------------------------------------------------------------- the window
+class SlowPool:
+    """A listing pool whose reads wait until :attr:`go` is set, then read in this process."""
+
+    def __init__(self) -> None:
+        self.go = threading.Event()
+        self.threads, self.timeout_s = 4, 30.0
+
+    def reader(self, thumb_size):
+        return self
+
+    def call(self, job, params, *, timeout=None):
+        from solidseas.listing import read_entry
+
+        self.go.wait(30)
+        entry, image = read_entry(
+            params["path"],
+            params["rel"],
+            params["name"],
+            params["file"],
+            within=params["within"],
+            include=params["include"],
+        )
+        return WorkerResult(entry, image)
+
+    def close(self):
+        self.go.set()
+
+
+@pytest.fixture
+def window(app):
+    from solidseas_app.viewer.window import MainWindow
+
+    w = MainWindow()
+    w.show()
+    real = w.listing_workers
+    w.listing_workers = SlowPool()
+    yield w
+    w.listing_workers.go.set()
+    w.shutdown()
+    real.close()
+    w.close()
+    w.deleteLater()
+    app.processEvents()
+
+
+def test_the_window_lists_every_name_before_a_document_is_read(app, window, tmp_path):
+    from solidseas_app.viewer.documents import STATUS
+
+    folder = _folder(tmp_path)
+    window.open_folder(str(folder))
+    model = window.model
+    _wait(app, lambda: model.rowCount() == 2 * len(DOCUMENTS))
+    assert model.pending == 2 * len(DOCUMENTS) and window.listing_info is None
+    assert {r.display[STATUS] for r in model.rows} == {"Reading"}
+    assert "still to read" in window.status_label.text()
+    first = model.rows[0]
+    window.listing_workers.go.set()
+    _wait(app, lambda: window.listing_info is not None)
+    assert model.rowCount() == 2 * len(DOCUMENTS) and model.pending == 0  # replaced in place
+    assert model.rows[0].entry["path"] == first.entry["path"] and model.rows[0].entry["status"] == "ok"
+    assert window.listing_info["counts"]["ok"] == 2 * len(DOCUMENTS)
+    root = window._folders[""].text(0)
+    assert f"({2 * len(DOCUMENTS)})" in root  # every document counted once
+
+
+def test_a_document_shown_while_it_is_read_follows_the_read_and_a_stopped_listing_says_so(
+    app, window, tmp_path
+):
+    from solidseas_app.viewer.documents import STATUS
+
+    folder = _folder(tmp_path, 1)
+    window.open_folder(str(folder))
+    _wait(app, lambda: window.model.rowCount() == len(DOCUMENTS))
+    name = DOCUMENTS[0]
+    generation = window.generation
+    done: list[int] = []
+    window.detailsFinished.connect(done.append)
+    assert window.select_document(name)
+    _wait(app, lambda: any(g > generation for g in done))  # read for the details panel meanwhile
+    shown = window._entry
+    assert shown["status"] == listing_mod.PENDING
+    window.cancel_listing()
+    window.listing_workers.go.set()
+    _wait(app, lambda: window.listing_info is not None)
+    assert window.listing_info["cancelled"]
+    rows = window.model.rows
+    stopped = [r for r in rows if r.entry.get("reason") == "not_read"]
+    assert window.model.pending == 0
+    assert all(r.display[STATUS] == "Not read, listing stopped" for r in stopped)
+    assert all(r.entry["status"] in ("ok", "error", "skipped") for r in rows)
+    assert window._entry is not shown or window._entry["status"] != listing_mod.PENDING
+    if stopped:
+        assert window._worth_reading(stopped[0].entry)  # read when it is selected

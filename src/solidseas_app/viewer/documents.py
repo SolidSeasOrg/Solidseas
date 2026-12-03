@@ -34,6 +34,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QStyle
 
 from solidseas.formats import registry
+from solidseas.listing import PENDING
 
 from . import filetypes
 from .reading import doc_type_of, release_text, size_text, time_text
@@ -261,6 +262,7 @@ class DocumentModel(QAbstractTableModel):
         self.rows: list[Row] = []
         self._by_path: dict[str, int] = {}
         self._by_name: dict[str, int] = {}
+        self._pending: dict[str, int] = {}  # the rows of documents the listing has yet to read, by path
         self._icons: OrderedDict[int, QIcon] = OrderedDict()
         self._badges: dict[str, QIcon] = {}
         self.thumb_size = (THUMB_WIDTH, THUMB_HEIGHT)
@@ -279,6 +281,7 @@ class DocumentModel(QAbstractTableModel):
         self.rows = []
         self._by_path.clear()
         self._by_name.clear()
+        self._pending.clear()
         self._icons.clear()
         self.endResetModel()
 
@@ -291,9 +294,72 @@ class DocumentModel(QAbstractTableModel):
         for i, row in enumerate(new, first):
             self._by_path.setdefault(row.entry["path"].casefold(), i)
             self._by_name.setdefault(row.name.casefold(), i)
+            if row.entry["status"] == PENDING:
+                self._pending[row.entry["path"]] = i
         self.rows.extend(new)
         self.endInsertRows()
         return new
+
+    def merge(
+        self, batch: list[tuple[dict[str, Any], bytes | None]]
+    ) -> tuple[list[Row], list[tuple[Row, Row]]]:
+        """Take a listing's ``batch``: an entry with the path of a pending row (a document
+        the listing had yet to read) replaces that row in place, any other is a new row.
+        Returns the new rows and the ``(old, new)`` rows replaced."""
+        added: list[tuple[dict[str, Any], bytes | None]] = []
+        waiting: dict[str, int] = {}  # pending entries of this batch, by path: their place in added
+        replaced: list[tuple[Row, Row]] = []
+        changed: list[int] = []
+        for entry, thumb in batch:
+            path = entry["path"]
+            if path in waiting:  # read before its pending row was added: added as read
+                k = waiting.pop(path)
+                added[k] = (entry, thumb)
+                if entry["status"] == PENDING:
+                    waiting[path] = k
+                continue
+            i = self._pending.pop(path, None)
+            if i is None:
+                if entry["status"] == PENDING:
+                    waiting[path] = len(added)
+                added.append((entry, thumb))
+                continue
+            if entry["status"] == PENDING:  # listed twice: still to be read
+                self._pending[entry["path"]] = i
+                continue
+            old, row = self.rows[i], Row.make(entry, thumb)
+            if old.unusable and entry["status"] == "ok":  # its geometry failed while it was read
+                row.unusable, row.tip = True, old.tip
+                row.display = (*row.display[:STATUS], old.display[STATUS], *row.display[STATUS + 1 :])
+                row.sort = (*row.sort[:STATUS], old.sort[STATUS], *row.sort[STATUS + 1 :])
+            self.rows[i] = row
+            self._icons.pop(i, None)
+            replaced.append((old, row))
+            changed.append(i)
+        changed.sort()
+        start = 0
+        for k in range(1, len(changed) + 1):  # one signal for each run of rows next to each other
+            if k == len(changed) or changed[k] != changed[k - 1] + 1:
+                self.dataChanged.emit(
+                    self.index(changed[start], 0), self.index(changed[k - 1], len(COLUMNS) - 1)
+                )
+                start = k
+        return self.append(added), replaced
+
+    @property
+    def pending(self) -> int:
+        """How many rows stand for documents the listing has yet to read."""
+        return len(self._pending)
+
+    def settle_pending(self) -> list[tuple[Row, Row]]:
+        """The listing stopped before it read every document: each row still pending says
+        it was not read (status ``skipped``, reason ``not_read``). Returns the ``(old,
+        new)`` rows replaced."""
+        batch = [
+            ({**self.rows[i].entry, "status": "skipped", "reason": "not_read"}, None)
+            for i in sorted(self._pending.values())
+        ]
+        return self.merge(batch)[1]
 
     def find(self, name: str) -> int | None:
         """The row of a document by its path below the opened folder, else by its file

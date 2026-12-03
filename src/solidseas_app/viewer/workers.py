@@ -7,7 +7,6 @@ no longer wants the result) and returns the final value. An exception becomes
 ``{"ok": False, "error": ...}`` instead of escaping the thread.
 """
 
-import base64
 import threading
 import time
 from collections.abc import Callable
@@ -18,11 +17,15 @@ from PySide6.QtGui import QImage, QImageReader
 
 from solidseas import model, scan
 
+from .listingpool import Thumbnail
+
 THUMB_WIDTH, THUMB_HEIGHT = 128, 96  # the default thumbnail size; Settings can change it
 PREVIEW_MAX = 1600  # the Preview tab's image is scaled to fit this square, off the UI thread
 _BATCH_ROWS, _BATCH_SECONDS = 64, 0.15
-# Documents a listing reads at once, and thumbnails it makes at once: on a network share a
-# document's time is mostly round trips to the server, which overlap (solidseas.scan threads).
+_MAX_ROWS = 128  # the most a listing sends at once: the window shows them in a few tens of ms
+# Documents a listing reads at once without a listing pool, and thumbnails it makes at once:
+# on a network share a document's time is mostly round trips to the server, which overlap
+# (solidseas.scan threads). The window reads them in its listing pool (.listingpool).
 LISTING_THREADS = 8
 THUMBNAIL_THREADS = 4
 
@@ -109,63 +112,76 @@ def listing_work(
     thumb_size: tuple[int, int] = (THUMB_WIDTH, THUMB_HEIGHT),
     *,
     formats: str = "solidworks",
+    pool=None,
     foreign_pool=None,
 ) -> Callable[[Callable[[Any], None], Callable[[], bool]], dict[str, Any]]:
-    """The recursive listing of ``folder`` through ``solidseas.scan``, with thumbnails
-    of ``thumb_size``.
+    """The recursive listing of ``folder`` through ``solidseas.scan``, names first, with
+    thumbnails of ``thumb_size``.
 
     ``formats`` is ``solidworks`` (SOLIDWORKS documents only) or ``all`` (every 3D
-    file SolidSeas knows, :mod:`solidseas.formats.registry`); a file of another
-    format is read by ``foreign_pool`` (the window's :class:`.modelpool.ModelPool`),
-    never in this process, and its stored image arrives as a PNG SolidSeas wrote.
+    file SolidSeas knows, :mod:`solidseas.formats.registry`). SOLIDWORKS documents are
+    read in ``pool`` (the window's :class:`.listingpool.ListingPool`), :attr:`threads
+    <.listingpool.ListingPool.threads>` at a time, and a file of another format in
+    ``foreign_pool`` (the window's :class:`.modelpool.ModelPool`), never in this process;
+    without a ``pool`` (tests) SOLIDWORKS documents are read here, :data:`LISTING_THREADS`
+    at a time.
 
-    Progress values are lists of ``(entry, thumbnail_png)``, in the walk's order, sent
-    every 64 entries or 0.15 s. Documents are read :data:`LISTING_THREADS` at a time.
-    The inline image of each entry is turned into a thumbnail in a pool of
-    :data:`THUMBNAIL_THREADS` threads (``QImageReader`` lets go of the interpreter
-    lock while it decodes) and dropped from the entry, so the listing has no cap on
-    images to honour."""
+    Progress values are ``(rows, shown)``: ``rows`` a list of ``(entry, thumbnail_png)``
+    (:meth:`solidseas.listing.Scan.unordered`), first an entry for every name the walk
+    finds, a document still to be read having status ``pending``, then each document's
+    entry, with the same path, as its read ends; ``shown`` a :class:`threading.Event` the
+    window sets once it has shown them. The next rows wait for it, gathering meanwhile,
+    and go at 64 entries or 0.15 s, at most 128 at once: the window takes them a batch
+    at a time, painting and answering the person in between, however fast the walk
+    finds names. A thumbnail
+    PNG is drawn in the pool's worker, or for a file of another format from its image in
+    a pool of :data:`THUMBNAIL_THREADS` threads here (``QImageReader`` lets go of the
+    interpreter lock while it decodes); the listing keeps no image."""
 
     def work(emit: Callable[[Any], None], cancelled: Callable[[], bool]) -> dict[str, Any]:
         from concurrent.futures import Future, ThreadPoolExecutor
 
         t = time.perf_counter()
-        options: dict[str, Any] = {}
+        options: dict[str, Any] = {"threads": LISTING_THREADS}
+        if pool is not None:
+            reader = pool.reader(thumb_size)  # draws SOLIDWORKS documents' thumbnails in its workers
+            options = {"pool": reader, "file_timeout": reader.timeout_s, "threads": reader.threads}
         if formats != "solidworks":
-            options = {"formats": formats, "foreign_pool": foreign_pool}
-        listing = scan(
-            folder,
-            recursive=True,
-            include=("preview_data",),
-            max_preview_data_bytes=1 << 62,
-            threads=LISTING_THREADS,
-            **options,
-        )
+            options.update(formats=formats, foreign_pool=foreign_pool)
+        listing = scan(folder, recursive=True, include=("preview_data",), **options)
         thumbs = ThreadPoolExecutor(THUMBNAIL_THREADS, thread_name_prefix="solidseas-thumbnails")
-        batch: list[tuple[dict[str, Any], Future | None]] = []
+        batch: list[tuple[dict[str, Any], Future | bytes | None]] = []
         last = time.monotonic()
         stopped = False
+        shown = threading.Event()
+        shown.set()
 
         def send() -> None:
-            emit([(entry, None if f is None else f.result()) for entry, f in batch])
+            shown.clear()
+            rows = [(entry, f.result() if isinstance(f, Future) else f) for entry, f in batch[:_MAX_ROWS]]
+            del batch[:_MAX_ROWS]
+            emit((rows, shown))
 
+        items = listing.unordered()
         try:
-            for entry in listing:
+            for item in items:
                 if cancelled():
                     stopped = True
                     break
-                future = None
-                pv = entry.get("preview")
-                if pv and pv.get("data_base64"):
-                    future = thumbs.submit(thumbnail, base64.b64decode(pv["data_base64"]), thumb_size)
-                    pv["data_base64"] = None
-                batch.append((entry, future))
-                if len(batch) >= _BATCH_ROWS or time.monotonic() - last >= _BATCH_SECONDS:
+                if item is not None:
+                    entry, image = item
+                    if isinstance(image, Thumbnail):  # drawn in the listing's worker
+                        batch.append((entry, bytes(image)))
+                    else:
+                        batch.append((entry, thumbs.submit(thumbnail, image, thumb_size) if image else None))
+                due = len(batch) >= _BATCH_ROWS or time.monotonic() - last >= _BATCH_SECONDS
+                if batch and due and shown.is_set():
                     send()
-                    batch, last = [], time.monotonic()
-            if batch:
+                    last = time.monotonic()
+            while batch:
                 send()
         finally:
+            items.close()  # reads still queued are dropped; nothing waits for those under way
             thumbs.shutdown(wait=False, cancel_futures=True)  # every thumbnail sent was waited for
         return {
             "ok": True,
