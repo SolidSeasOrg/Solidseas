@@ -199,7 +199,8 @@ def test_the_help_menu_has_licences_and_the_about_box_names_the_lgpl(app, tmp_pa
     w = MainWindow(SettingsStore(str(tmp_path / "Viewer.ini")))
     try:
         help_menu = next(a.menu() for a in w.menuBar().actions() if a.text() == "&Help")
-        assert [a.text() for a in help_menu.actions()] == ["&Licences...", "&About SolidSeas Viewer"]
+        shown_items = [a.text() for a in help_menu.actions() if not a.isSeparator()]
+        assert shown_items == ["Check for &Updates...", "&Licences...", "&About SolidSeas Viewer"]
         shown = []
         monkeypatch.setattr(QMessageBox, "about", lambda parent, title, text: shown.append(text))
         w.about()

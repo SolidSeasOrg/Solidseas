@@ -6264,7 +6264,7 @@ file that is not a SOLIDWORKS document, and `ModelDocument.summary()` returns.
   that is not finite, for example). `measured` is false, with the other
   members null, when `reason` is `max_triangles` or `seconds` (the read's
   bounds: 1,000,000 triangles and 8 s on `/v1/document` and in Python, as
-  `build_model_summary(measure_triangles=, measure_seconds=)` set them;
+  `solidseas.model.build_model_summary(measure_triangles=, measure_seconds=)` set them;
   `export`'s 20,000,000 triangles and 300 s for `info`), another limit's name,
   `unreadable` (with the warning `mesh_unreadable`) or `no_triangles`.
 

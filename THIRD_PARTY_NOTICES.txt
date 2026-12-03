@@ -373,7 +373,7 @@ program. Their own licence files come with their wheels.
                                           (the parts embedded in the program: section 2.1)
   pyinstaller-hooks-contrib   2026.8      GPL-2.0-or-later (hooks), Apache-2.0 (run-time hooks)
   pywin32-ctypes              0.2.3       BSD-3-Clause
-  setuptools                  84.0.0      MIT
+  setuptools                  84.2.1      MIT
 
 The installer is made with Inno Setup 6 (https://jrsoftware.org/isinfo.php), the version
 .github/workflows/release.yml pins, which is not part of the program. The installer and the

@@ -889,12 +889,13 @@ def test_only_pools_that_read_iges_or_brep_let_their_workers_start_the_helper(st
     found = {
         p.relative_to(SRC).as_posix(): m.group(1)
         for p in SRC.rglob("*.py")
-        for m in re.finditer(r"^\s+helpers_per_worker=(?!0,)(\S+),$", p.read_text(encoding="utf-8"), re.M)
+        for m in re.finditer(r"^\s+helpers_per_worker=(?!0,)(.+),$", p.read_text(encoding="utf-8"), re.M)
     }
-    # the viewer's model pool and the REST service's, each through the one decision; the
-    # catalog's pools and solidseas list read only a model file's head, never its geometry
+    # the viewer's model pool and the REST service's, each through the one decision (a model
+    # pool made for a narrower job, as the listing's and the assistant's picture, says its own
+    # number, none); the catalog's pools and solidseas list read only a model file's head
     assert found == {
-        "solidseas_app/viewer/modelpool.py": "_helpers()",
+        "solidseas_app/viewer/modelpool.py": "_helpers() if self._helpers is None else self._helpers",
         "solidseas/serve/server.py": "helpers_per_worker(self.config.formats)",
     }
     # while the backend is there, a pool that reads IGES or BREP lets each worker start one
