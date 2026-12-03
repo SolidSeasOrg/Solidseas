@@ -209,6 +209,55 @@ def test_pieces_equal_but_for_their_last_bit_keep_their_order():
     assert [p.payload for p in cleanup([a, c], 0.1)] == ["c", "a"]
 
 
+@pytest.mark.parametrize("towards", [math.inf, -math.inf], ids=["up", "down"])
+def test_silhouettes_and_centres_are_the_same_whichever_way_the_c_library_rounds(monkeypatch, towards):
+    """Every sine, cosine, tangent, arccosine and arctangent the silhouettes and the centre
+    marks take one last bit higher (or lower), as another C library may round it, gives
+    the cones and cylinders of hole-kinds and the arc-pattern plate the very same
+    silhouettes, centre marks, centre lines and pitch arcs in every view."""
+    import importlib
+
+    import drawing_parts as P
+    from solidseas.drawing.features import recognise
+    from solidseas.drawing.views import silhouettes
+    from solidseas.tessellate import _vec
+
+    centres = importlib.import_module("solidseas.drawing.views.centres")  # the package names its function
+
+    arc = facegraph.from_transmit(P.arc_pattern_plate()[0], name="arc_pattern")
+    parts = [(model("hole_kinds"), recognise(model("hole_kinds"))), (arc, recognise(arc))]
+    frames = [T.ViewSpec("v-9", "base", d, up, name).frame() for name, (d, up) in V.view_frames().items()]
+
+    def drawn():
+        out = []
+        for m, fs in parts:
+            for frame in frames:
+                out.append(centres.centres(m, frame, fs))
+                out += [silhouettes.analytic(m, f, frame[2]) for f in m.faces]
+        return out
+
+    before = drawn()
+    assert any(before)
+
+    class Library:
+        def __getattr__(self, name):
+            return getattr(math, name)
+
+    def moved(f):
+        def g(*args):
+            r = f(*args)
+            exact = not math.isfinite(r) or abs(r) in (0.0, 1.0, math.pi / 2, math.pi)
+            return r if exact else math.nextafter(r, towards)
+
+        return staticmethod(g)
+
+    for name in ("sin", "cos", "tan", "acos", "atan2"):
+        setattr(Library, name, moved(getattr(math, name)))
+    for module in (_vec, silhouettes, centres):
+        monkeypatch.setattr(module, "math", Library())
+    assert drawn() == before
+
+
 def test_the_bounds_hold():
     m = model("patterns")
     with pytest.raises(SldLimitError) as info:

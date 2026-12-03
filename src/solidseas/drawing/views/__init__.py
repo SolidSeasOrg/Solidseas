@@ -28,6 +28,7 @@ import math
 import time
 from dataclasses import replace
 
+from ...tessellate._vec import sin
 from ..facegraph import BrepModel, Cone, Cylinder, Plane
 from ..limits import DEFAULT_LIMITS, DrawingLimits
 from ..types import (
@@ -141,7 +142,7 @@ def _pieces(
     iso = spec.kind == "isometric"
     tangent_mode = "thin" if iso else spec.tangent
     at_vertex = vertex_faces(model)
-    sin_sq = math.sin(math.radians(SQUARE_DEG))
+    sin_sq = sin(math.radians(SQUARE_DEG))
     short = SHORT_FRACTION * model.diagonal
     pieces: list[Piece] = []
     for edge in model.edges.values():
