@@ -619,7 +619,8 @@ def test_instances_of_a_subassembly_with_different_components_are_all_counted(tm
 
 def test_only_subassemblies_that_store_a_needed_document_stay_open(tmp_path):
     """Each component file is closed once read, but for a sub-assembly that stores a
-    virtual part a row needs: at most that one is open beside the file being read."""
+    virtual part a row needs, or whose components are read from its own file: at most
+    that one is open beside the file being read, until the end."""
     t = TreeXml()
     t.top("m1")
     for i in range(2, 8):  # six sub-assemblies, none storing anything a row needs
@@ -645,9 +646,15 @@ def test_only_subassemblies_that_store_a_needed_document_stay_open(tmp_path):
         return d
 
     with open_document(asm) as doc:
-        bom = doc.bom(bom_type="indented", read_properties=True, opener=opener)
+        bom = doc.bom(bom_type="top", read_properties=True, opener=opener)
     # Six identity reads (resolution's own, closed at once) and six reads through the opener.
     assert bom.counts["files_opened"] == 12 and most[0] == 1 and open_now == []
+    # The tree lists nothing under the six, so an indented BOM reads their components from
+    # their own files, each held open until the end.
+    most[0] = 0
+    with open_document(asm) as doc:
+        bom = doc.bom(bom_type="indented", opener=opener)
+    assert any(r.listed_by for r in bom.rows) and most[0] >= 6 and open_now == []
     with open_document(_virtual_assembly(tmp_path)) as doc:
         open_now.clear()
         most[0] = 0
@@ -656,14 +663,270 @@ def test_only_subassemblies_that_store_a_needed_document_stay_open(tmp_path):
     assert most[0] == 1 and open_now == []  # the sub-assembly, kept for its virtual part, then closed
 
 
-def test_a_subassembly_the_tree_does_not_expand_is_flagged(tmp_path):
-    asm = _job(tmp_path, _sub_tree_without_children(), files=[("sub.SLDASM", O15), ("p.SLDPRT", O02)])
+def _own_file(*refs: tuple[str, str, int]) -> bytes:
+    """A sub-assembly whose own tree lists ``refs``, each (instance name, file name,
+    count), in that order; an assembly among them lists nothing under it there."""
+    t = TreeXml()
+    t.top("m1")
+    for i, (name, file_name, count) in enumerate(refs, start=2):
+        kind = "ASSEMBLY" if file_name.casefold().endswith(".sldasm") else "PART"
+        t.file(str(i), f"C:\\J\\{file_name}", kind)
+        t.model(f"m{i}", str(i))
+        for number in range(1, count + 1):
+            t.ref("m1", name, number, f"m{i}")
+    return assembly_with_tree(t)
+
+
+def _shape(bom) -> list[tuple]:
+    return [(r.item, r.part_number, r.quantity, r.total_quantity, r.listed_by) for r in bom.rows]
+
+
+def _codes(row) -> list[str]:
+    return [n.code for n in row.notes]
+
+
+def test_a_subassembly_the_tree_does_not_expand_is_read_from_its_own_file(tmp_path, capsys):
+    """The assembly's tree names sub and nothing under it; sub's own file lists two of q
+    and one of p, the part the assembly also uses directly."""
+    sub = _own_file(("q", "q.SLDPRT", 2), ("p", "p.SLDPRT", 1))
+    files = [("sub.SLDASM", sub), ("p.SLDPRT", O02), ("q.SLDPRT", O04)]
+    asm = _job(tmp_path, _sub_tree_without_children(), files=files)
     with open_document(asm) as doc:
         boms = bom_mod.build_boms(doc)
-    assert boms["top"].complete and not boms["indented"].complete and not boms["parts"].complete
-    (sub,) = [r for r in boms["indented"].rows if r.part_number == "sub"]
-    assert [n.code for n in sub.notes] == ["bom_children_missing"] and "own file does" in sub.notes[0].message
-    assert [r.part_number for r in boms["parts"].rows] == ["sub", "p"]  # kept, with the note
+        stored = doc.components()
+    ind, parts, top = boms["indented"], boms["parts"], boms["top"]
+    assert _shape(ind) == [
+        ("1", "sub", 1, 1, ()),
+        ("1.1", "q", 2, 2, ("2",)),
+        ("1.2", "p", 1, 1, ("2",)),
+        ("2", "p", 1, 1, ()),
+    ]
+    ids = [("sub-1",), ("sub-1/q-1", "sub-1/q-2"), ("sub-1/p-1",), ("p-1",)]
+    assert [r.instances for r in ind.rows] == ids
+    # p is the assembly's own file 3 wherever it is used; q, which the assembly does not
+    # name, is file 2 of sub's own file.
+    assert [r.file for r in ind.rows] == ["2", "2/2", "3", "3"]
+    assert ind.rows[1].description == "Oracle test box" and ind.rows[1].location.path == "q.SLDPRT"
+    assert _codes(ind.rows[0]) == [] and _codes(ind.rows[3]) == []
+    for r in ind.rows[1:3]:
+        assert _codes(r) == ["bom_listed_by_subassembly_file"] and "'sub.SLDASM'" in r.notes[0].message
+    assert _shape(parts) == [("1", "q", 2, 2, ("2",)), ("2", "p", 2, 2, ("2",))]
+    assert parts.rows[1].instances == ("sub-1/p-1", "p-1")
+    assert _shape(top) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())]
+    assert all(b.complete and not b.truncated for b in boms.values())
+    assert stored.children[0].children == ()  # the document's own tree is left as it is
+    data = model.bom_data(ind)
+    _schema_ok(data)
+    assert [r["listed_by"] for r in data["rows"]] == [[], ["2"], ["2"], []]
+    text = bom_mod.csv_text(data)
+    assert text.count("bom_listed_by_subassembly_file") == 2
+    code, env = _run(capsys, "bom", str(asm), "--type", "parts")
+    assert code == 0 and env["data"]["complete"]
+    assert [(r["part_number"], r["quantity"], r["listed_by"]) for r in env["data"]["rows"]] == [
+        ("q", 2, ["2"]),
+        ("p", 2, ["2"]),
+    ]
+
+
+def test_a_part_listed_by_two_subassemblies_files_is_one_parts_only_row(tmp_path):
+    t = TreeXml()
+    t.file("2", "C:\\J\\a.SLDASM", "ASSEMBLY")
+    t.file("3", "C:\\J\\b.SLDASM", "ASSEMBLY")
+    t.top("m1")
+    t.model("m2", "2")
+    t.model("m3", "3")
+    t.ref("m1", "a", 1, "m2")
+    t.ref("m1", "b", 1, "m3")
+    files = [("a.SLDASM", _own_file(("q", "q.SLDPRT", 1))), ("b.SLDASM", _own_file(("q", "q.SLDPRT", 2)))]
+    asm = _job(tmp_path, t, files=[*files, ("q.SLDPRT", O04)])
+    with open_document(asm) as doc:
+        boms = bom_mod.build_boms(doc, bom_types=["parts", "indented"])
+    (q,) = boms["parts"].rows
+    assert (q.part_number, q.quantity, q.listed_by, q.file) == ("q", 3, ("2", "3"), "2/2")
+    assert "sub-assemblies 'a.SLDASM' and 'b.SLDASM'" in q.notes[0].message
+    assert _shape(boms["indented"]) == [
+        ("1", "a", 1, 1, ()),
+        ("1.1", "q", 1, 1, ("2",)),
+        ("2", "b", 1, 1, ()),
+        ("2.1", "q", 2, 2, ("3",)),
+    ]
+
+
+def test_subassemblies_inside_one_read_from_its_file_are_read_from_theirs(tmp_path):
+    """sub's own file names inner and nothing under it; inner's own file lists q. The
+    file of a sub-assembly used twice is opened once."""
+    t = _sub_tree_without_children()
+    t.ref("m1", "sub", 2, "m2")
+    files = [
+        ("sub.SLDASM", _own_file(("inner", "inner.SLDASM", 1))),
+        ("inner.SLDASM", _own_file(("q", "q.SLDPRT", 3))),
+        ("p.SLDPRT", O02),
+        ("q.SLDPRT", O04),
+    ]
+    asm = _job(tmp_path, t, files=files)
+    opened: list[str] = []
+
+    def opener(path: str, within: str):
+        opened.append(os.path.basename(path))
+        return open_document(path, within=within, hold_open=True)
+
+    with open_document(asm) as doc:
+        boms = bom_mod.build_boms(doc, opener=opener)
+    ind = boms["indented"]
+    assert _shape(ind) == [
+        ("1", "sub", 2, 2, ()),
+        ("1.1", "inner", 1, 2, ("2",)),
+        ("1.1.1", "q", 3, 6, ("2/2",)),
+        ("2", "p", 1, 1, ()),
+    ]
+    assert ind.rows[2].instances[0] == "sub-1/inner-1/q-1" and ind.rows[2].file == "2/2/2"
+    assert "'inner.SLDASM'" in ind.rows[2].notes[0].message
+    assert _shape(boms["parts"]) == [("1", "q", 6, 6, ("2/2",)), ("2", "p", 1, 1, ())]
+    assert all(b.complete for b in boms.values())
+    assert sorted(opened) == ["inner.SLDASM", "p.SLDPRT", "q.SLDPRT", "sub.SLDASM"]
+
+
+def test_a_subassembly_whose_file_is_missing_or_names_missing_files_keeps_its_rows(tmp_path):
+    asm = _job(tmp_path, _sub_tree_without_children(), files=[("p.SLDPRT", O02)])
+    with open_document(asm) as doc:
+        ind = doc.bom(bom_type="indented")
+    assert _shape(ind) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())]
+    assert _codes(ind.rows[0]) == ["bom_properties_unread", "bom_children_missing"]
+    assert "not found" in ind.rows[0].notes[0].message and "not read to check" in ind.rows[0].notes[1].message
+    assert not ind.complete and not ind.truncated
+    # sub is there now, and names a part that is not.
+    (tmp_path / "job" / "sub.SLDASM").write_bytes(_own_file(("gone", "gone.SLDPRT", 1)))
+    with open_document(asm) as doc:
+        ind = doc.bom(bom_type="indented")
+    assert _shape(ind) == [("1", "sub", 1, 1, ()), ("1.1", "gone", 1, 1, ("2",)), ("2", "p", 1, 1, ())]
+    gone = ind.rows[1]
+    assert _codes(gone) == ["bom_properties_unread", "bom_listed_by_subassembly_file"]
+    assert gone.resolution == "missing" and gone.properties is None and not ind.complete
+
+
+def test_a_bom_that_reads_no_file_or_only_the_top_level_leaves_the_tree_as_it_is(tmp_path):
+    sub = _own_file(("q", "q.SLDPRT", 1))
+    files = [("sub.SLDASM", sub), ("p.SLDPRT", O02), ("q.SLDPRT", O04)]
+    asm = _job(tmp_path, _sub_tree_without_children(), files=files)
+    opened: list[str] = []
+
+    def opener(path: str, within: str):
+        opened.append(os.path.basename(path))
+        return open_document(path, within=within, hold_open=True)
+
+    with open_document(asm) as doc:
+        blind = doc.bom(bom_type="indented", read_properties=False)
+        top = doc.bom(bom_type="top", opener=opener)
+    assert _shape(blind) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())]
+    assert "not read to check" in blind.rows[0].notes[0].message
+    assert _shape(top) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())] and top.complete
+    assert sorted(opened) == ["p.SLDPRT", "sub.SLDASM"]  # each row's own file, and nothing inside sub
+
+
+def test_expanding_from_own_files_keeps_to_the_limits_and_stops_at_cycles(tmp_path, monkeypatch):
+    files = [
+        ("sub.SLDASM", _own_file(("q", "q.SLDPRT", 3), ("sub", "sub.SLDASM", 1))),  # sub names itself
+        ("p.SLDPRT", O02),
+        ("q.SLDPRT", O04),
+    ]
+    asm = _job(tmp_path, _sub_tree_without_children(), files=files)
+    with open_document(asm) as doc:
+        whole = doc.bom(bom_type="indented")
+        shallow = doc.bom(bom_type="indented", max_depth=1)
+        few = doc.bom(bom_type="indented", max_instances=4)
+        none = doc.bom(bom_type="indented", max_instances=2)
+        top = doc.bom(bom_type="top", max_depth=1)
+    assert _shape(whole) == [
+        ("1", "sub", 1, 1, ()),
+        ("1.1", "q", 3, 3, ("2",)),
+        ("1.2", "sub", 1, 1, ("2",)),
+        ("2", "p", 1, 1, ()),
+    ]
+    inner = whole.rows[2]
+    assert inner.file == "2" and _codes(inner) == ["bom_listed_by_subassembly_file", "bom_children_missing"]
+    assert "contains itself" in inner.notes[1].message and not whole.complete and not whole.truncated
+    for bom in (shallow, none):
+        assert _shape(bom) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())]
+        assert bom.truncated and not bom.complete and "limit stopped" in bom.rows[0].notes[-1].message
+        assert not [w for w in bom.warnings if w.code == "bom_limit_reached"]
+    # Two instances of room: two of the three q, and a tree a limit cut.
+    assert [(r.item, r.quantity) for r in few.rows] == [("1", 1), ("1.1", 2), ("2", 1)]
+    assert few.truncated and not few.complete
+    assert top.complete and not top.truncated  # a top-level BOM reads no sub-assembly's tree
+    # No room to hold a sub-assembly's file open: it keeps its row, and the limit is named.
+    monkeypatch.setattr("solidseas.geometry.held_allowance", lambda max_files: 0)
+    with open_document(asm) as doc:
+        held = doc.bom(bom_type="indented")
+    assert _shape(held) == [("1", "sub", 1, 1, ()), ("2", "p", 1, 1, ())]
+    assert held.rows[0].description is not None and "held open" in held.rows[0].notes[-1].message
+    assert held.truncated and "max_files" in held.warnings[-1].message
+
+
+def test_an_unlisted_subassembly_under_a_listed_one_is_read_from_its_file(tmp_path):
+    """outer's components are in the tree, and among them sub, with nothing under it; sub
+    is also used at the top, so its own file gives a tree at two depths."""
+    t = TreeXml()
+    t.file("2", "C:\\J\\outer.SLDASM", "ASSEMBLY")
+    t.file("3", "C:\\J\\sub.SLDASM", "ASSEMBLY")
+    t.top("m1")
+    t.model("m2", "2")
+    t.model("m3", "3")
+    t.ref("m1", "outer", 1, "m2")
+    t.ref("m2", "sub", 1, "m3")
+    t.ref("m1", "sub", 1, "m3")
+    files = [("outer.SLDASM", O15), ("sub.SLDASM", _own_file(("q", "q.SLDPRT", 2))), ("q.SLDPRT", O04)]
+    asm = _job(tmp_path, t, files=files)
+    with open_document(asm) as doc:
+        boms = bom_mod.build_boms(doc, bom_types=["indented", "parts"])
+    assert _shape(boms["indented"]) == [
+        ("1", "outer", 1, 1, ()),
+        ("1.1", "sub", 1, 1, ()),
+        ("1.1.1", "q", 2, 2, ("3",)),
+        ("2", "sub", 1, 1, ()),
+        ("2.1", "q", 2, 2, ("3",)),
+    ]
+    assert boms["indented"].rows[2].instances == ("outer-1/sub-1/q-1", "outer-1/sub-1/q-2")
+    assert _shape(boms["parts"]) == [("1", "q", 4, 4, ("3",))]
+    assert all(b.complete for b in boms.values())
+
+
+def test_subassemblies_that_cannot_be_read_from_their_own_files_keep_their_rows(tmp_path):
+    """a is used in a configuration its own file does not have (twice), b's file is a
+    part, and c's file has a component list for another configuration only."""
+    t = TreeXml()
+    t.file("2", "C:\\J\\a.SLDASM", "ASSEMBLY")
+    t.file("3", "C:\\J\\b.SLDASM", "ASSEMBLY")
+    t.file("4", "C:\\J\\c.SLDASM", "ASSEMBLY")
+    t.top("m1")
+    t.model("m2", "2", "Other")
+    t.model("m3", "3")
+    t.model("m4", "4")
+    t.ref("m1", "a", 1, "m2", config="Other")
+    t.ref("m1", "a", 2, "m2", config="Other")
+    t.ref("m1", "b", 1, "m3")
+    t.ref("m1", "c", 1, "m4")
+    c = TreeXml()
+    c.file("2", "C:\\J\\q.SLDPRT")
+    c.top("m1", "Alt")
+    c.model("m2", "2")
+    c.ref("m1", "q", 1, "m2")
+    files = [
+        ("a.SLDASM", _own_file(("q", "q.SLDPRT", 1))),
+        ("b.SLDASM", O02),
+        ("c.SLDASM", assembly_with_tree(c)),
+        ("q.SLDPRT", O04),
+    ]
+    asm = _job(tmp_path, t, files=files)
+    with open_document(asm) as doc:
+        boms = bom_mod.build_boms(doc, bom_types=["indented", "parts"])
+    ind = boms["indented"]
+    assert _shape(ind) == [("1", "a", 2, 2, ()), ("2", "b", 1, 1, ()), ("3", "c", 1, 1, ())]
+    a, b, c_row = ind.rows
+    assert _codes(a)[-1] == "bom_children_missing" and "'Other'" in a.notes[-1].message
+    assert _codes(b) == ["bom_children_missing"] and "is not an assembly" in b.notes[0].message
+    assert _codes(c_row) == ["bom_children_missing"] and "no component list" in c_row.notes[0].message
+    assert [r.part_number for r in boms["parts"].rows] == ["a", "b", "c"]  # kept, with the notes
+    assert not ind.complete and not ind.truncated
 
 
 def test_an_empty_subassembly_is_no_part(tmp_path):

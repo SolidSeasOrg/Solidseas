@@ -73,6 +73,18 @@ quantity, configuration, stored path) and a note saying why the rest is unknown.
 The options that go to reference resolution are checked first, and a root that
 cannot be walked raises as :func:`solidseas.resolve.resolve_references` raises.
 
+A sub-assembly whose components the assembly's tree does not list (it names the
+sub-assembly and nothing under it) has them read from its own file for an indented
+or parts-only BOM, as the 3D view reads them
+(:attr:`solidseas.geometry.DisplayGeometry.expanded`): in the configuration the
+instance uses, with that file's own references resolved in the same roots, within
+the same limits counted across files, and never into a document it lies inside.
+The rows that come from such a file say so (:attr:`BomRow.listed_by`, the note
+``bom_listed_by_subassembly_file``); a sub-assembly whose file is missing or
+unreadable keeps its row and the note ``bom_children_missing``, as one whose file
+lists nothing is still no part. A top-level BOM, and a BOM that reads no file
+(``read_properties`` false), leave the tree as it is.
+
 Limits: ``max_instances`` and ``max_depth`` bound the component tree (a tree a
 limit cut gives lower bounds, and ``truncated``), ``max_files`` the files opened
 from disk (those reference resolution opens to read their identity included),
@@ -86,7 +98,7 @@ import io
 import os
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .errors import ConfigurationNotFoundError, InvalidArgumentError, ReaderWarning
@@ -142,6 +154,13 @@ class BomRow:
     nothing was read, and ``nested`` the nested-document streams followed from
     there. ``resolution`` is the file's resolution status, or for a stored
     document ``embedded``, ``embedded_in_subassembly`` or ``embedded_not_found``.
+
+    ``listed_by`` holds the file key of each sub-assembly whose own file lists some of
+    the row's instances, because the assembly's tree does not list that sub-assembly's
+    components (they were read from its file, as the 3D view reads them); it is empty
+    when the assembly's tree lists every instance. Such a file has the key of the
+    assembly's file of the same name, or else the sub-assembly's key followed by its
+    key in the sub-assembly's file (``2/3``).
     """
 
     item: str
@@ -167,6 +186,7 @@ class BomRow:
     properties: tuple[Property, ...] | None
     values: tuple[str | None, ...]
     notes: tuple[ReaderWarning, ...]
+    listed_by: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -423,10 +443,14 @@ class _Unread(Exception):
 
 @dataclass
 class _Open:
+    """An open document. ``held``: it is one of the documents held open until the end of
+    the call (:attr:`_Budget.held`), which only :meth:`_Budget.close` closes."""
+
     doc: Any
     location: Location | None
     nested: tuple[str, ...]
     status: str | None
+    held: bool = False
 
 
 def _unread_note(why: str) -> ReaderWarning:
@@ -436,33 +460,65 @@ def _unread_note(why: str) -> ReaderWarning:
     )
 
 
-class _Reader:
-    """Reads the properties of the rows' files: each file once, in every configuration
-    the rows need, within the limits. A sub-assembly that stores a document a row needs
-    (a virtual component inside it, :meth:`keep_hosts_of`) stays open until the end;
-    every other file is closed as soon as it has been read, so the files held open at
-    once are those hosts only."""
+@dataclass
+class _Budget:
+    """What every reader of one call shares: the limits on files and time, the opener,
+    the files opened, the limits reached, and the files held open until the end by their
+    path, which every reader uses rather than opening one again."""
 
-    def __init__(self, doc, tree, *, roots, resolution, resolve_options, max_files, deadline, opener) -> None:
-        self.doc, self.tree = doc, tree
+    max_files: int
+    deadline: float
+    opener: Opener
+    files_opened: int = 0
+    limits_hit: list[str] = field(default_factory=list)
+    held: dict[str, Any] = field(default_factory=dict)
+
+    def close(self) -> None:
+        for d in reversed(list(self.held.values())):
+            try:
+                d.close()
+            except Exception:  # closing never fails the result
+                pass
+        self.held.clear()
+
+
+class _Reader:
+    """Reads the properties of the files of one document's component tree (the
+    assembly's, or a sub-assembly's read from its own file): each file once, in every
+    configuration the rows need, within the limits ``budget`` holds for every reader of
+    the call. A sub-assembly that stores a document a row needs (a virtual component
+    inside it, :meth:`keep_hosts_of`), or whose components are read from its own file,
+    stays open until the end; every other file is closed as soon as it has been read, so
+    the files held open at once are those only. ``here`` is where the document itself
+    is (its file on disk and the streams inside it), ``host`` what that file is."""
+
+    def __init__(
+        self, doc, tree, *, roots, resolution, resolve_options, budget, here=None, host=None
+    ) -> None:
+        self.doc = doc
+        self.files: dict = {}
         self.roots = roots
         self.resolution = resolution
         self.resolve_failed: str | None = None
         self.resolve_options = resolve_options
-        self.max_files, self.deadline = max_files, deadline
-        self.opener = opener
-        self.files_opened = 0
-        self.limits_hit: list[str] = []
+        self.budget = budget
+        self.here = here if here is not None else _Open(doc, None, (), None)
+        self.host = host
+        self.ident = (host, self.here.nested)
         self.kept: dict[str, _Open | _Unread] = {}
-        self.to_close: list[Any] = []
         self.streams: dict[str, dict[str, str]] = {}  # a sub-assembly's stored documents by file name
-        parents: dict[str, str | None] = {}
+        self.parents: dict[str, str | None] = {}
+        self.hosts: set[str] = set()  # sub-assemblies kept open until the end
+        self.add_tree(tree)
+
+    def add_tree(self, tree) -> None:
+        """Take in the files of another of the document's trees (another configuration)."""
+        for k, f in tree.files.items():
+            self.files.setdefault(k, f)
         for n in tree.walk():
             for c in n.children:
                 if c.file is not None:
-                    parents.setdefault(c.file, n.file)
-        self.parents = parents
-        self.hosts: set[str] = set()  # sub-assemblies kept open for the documents stored in them
+                    self.parents.setdefault(c.file, n.file)
 
     def keep_hosts_of(self, keys: Iterable[str]) -> None:
         """Keep open, once read, each sub-assembly that stores one of ``keys`` (and the
@@ -472,7 +528,7 @@ class _Reader:
             k, seen = key, set()
             while k not in seen:
                 seen.add(k)
-                f = self.tree.files.get(k)
+                f = self.files.get(k)
                 parent = self.parents.get(k) if f is not None and f.embedded_in_subassembly else None
                 if parent is None:
                     break
@@ -491,13 +547,14 @@ class _Reader:
                 raise _Unread(None, self.resolve_failed)
             from .resolve import Gateway, resolve_references
 
-            remaining = self.deadline - time.monotonic()
+            budget = self.budget
+            remaining = budget.deadline - time.monotonic()
             if remaining <= 0:
-                self.limits_hit.append("max_seconds")
+                budget.limits_hit.append("max_seconds")
                 raise _Unread(None, "the time limit was spent before the files were looked for")
             # The documents resolution opens to read their identity are files opened too,
             # and get only the room max_files leaves.
-            room = max(0, self.max_files - self.files_opened)
+            room = max(0, budget.max_files - budget.files_opened)
             gateway = Gateway(
                 allow_outside_roots=self.resolve_options["allow_outside_roots"],
                 max_identity_reads=room,
@@ -515,11 +572,11 @@ class _Reader:
                 self.resolve_failed = f"the files could not be looked for ({_error_code(exc)})"
                 raise _Unread(None, self.resolve_failed) from None
             finally:
-                self.files_opened += gateway.identity_reads
+                budget.files_opened += gateway.identity_reads
             if gateway.identity_reads >= room and any(
                 c[0] == "identity" and c[2] == "skipped" for c in gateway.calls
             ):  # identities left unread for want of room: the results may be less sure
-                self.limits_hit.append("max_files")
+                budget.limits_hit.append("max_files")
         r = self.resolution.results.get(key)
         if r is None:
             raise _Unread(None, "reference resolution has no result for its file")
@@ -542,25 +599,44 @@ class _Reader:
 
     # ---------------------------------------------------------------- documents
     def _check_room(self) -> None:
-        if time.monotonic() >= self.deadline:
-            self.limits_hit.append("max_seconds")
+        budget = self.budget
+        if time.monotonic() >= budget.deadline:
+            budget.limits_hit.append("max_seconds")
             raise _Unread(None, "the time limit on reading the files was reached")
-        if self.files_opened >= self.max_files:
-            self.limits_hit.append("max_files")
+        if budget.files_opened >= budget.max_files:
+            budget.limits_hit.append("max_files")
             raise _Unread(None, "the limit on files opened was reached")
 
-    def _on_disk(self, key: str) -> _Open:
+    def _on_disk(self, key: str, keep: bool) -> _Open:
         self._check_room()
         host, within, loc, status = self._resolved(key)
+        budget = self.budget
+        path = os.path.normcase(os.path.abspath(host))
+        d = budget.held.get(path)
+        if d is not None:  # held open for another row or another reader
+            return _Open(d, loc, (), status, held=True)
         self._check_room()  # resolution may have spent the time
-        self.files_opened += 1
+        budget.files_opened += 1
         try:
-            d = self.opener(host, within)
+            d = budget.opener(host, within)
         except MemoryError:
             raise
         except Exception as exc:
             raise _Unread(status, f"its file could not be read ({_error_code(exc)})") from None
-        return _Open(d, loc, (), status)
+        if keep:
+            budget.held[path] = d
+        return _Open(d, loc, (), status, held=keep)
+
+    def can_hold(self, key: str, most: int) -> bool:
+        """Whether file ``key`` can be held open with no more than ``most`` files held
+        open at once: it is already, it is stored inside a document (no file of its
+        own), or fewer are held."""
+        if key in self.kept:
+            return True
+        f = self.files.get(key)
+        if f is not None and (f.nested or f.embedded_in_subassembly):
+            return True
+        return len(self.budget.held) < most
 
     def _nested(self, outer: _Open, stream: str, status: str) -> _Open:
         try:
@@ -574,16 +650,17 @@ class _Reader:
 
     def document(self, key: str, *, keep: bool, seen: frozenset = frozenset()) -> _Open:
         """The document of file ``key``, open. With ``keep`` it stays open (and cached)
-        until :meth:`close`; otherwise the caller closes a file it was given."""
+        until :meth:`_Budget.close`; otherwise the caller closes a file it was given that
+        is not held."""
         got = self.kept.get(key)
         if isinstance(got, _Unread):
             raise got
         if got is not None:
             return got
-        f = self.tree.files.get(key)
+        f = self.files.get(key)
         if f is None:
             raise _Unread(None, "the component tree does not name its file")
-        top = _Open(self.doc, None, (), None)
+        top = self.here
         try:
             if f.nested:
                 status = "embedded"
@@ -598,9 +675,7 @@ class _Reader:
             elif f.embedded == "embedded_not_found":
                 raise _Unread("embedded_not_found", _NOT_STORED)
             else:
-                opened = self._on_disk(key)
-                if keep:
-                    self.to_close.append(opened.doc)
+                opened = self._on_disk(key, keep)
         except _Unread as exc:
             if keep:
                 self.kept[key] = exc
@@ -624,19 +699,11 @@ class _Reader:
             raise _Unread("embedded_not_found", "its sub-assembly does not store it")
         return got
 
-    def close(self) -> None:
-        for d in reversed(self.to_close):
-            try:
-                d.close()
-            except Exception:  # closing never fails the result
-                pass
-        self.to_close.clear()
-
     # ---------------------------------------------------------------- properties
     def read(self, key: str, configurations: list[str | None], unlisted: bool) -> dict[str | None, _Read]:
         """The properties of file ``key`` in each of ``configurations``; with
         ``unlisted``, also whether its own file lists components in each."""
-        f = self.tree.files.get(key)
+        f = self.files.get(key)
         keep = key in self.hosts
         try:
             opened = self.document(key, keep=keep)
@@ -681,11 +748,246 @@ class _Reader:
                 out[c] = _Read(props, opened.status, opened.location, opened.nested, tuple(notes), lists)
             return out
         finally:
-            if not keep and opened.location is not None and not opened.nested:
+            if not keep and not opened.held and opened.location is not None and not opened.nested:
                 try:
                     opened.doc.close()
                 except Exception:  # closing never fails the result
                     pass
+
+
+# --------------------------------------------------------------------------- sub-assemblies' own files
+LISTED_BY_FILE = "bom_listed_by_subassembly_file"
+
+
+def _file_host(path: str) -> tuple[str, str]:
+    return ("file", os.path.normcase(os.path.abspath(path)))
+
+
+@dataclass(frozen=True)
+class _Where:
+    """The document a node of the BOM's tree comes from: its reader, the prefix its file
+    keys take in the BOM's tree (``""`` for the assembly's own), the depth of its top in
+    the assembly, every document it lies inside (itself included) and the file key of
+    the sub-assembly whose own file it is (None for the assembly)."""
+
+    reader: _Reader
+    prefix: str
+    depth: int
+    lineage: frozenset
+    owner_file: str | None = None
+
+
+class _Expander:
+    """The assembly's tree with each sub-assembly in the BOM whose components it does not
+    list expanded from the sub-assembly's own file, as
+    :func:`solidseas.geometry.display_geometry` expands one for the 3D view: in the
+    configuration the instance uses, within ``max_instances`` and ``max_depth`` counted
+    across files, never into a document it lies inside, holding no more sub-assembly files
+    open than :func:`solidseas.geometry.held_allowance` allows, and each document's tree
+    read once a configuration.
+
+    An expanded instance's id is the sub-assembly instance's followed by its id in that
+    file (``sub-1/p-1``). Its file keeps the key of the assembly's file of the same name
+    when there is one (SOLIDWORKS has one document of a name open at a time, so the name
+    is the file, and a parts-only BOM counts it once); else its key is the sub-assembly's
+    followed by its key in that file (``2/3``), as the 3D view keys it. ``listed_by``
+    maps each expanded instance to the file key of the sub-assembly whose own file lists
+    it, and ``failed`` each sub-assembly instance that could not be expanded to why,
+    unless its file was not found or could not be read: its row says so, as before."""
+
+    def __init__(self, tree, top: _Reader, *, max_instances: int, max_depth: int) -> None:
+        from .geometry import held_allowance
+
+        self.tree, self.top = tree, top
+        self.max_instances, self.max_depth = max_instances, max_depth
+        self.instances = tree.node_count
+        self.truncated = False
+        self.files = dict(tree.files)
+        self.by_name: dict[str, str] = {}
+        for k, f in tree.files.items():
+            if f.file_name:
+                self.by_name.setdefault(f.file_name.casefold(), k)
+        self.route: dict[str, tuple[_Reader, str]] = {}  # an added key: (its reader, its key there)
+        self.keys: dict[tuple, str] = {}  # (a reader, a key there): its key in the BOM's tree
+        self.readers: dict[tuple, _Reader] = {}  # by document
+        self.prefixes: dict[tuple, str] = {}
+        self.taken: set[tuple] = set()  # (document, id of a tree) its reader has taken in
+        self.trees: dict[tuple, Any] = {}  # (document, configuration, depth left): tree, or why not
+        self.listed_by: dict[str, str] = {}
+        self.failed: dict[str, str] = {}
+        self.max_held = held_allowance(top.budget.max_files)
+
+    def run(self):
+        top = self.top
+        children = self._walk(self.tree.children, _Where(top, "", 0, frozenset((top.ident,))))
+        if children is self.tree.children and not self.truncated:
+            return self.tree
+        return replace(
+            self.tree,
+            children=children,
+            files=self.files,
+            node_count=self.instances,
+            truncated=self.tree.truncated or self.truncated,
+        )
+
+    def reader_of(self, key: str) -> tuple[_Reader, str]:
+        """The reader of file ``key`` of the BOM's tree, and the key it knows the file by."""
+        return self.route.get(key) or (self.top, key)
+
+    @property
+    def all_readers(self) -> list[_Reader]:
+        return [self.top, *self.readers.values()]
+
+    def _walk(self, nodes, where: _Where):
+        out, changed = [], False
+        for n in nodes:
+            m = n
+            if _in_bom(n):
+                if _unlisted(n):
+                    kids = self._expand(n, n.file, where)
+                    if kids:
+                        m = replace(n, children=kids)
+                elif n.children:
+                    kids = self._walk(n.children, where)
+                    if kids is not n.children:
+                        m = replace(n, children=kids)
+            changed = changed or m is not n
+            out.append(m)
+        return tuple(out) if changed else nodes
+
+    def _fail(self, n: ComponentNode, why: str, limit: str | None = None) -> None:
+        """Note why ``n`` was not expanded. A limit makes the BOM truncated, as when it cuts
+        the tree; ``max_files`` is also one that stopped the reading of files."""
+        self.failed[n.id] = why
+        if limit is not None:
+            self.truncated = True
+            if limit == "max_files":
+                self.top.budget.limits_hit.append(limit)
+        return None
+
+    def _expand(self, n: ComponentNode, local: str | None, where: _Where):
+        """The instances under sub-assembly instance ``n`` (file ``local`` of
+        ``where``'s document) as its own file lists them, or None."""
+        if local is None:
+            return None
+        if n.depth >= self.max_depth:
+            return self._fail(n, "the depth limit stopped the expansion at it", "max_depth")
+        room = self.max_instances - self.instances
+        if room < 1:
+            return self._fail(n, "the instance limit stopped the expansion at it", "max_instances")
+        reader = where.reader
+        if not reader.can_hold(local, self.max_held):
+            why = "the limit on sub-assembly files held open at once was reached"
+            return self._fail(n, why, "max_files")
+        try:
+            opened = reader.document(local, keep=True)
+        except _Unread:
+            return None  # its row says why its file was not read, as before
+        reader.hosts.add(local)  # read from where it is held, for its own row
+        host = _file_host(opened.location.host_path) if opened.location is not None else reader.host
+        ident = (host, opened.nested)
+        if ident in where.lineage:
+            return self._fail(n, "the sub-assembly contains itself")
+        doc = opened.doc
+        if doc.doc_type != "assembly":
+            return self._fail(n, "its own file is not an assembly")
+        sub = self._components(ident, doc, n.configuration, room, self.max_depth - n.depth)
+        if isinstance(sub, str):
+            return self._fail(n, sub)
+        if not sub.children:
+            return None  # it lists nothing: no part, as before
+        self.instances += sub.node_count
+        if sub.truncated:
+            self.truncated = True
+        inner = self.readers.get(ident)
+        if inner is None:
+            inner = self.readers[ident] = _Reader(
+                doc,
+                sub,
+                roots=reader.roots,
+                resolution=None,
+                resolve_options=reader.resolve_options,
+                budget=reader.budget,
+                here=opened,
+                host=host,
+            )
+            self.prefixes[ident] = f"{n.file}/"
+            self.taken.add((ident, id(sub)))
+        elif (ident, id(sub)) not in self.taken:
+            inner.add_tree(sub)
+            self.taken.add((ident, id(sub)))
+        inside = _Where(inner, self.prefixes[ident], n.depth, where.lineage | {ident}, n.file)
+        return tuple(self._graft(c, n.id, inside, True) for c in sub.children)
+
+    def _graft(self, c: ComponentNode, owner: str, where: _Where, in_bom: bool) -> ComponentNode:
+        """Node ``c`` of the own tree of sub-assembly instance ``owner``, as a node of the
+        BOM's tree."""
+        here = in_bom and _in_bom(c)
+        node_id = f"{owner}/{c.id}"
+        self.listed_by[node_id] = where.owner_file  # type: ignore[assignment]
+        m = replace(
+            c,
+            id=node_id,
+            parent=f"{owner}/{c.parent}" if c.parent is not None else owner,
+            depth=where.depth + c.depth,
+            file=self._key(where, c.file),
+            placement=None,
+            children=tuple(self._graft(k, owner, where, here) for k in c.children),
+        )
+        if here and _unlisted(m):
+            kids = self._expand(m, c.file, where)
+            if kids:
+                m = replace(m, children=kids)
+        return m
+
+    def _key(self, where: _Where, local: str | None) -> str | None:
+        if local is None:
+            return None
+        memo = (where.reader, local)
+        got = self.keys.get(memo)
+        if got is not None:
+            return got
+        f = where.reader.files.get(local)
+        name = f.file_name.casefold() if f is not None and f.file_name else None
+        key = self.by_name.get(name) if name else None
+        if key is None:
+            key = where.prefix + local
+            while key in self.files:  # never so in practice: a key of a file of another name
+                key += "'"
+            if f is not None:
+                self.files[key] = replace(f, key=key)
+            if name:
+                self.by_name[name] = key
+            self.route[key] = memo
+        self.keys[memo] = key
+        return key
+
+    def _components(self, ident, doc, configuration, room: int, depth_left: int):
+        """The tree of sub-assembly document ``doc`` in ``configuration``, within ``room``
+        instances and ``depth_left`` levels, or why it could not be read. Read once for
+        every instance of that document in that configuration, and again only when a tree
+        the instance limit cut is asked for with more room, or a whole one with less."""
+        ck = (ident, configuration, depth_left)
+        got = self.trees.get(ck)
+        if isinstance(got, str):
+            return got
+        if got is not None:
+            cut = got.truncated and got.node_count >= got.max_nodes
+            if (got.node_count <= room and not cut) or (cut and got.max_nodes == room):
+                return got
+        try:
+            got = doc.components(configuration, max_nodes=room, max_depth=depth_left)
+        except MemoryError:
+            raise
+        except ConfigurationNotFoundError:
+            got = f"its own file has no configuration {configuration!r}"
+        except Exception as exc:  # a damaged tree: the sub-assembly keeps its row
+            got = f"its own file's component tree could not be read ({_error_code(exc)})"
+        else:
+            if got.children_state != "described":
+                got = f"its own file holds no component list for configuration {configuration!r}"
+        self.trees[ck] = got
+        return got
 
 
 def _base(stored_path: str | None) -> str:
@@ -819,8 +1121,14 @@ def _document_name(n: ComponentNode, f) -> str:
     return n.component or n.name
 
 
-def _children_note(n: ComponentNode, read: _Read | None) -> ReaderWarning | None:
-    """Why a sub-assembly's components are missing from the BOM, or None."""
+def _children_note(n: ComponentNode, read: _Read | None, failed: str | None = None) -> ReaderWarning | None:
+    """Why a sub-assembly's components are missing from the BOM, or None. ``failed``:
+    why its own file's components could not be listed in their place."""
+    if failed is not None:
+        return ReaderWarning(
+            "bom_children_missing",
+            f"its components are missing: the assembly's tree does not list them, and {failed}",
+        )
     if n.children_state in _CUT_STATES and n.doc_type != "part":
         why = {
             "truncated": "a limit of the component tree stopped the expansion here",
@@ -838,6 +1146,20 @@ def _children_note(n: ComponentNode, read: _Read | None) -> ReaderWarning | None
     return None
 
 
+def _listed_note(tree, listed_by: tuple[str, ...]) -> ReaderWarning:
+    names = []
+    for k in listed_by:
+        f = tree.files.get(k)
+        names.append(repr(f.file_name if f is not None and f.file_name else k))
+    if len(names) == 1:
+        text = f"read from the own file of sub-assembly {names[0]}"
+        text += ": the assembly's tree does not list its components"
+    else:
+        text = "read from the own files of sub-assemblies " + ", ".join(names[:-1]) + " and " + names[-1]
+        text += ": the assembly's tree does not list their components"
+    return ReaderWarning(LISTED_BY_FILE, text)
+
+
 def _make_row(
     p: _Planned,
     tree,
@@ -847,19 +1169,30 @@ def _make_row(
     columns: tuple[str, ...],
     part_number_property: str | None,
     read_properties: bool,
+    expander: _Expander | None = None,
 ) -> BomRow:
     n = p.instances[0]
     f = tree.files.get(n.file) if n.file is not None else None
     read = reads.get(_group_key(n))
     props = read.properties if read is not None else None
     notes = list(read.notes) if read is not None else []
+    listed_by: tuple[str, ...] = ()
+    if expander is not None and expander.listed_by:
+        listed_by = tuple(
+            dict.fromkeys(k for i in p.instances if (k := expander.listed_by.get(i.id)) is not None)
+        )
+        if listed_by:
+            notes.append(_listed_note(tree, listed_by))
     if n.file is None and read_properties:
         notes.append(_unread_note("the component tree does not say which file it uses"))
     if bom_type != "top":
-        cut = _children_note(n, read)
+        failed = None
+        if expander is not None and expander.failed:
+            failed = next((expander.failed[i.id] for i in p.instances if i.id in expander.failed), None)
+        cut = _children_note(n, read, failed)
         if cut is not None:
             notes.append(cut)
-    if p.children_differ:
+    if p.children_differ and not any(w.code == "bom_children_missing" for w in notes):
         notes.append(
             ReaderWarning(
                 "bom_children_differ",
@@ -911,6 +1244,7 @@ def _make_row(
         properties=props,
         values=tuple(_text_of(props, c) for c in columns),
         notes=tuple(notes),
+        listed_by=listed_by,
     )
 
 
@@ -974,7 +1308,74 @@ def build_boms(
         return None
     started = time.monotonic()
     tree = doc.components(configuration, max_nodes=limits["max_instances"], max_depth=limits["max_depth"])
-    plans = {t: _PLANS[t](tree) for t in types}
+    budget = None
+    reader = expander = None
+    resolve_options = {"path_map": path_map, "allow_outside_roots": allow_outside_roots, "cache": cache}
+    if read_properties and tree.node_count:
+        if opener is None:
+
+            def opener(path: str, within: str):
+                from .formats.solidworks.document import open_document
+
+                return open_document(path, within=within, hold_open=True, max_file_bytes=max_file_bytes)
+
+        budget = _Budget(limits["max_files"], started + limits["max_seconds"], opener)
+        reader = _Reader(
+            doc,
+            tree,
+            roots=search,
+            resolution=resolution,
+            resolve_options=resolve_options,
+            budget=budget,
+            host=_file_host(doc.path) if doc.path else None,
+        )
+    listed = tree
+    try:
+        if reader is not None and types != ("top",) and _has_unlisted(tree.children):
+            # A sub-assembly whose components the tree does not list is expanded from its
+            # own file. The documents resolved there share one index of the roots.
+            if cache is None:
+                from .resolve import IndexCache
+
+                resolve_options["cache"] = IndexCache()
+            expander = _Expander(
+                tree, reader, max_instances=limits["max_instances"], max_depth=limits["max_depth"]
+            )
+            tree = expander.run()
+        return _assemble(
+            listed,
+            tree,
+            types,
+            reader,
+            expander,
+            resolution,
+            started=started,
+            cols=cols,
+            pn_property=pn_property,
+            read_properties=read_properties,
+            limits={**limits, "max_file_bytes": max_file_bytes},
+        )
+    finally:
+        if budget is not None:
+            budget.close()
+
+
+def _has_unlisted(nodes) -> bool:
+    for n in nodes:
+        if _in_bom(n) and (_unlisted(n) or _has_unlisted(n.children)):
+            return True
+    return False
+
+
+def _assemble(
+    listed, tree, types, reader, expander, resolution, *, started, cols, pn_property, read_properties, limits
+) -> dict[str, Bom]:
+    """The BOMs of ``types``: a top-level one from ``listed``, the tree the assembly
+    stores, the others from ``tree``, that tree with the sub-assemblies it does not
+    expand expanded from their own files. The files are read with ``reader`` (and, for
+    those named by sub-assemblies' own files, the readers of ``expander``)."""
+    trees = {t: listed if t == "top" else tree for t in types}
+    plans = {t: _PLANS[t](trees[t]) for t in types}
 
     # Which file is read in which configurations, in the order the rows first need them.
     needs: dict[str, list[str | None]] = {}
@@ -990,38 +1391,25 @@ def build_boms(
             if _unlisted(n):
                 unlisted.add(n.file)
     reads: dict[tuple, _Read] = {}
-    reader = None
-    if read_properties and needs:
-        if opener is None:
-
-            def opener(path: str, within: str):
-                from .formats.solidworks.document import open_document
-
-                return open_document(path, within=within, hold_open=True, max_file_bytes=max_file_bytes)
-
-        reader = _Reader(
-            doc,
-            tree,
-            roots=search,
-            resolution=resolution,
-            resolve_options={
-                "path_map": path_map,
-                "allow_outside_roots": allow_outside_roots,
-                "cache": cache,
-            },
-            max_files=limits["max_files"],
-            deadline=started + limits["max_seconds"],
-            opener=opener,
-        )
-        reader.keep_hosts_of(needs)
-        try:
-            for key, cfgs in needs.items():
-                for cfg, got in reader.read(key, cfgs, key in unlisted).items():
-                    reads[(key, cfg)] = got
-        finally:
-            reader.close()
+    if reader is not None and needs:
+        route = expander.reader_of if expander is not None else lambda key: (reader, key)
+        mine: dict[_Reader, list[str]] = {}
+        for key in needs:
+            r, local = route(key)
+            mine.setdefault(r, []).append(local)
+        for r, locals_ in mine.items():
+            r.keep_hosts_of(locals_)
+        for key, cfgs in needs.items():
+            r, local = route(key)
+            for cfg, got in r.read(local, cfgs, key in unlisted).items():
+                reads[(key, cfg)] = got
     seconds = time.monotonic() - started
     res = reader.resolution if reader is not None else resolution
+    readers = expander.all_readers if expander is not None else [reader] if reader is not None else []
+    partial = (res is not None and res.index_partial) or any(
+        r.resolution is not None and r.resolution.index_partial for r in readers
+    )
+    budget = reader.budget if reader is not None else None
     out = {}
     for t in types:
         planned = plans[t]
@@ -1047,17 +1435,19 @@ def build_boms(
                 columns=cols,
                 part_number_property=pn_property,
                 read_properties=read_properties,
+                expander=expander,
             )
             for p in planned
         )
         unread = sum(1 for r in rows if r.properties is None) if read_properties else 0
         in_doubt = any(w.code in _INCOMPLETE_NOTES for r in rows for w in r.notes)
+        truncated = trees[t].truncated
         complete = (
             tree.children_state == "described"
-            and not tree.truncated
+            and not truncated
             and unread == 0
             and not in_doubt
-            and not (res is not None and res.index_partial)
+            and not partial
         )
         out[t] = Bom(
             type=t,
@@ -1068,7 +1458,7 @@ def build_boms(
             part_number_property=pn_property,
             read_properties=read_properties,
             rows=rows,
-            truncated=tree.truncated,
+            truncated=truncated,
             complete=complete,
             counts={
                 "rows": len(rows),
@@ -1076,15 +1466,15 @@ def build_boms(
                 "files": len({r.file for r in rows if r.file is not None}),
                 "read": len(rows) - unread if read_properties else 0,
                 "unread": unread,
-                "files_opened": reader.files_opened if reader is not None else 0,
+                "files_opened": budget.files_opened if budget is not None else 0,
                 "seconds": seconds,
             },
-            limits={**limits, "max_file_bytes": max_file_bytes},
+            limits=limits,
             resolution=res,
             warnings=tuple(tree.warnings)
             + tuple(
                 ReaderWarning("bom_limit_reached", f"the limit {name} stopped the reading of some files")
-                for name in dict.fromkeys(reader.limits_hit if reader is not None else ())
+                for name in dict.fromkeys(budget.limits_hit if budget is not None else ())
             ),
         )
     return out
@@ -1223,7 +1613,8 @@ def build_bom(
     ``indented``. ``columns`` adds a column per property name, read like
     DESCRIPTION; ``part_number_property`` takes PART NUMBER from that property
     instead of the document name; ``read_properties=False`` reads no file at all
-    (no description, no property columns).
+    (no description, no property columns, and no sub-assembly's components from its
+    own file where the tree does not list them).
 
     ``roots`` are the folders reference resolution searches for the component files
     (None: the document's own folder), and ``path_map``, ``allow_outside_roots`` and

@@ -74,6 +74,27 @@ def test_the_bom_section_matches_solidworks_with_the_references_resolution():
     assert _state(FIXTURES) == before
 
 
+def test_the_bom_section_reads_a_subassembly_the_tree_does_not_expand_from_its_own_file(tmp_path):
+    from test_bom import O02, O04, _job, _own_file, _sub_tree_without_children
+
+    files = [("sub.SLDASM", _own_file(("q", "q.SLDPRT", 2))), ("p.SLDPRT", O02), ("q.SLDPRT", O04)]
+    asm = _job(tmp_path, _sub_tree_without_children(), files=files)
+    sections = dict(reading.read_document(str(asm), str(asm.parent)))
+    boms = sections["bom"]["data"]["boms"]
+    rows = boms["indented"]["rows"]
+    assert [(r["item"], r["part_number"], r["listed_by"]) for r in rows] == [
+        ("1", "sub", []),
+        ("1.1", "q", ["2"]),
+        ("2", "p", []),
+    ]
+    q = rows[1]
+    assert q["location"] == {"root": reading.ROOT_ID, "path": "q.SLDPRT"}
+    assert q["description"] == "Oracle test box"
+    assert [n["code"] for n in q["notes"]] == ["bom_listed_by_subassembly_file"]
+    assert all(b["complete"] for b in boms.values())
+    assert [r["part_number"] for r in boms["top"]["rows"]] == ["sub", "p"]
+
+
 def test_a_bom_exports_as_csv_or_json_under_the_write_guards(tmp_path):
     before = _state(FIXTURES)
     path = str(fixture_path(O16))

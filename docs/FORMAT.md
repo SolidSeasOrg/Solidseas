@@ -2077,9 +2077,11 @@ all four records on every run.
   whole assembly, in the order the tree lists their first instances, depth
   first; QTY. the count in the whole assembly; item numbers 1, 2... in that
   order. A sub-assembly whose own document lists no component is left out as
-  no part. One whose components the tree does not list is kept as a row of
-  its own, so that what it stands for is not lost (`bom_children_missing`);
-  what SOLIDWORKS shows there is UNKNOWN.
+  no part. One whose components the tree does not list has them read from its
+  own document, as the display geometry reads them (API 3.16), and those rows
+  are marked (`bom_listed_by_subassembly_file`). One whose components cannot be
+  read there either is kept as a row of its own, so that what it stands for is
+  not lost (`bom_children_missing`); what SOLIDWORKS shows there is UNKNOWN.
 - **Configuration lookups.** A row's configuration is looked up in its
   document; when the document lists configurations but not that one, its
   file-level properties are used (`bom_configuration_missing`), and when
