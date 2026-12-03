@@ -131,9 +131,9 @@ def _amf_fan(depth: int, fan: int, leaf: str = "c0") -> bytes:
 def test_a_3mf_tree_stops_at_tree_nodes_however_far_components_fan_out():
     data = _threemf_fan(6, 10)  # a million placements from a package of about a kilobyte
     with open_model(data, name="f.3mf", limits=Limits(tree_nodes=50)) as doc:
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         tree = doc.tree()
-        assert time.perf_counter() - t0 < within(2.0)
+        assert time.process_time() - t0 < within(2.0)
         assert tree.truncated and len(tree.nodes) == 50
     with open_model(data, name="f.3mf", limits=Limits(items=5_000)) as doc:
         with pytest.raises(SldLimitError) as exc:
@@ -149,14 +149,14 @@ def test_amf_constellations_that_fan_out_are_counted_and_timed():
             doc.scene()
         assert exc.value.detail["limit"] == "items"
     with open_model(data, name="f.amf") as doc:
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         with pytest.raises(SldLimitError) as exc:
             doc.scene(max_seconds=0.3)
-        assert exc.value.detail["limit"] == "seconds" and time.perf_counter() - t0 < within(2.0)
+        assert exc.value.detail["limit"] == "seconds" and time.process_time() - t0 < within(2.0)
     with open_model(data, name="f.amf", limits=Limits(tree_nodes=50)) as doc:
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         tree = doc.tree()
-        assert tree.truncated and len(tree.nodes) == 50 and time.perf_counter() - t0 < within(2.0)
+        assert tree.truncated and len(tree.nodes) == 50 and time.process_time() - t0 < within(2.0)
     with open_model(_amf_fan(3, 10, leaf="0"), name="o.amf") as doc:
         s = doc.scene()
         assert s.counts["items"] == 1_000 and s.counts["triangles"] == 12_000

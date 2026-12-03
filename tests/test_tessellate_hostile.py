@@ -59,9 +59,11 @@ def _add(xt, ntype: int, **fields) -> Node:
 
 
 def _run(xt, **kw):
-    t0 = time.perf_counter()
+    """The tessellation of a damaged body, bounded by its processor time (it starts no
+    thread or process): a loop on the damage spends it, a loaded machine does not."""
+    t0 = time.process_time()
     t = tessellate_transmit(xt, max_seconds=5, **kw)
-    assert time.perf_counter() - t0 < 6
+    assert time.process_time() - t0 < 6
     return t
 
 
@@ -166,9 +168,9 @@ def test_geometry_that_refers_to_itself_fails_its_face():
 
 
 def test_a_face_whose_work_outlasts_the_limit_stops_within_it():
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     t = tessellate_transmit(xt_bodies.sphere(0.01), chord_m=1e-9, angle_deg=0.5, max_seconds=0.5)
-    assert time.perf_counter() - t0 < 2.0
+    assert time.process_time() - t0 < 2.0
     assert t.truncated in (("max_seconds",), ())  # stopped, or done first on a very fast machine
 
 
@@ -291,7 +293,7 @@ def test_the_time_limit_of_a_document_counts_reading_its_bodies(monkeypatch):
 
     monkeypatch.setattr(tess, "bodies_of", slow)
     with open_document(fixture_path("o11_curved.SLDPRT")) as doc:
-        t0 = time.perf_counter()
+        t0 = time.perf_counter()  # the wall clock: the slow read is a wait
         t = tessellate_document(doc, max_seconds=0.1)
         assert time.perf_counter() - t0 < 1.0
     assert t.truncated == ("max_seconds",) and t.mesh.n_triangles == 0 and t.closed is False

@@ -295,7 +295,7 @@ def test_spikes_round_a_loops_end_are_trimmed_in_one_pass():
     there = [(edges[k], "+") for k in range(n)]
     back = [(edges[k], "-") for k in reversed(range(n))]
     fins = [*there, (edges[n], "+"), *back]
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     kept = _without_spikes(Topo(), fins)
     assert kept == [(edges[n], "+")]
-    assert time.perf_counter() - t0 < within(1.0)
+    assert time.process_time() - t0 < within(1.0)

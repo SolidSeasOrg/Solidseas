@@ -1759,10 +1759,10 @@ def test_a_trim_far_from_its_periodic_curve_is_refused_at_once(p1):
     refused."""
     import time
 
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     with pytest.raises(NotRepresentableError) as exc:
         step_transmit(_numbered(trimmed_ring_cylinder(p1, p1 + 4.0)), max_seconds=5)
-    assert time.perf_counter() - t0 < 2.0
+    assert time.process_time() - t0 < 2.0
     assert [b.reason for b in exc.value.bodies] == ["bad_geometry"]
 
 
@@ -1794,11 +1794,11 @@ def test_many_bodies_on_one_long_face_chain_stop_at_max_faces_at_once():
         xt.nodes.append(Node(12, top, list(body.vals), body.count))
         top += 1
     xt._by_index = None
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     with pytest.raises(SldLimitError) as exc:
         step_transmit(xt, max_seconds=60)
     assert exc.value.detail == {"limit": "max_faces"}
-    assert time.perf_counter() - t0 < 10.0
+    assert time.process_time() - t0 < 10.0
 
 
 def test_bodies_left_out_and_refused_by_kind():

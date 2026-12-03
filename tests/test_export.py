@@ -870,9 +870,9 @@ def test_oriented_closed_takes_a_fan_in_linear_time():
     import time
 
     cone = _double_cone(50_000)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     assert oriented_closed(cone, 50_002)
-    assert time.perf_counter() - t0 < 10  # about 0.3 s
+    assert time.process_time() - t0 < 10  # about 0.3 s
     assert not oriented_closed(cone[:-3], 50_002)  # one triangle short
     turned = array("I", cone)
     turned[1], turned[2] = turned[2], turned[1]

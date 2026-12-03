@@ -439,7 +439,7 @@ def test_a_crafted_file_never_raises_anything_else():
     """Single bytes overwritten all through a part: every outcome is a SolidSeas error, a
     warning or a result, in bounded time."""
     good = A.part()
-    t0 = time.perf_counter()
+    t0 = time.process_time()  # the reads' own cost: they start no thread or process
     for at in range(512, len(good), 997):
         data = bytearray(good)
         data[at] ^= 0x5A
@@ -450,4 +450,4 @@ def test_a_crafted_file_never_raises_anything_else():
                 doc.scene(prefer="bodies")
         except SolidSeasError:
             pass
-    assert time.perf_counter() - t0 < 120
+    assert time.process_time() - t0 < 120

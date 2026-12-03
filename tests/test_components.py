@@ -317,10 +317,10 @@ def test_a_cycle_stops_at_once():
     t.model("m2", "2")
     t.ref("m1", "a", 1, "m2")
     t.ref("m2", "back", 1, "m1")  # A -> B -> A
-    start = time.perf_counter()
+    start = time.process_time()
     with _tree(t) as doc:
         tree = doc.components()
-    assert time.perf_counter() - start < 1.0
+    assert time.process_time() - start < 1.0
     assert [(n.id, n.children_state) for n in tree.walk()] == [("a-1", "described"), ("a-1/back-1", "cycle")]
     assert not tree.truncated
 
@@ -350,9 +350,9 @@ def test_a_doubling_dag_30_levels_deep_is_truncated_quickly():
             t.ref(f"m{level - 1}", f"l{level}", k, f"m{level}")
     with _tree(t) as doc:
         assert doc.metadata.tree["refs"]  # parse the tree first: the bound is on the expansion
-        start = time.perf_counter()
+        start = time.process_time()
         tree = doc.components()
-        elapsed = time.perf_counter() - start
+        elapsed = time.process_time() - start
         refs = doc.reference_set()
     assert elapsed < 1.0, elapsed
     assert tree.truncated and tree.node_count == 10_000 and refs.truncated  # 2**31 - 2 without the limit
@@ -376,10 +376,10 @@ def test_a_million_references_hit_the_node_limit_in_time():
         t.ref("m1", "sub", k, "m2")
         t.ref("m2", "p", k, "m3")
     with _tree(t) as doc:
-        start = time.perf_counter()
+        start = time.process_time()
         tree = doc.components()
         data = model.build_components(doc, flat=True)
-        elapsed = time.perf_counter() - start
+        elapsed = time.process_time() - start
     assert elapsed < 5.0, elapsed
     assert tree.truncated and tree.node_count == 10_000 and data["counts"]["nodes"] == len(data["instances"])
     f = tree.files["3"]

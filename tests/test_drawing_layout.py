@@ -825,12 +825,12 @@ def test_the_index_keeps_a_huge_box_apart_instead_of_binning_it():
     import time
 
     idx = Index()
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     idx.add("hard", Box(-8e18, -3e13, 8e18, 1.6e19), "huge")
     idx.add("hard", Box(0, 0, 10, 10), "small")
     idx.add("hard", Box(float("nan"), 0, 10, 10), "nan")
     idx.add_segment("dimline", (-1e20, 0), (1e20, 0))
-    assert time.perf_counter() - t0 < 1.0
+    assert time.process_time() - t0 < 1.0
     assert idx.hits(Box(500, 500, 510, 510))  # inside the huge box, far from the small one
     assert idx.hits(Box(5, 5, 6, 6), ignore="huge")  # the small one, binned as before
     assert idx.crosses((50, -5), (50, 5), ("dimline",))  # the long segment, kept apart

@@ -201,9 +201,9 @@ def test_noise_is_dropped_and_long_runs_stay_bounded():
     # inside a CString the stored length says where the text ends, so nothing is noise there
     assert scan_bytes(cstring("C:\\\u88fd\u56f3")) == [("C:\\\u88fd\u56f3", "cstring")]
     hostile = b"C\x00:\x00\\\x00" * (1 << 18) + b"\xff\xfe\xff\xff\xff\xff" * (1 << 16) + b"\\\\" * (1 << 18)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     found = scan_bytes(hostile)
-    assert time.perf_counter() - t0 < 10
+    assert time.process_time() - t0 < 10
     assert all(len(p) <= 32_767 for p, _ in found)
 
 
@@ -277,10 +277,10 @@ def test_8bit_text_without_a_count_and_a_nul_is_not_read_past_ascii():
 def test_the_8bit_pass_looks_at_each_run_of_text_once():
     many = (b"\x00" + b"x" * 100 + b"C:\\Zq7\xe9\x00") * 20_000  # each needs the search back
     long_run = b"\x00\x00\x00\x00" + (b"C:\\Zq7" + b"\xe9" * 50) * 20_000 + b"\x00"
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     assert scan_bytes(many) == [("C:\\Zq7", "utf8")] * 20_000
     assert scan_bytes(long_run) == [("C:\\Zq7", "utf8")] * 20_000
-    assert time.perf_counter() - t0 < 10
+    assert time.process_time() - t0 < 10
 
 
 # --------------------------------------------------------------------------- classification
