@@ -272,36 +272,39 @@ def _is_ear_hashed(ctx: _Ctx, ear) -> bool:
     y0, y1 = min(ay, by, cy), max(ay, by, cy)
     minz = _z_order(x0, y0, ctx.minx, ctx.miny, ctx.inv)
     maxz = _z_order(x1, y1, ctx.minx, ctx.miny, ctx.inv)
+    # The points in the z range below and above the ear, taken in turn while both sides
+    # have some: any one inside the triangle blocks it. The test is written out here, and
+    # the clock ticks once for all the points looked at, since a call for each point was
+    # the clipping's largest cost.
     p, n = ear.prevZ, ear.nextZ
-
-    def blocks(q) -> bool:
-        ctx.clock.tick()
-        return (
-            x0 <= q.x <= x1
-            and y0 <= q.y <= y1
+    down = True
+    looked = 1
+    while True:
+        if p is not None and p.z < minz:
+            p = None
+        if n is not None and n.z > maxz:
+            n = None
+        if p is not None and (down or n is None):
+            q, p = p, p.prevZ
+        elif n is not None:
+            q, n = n, n.nextZ
+        else:
+            ctx.clock.tick(looked)
+            return True
+        down = not down
+        looked += 1
+        qx, qy = q.x, q.y
+        if (
+            x0 <= qx <= x1
+            and y0 <= qy <= y1
             and q is not a
             and q is not c
-            and not (q.x == ax and q.y == ay)
-            and _point_in_triangle(ax, ay, bx, by, cx, cy, q.x, q.y)
+            and not (qx == ax and qy == ay)
+            and _point_in_triangle(ax, ay, bx, by, cx, cy, qx, qy)
             and _area(q.prev, q, q.next) >= 0
-        )
-
-    while p is not None and p.z >= minz and n is not None and n.z <= maxz:
-        if blocks(p):
+        ):
+            ctx.clock.tick(looked)
             return False
-        p = p.prevZ
-        if blocks(n):
-            return False
-        n = n.nextZ
-    while p is not None and p.z >= minz:
-        if blocks(p):
-            return False
-        p = p.prevZ
-    while n is not None and n.z <= maxz:
-        if blocks(n):
-            return False
-        n = n.nextZ
-    return True
 
 
 def _sign(v: float) -> int:
