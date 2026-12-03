@@ -11,7 +11,7 @@ import pytest
 
 from jsonschema_subset import validate
 from solidseas import cli, model, pdm
-from solidseas.errors import InvalidArgumentError, LinkRefusedError, OutputRefusedError
+from solidseas.errors import InvalidArgumentError, LinkRefusedError, OutputRefusedError, PathRefusedError
 from solidseas.pdm.library import parse_item, parse_link, valid_item_id
 
 
@@ -178,7 +178,7 @@ def test_use_copies_the_current_version_and_writes_a_link(lib, used):
     with pytest.raises(OutputRefusedError) as e:
         vault.library.use("SS-00001", lib / "Jobs" / "1042")  # 1042 has a bolt.sldprt of its own
     assert e.value.detail["rule"] == "exists"
-    for bad in ("../x", "/abs", "C:\\x", ".hidden", "a/../../b"):
+    for bad in ("../x", "/abs", "C:\\x", "a/../../b"):
         with pytest.raises(InvalidArgumentError):
             vault.library.use("SS-00001", lib / "Jobs" / "1043", to=bad)
     with pytest.raises(InvalidArgumentError) as e:
@@ -229,6 +229,67 @@ def test_updates_and_update(lib, used):
     r = vault.library.update(lib / "Jobs" / "1043", "SS-00001")
     assert r["copies"][0]["copy"] == "gone" and not r["copies"][0]["written"]
     assert not (lib / "Jobs" / "1043" / "bolt.sldprt").exists()  # a copy that is gone stays gone
+
+
+def test_dot_named_folders_follow_the_vault_s_rule(lib):
+    """A file below a folder whose name starts with a dot can be added, and --to may name
+    such a folder, as the vault tracks them (SolidSeas-lu3y.24). A tool's folder is
+    refused, and with skip_hidden every dot name is."""
+    tool = ".g" + "it"
+    write(lib / "Jobs" / ".1047" / "nut.sldprt", "nut")
+    write(lib / "Library" / ".spares" / "pin.sldprt", "pin")
+    write(lib / "Jobs" / "1042" / tool / "x.sldprt", "in a tool's folder")
+    vault = pdm.open(lib)
+    nut = vault.library.add(lib / "Jobs" / ".1047" / "nut.sldprt", description="M6 nut")
+    assert nut["copied"] and nut["item"]["path"] == "Library/nut.sldprt"
+    assert nut["item"]["source"] == "Jobs/.1047/nut.sldprt"
+    pin = vault.library.add(lib / "Library" / ".spares" / "pin.sldprt")
+    assert not pin["copied"] and pin["item"]["path"] == "Library/.spares/pin.sldprt"
+    assert [i.path for i in vault.library.items()] == ["Library/nut.sldprt", "Library/.spares/pin.sldprt"]
+    used = vault.library.use(pin["item"]["item"], lib / "Jobs" / "1042", to=".old/parts")
+    assert used["path"] == "Jobs/1042/.old/parts/pin.sldprt"
+    assert (lib / "Jobs" / "1042" / ".old" / "parts" / "pin.sldprt").read_bytes() == b"pin"
+    assert vault.library.updates()["counts"]["current"] == 1
+    with pytest.raises(PathRefusedError) as e:
+        vault.library.add(lib / "Jobs" / "1042" / tool / "x.sldprt")
+    assert e.value.detail["rule"] == "hidden"
+    with pytest.raises(PathRefusedError) as e:
+        vault.library.use(nut["item"]["item"], lib / "Jobs" / "1043", to=f"parts/{tool}")
+    assert e.value.detail == {"rule": "hidden", "parameter": "to"}
+    assert not (lib / "Jobs" / "1043" / "parts").exists()
+    settings = lib / ".solidseas" / "vault" / "vault.json"
+    settings.write_text(json.dumps(dict(json.loads(settings.read_text()), skip_hidden=True)))
+    vault = pdm.open(lib)
+    write(lib / "Jobs" / ".1048" / "cap.sldprt", "cap")
+    with pytest.raises(PathRefusedError) as e:
+        vault.library.add(lib / "Jobs" / ".1048" / "cap.sldprt")
+    assert e.value.detail["rule"] == "hidden"
+    with pytest.raises(PathRefusedError):
+        vault.library.use(nut["item"]["item"], lib / "Jobs" / "1043", to=".old")
+    assert not (lib / "Library" / "cap.sldprt").exists() and not (lib / "Jobs" / "1043" / ".old").exists()
+
+
+def test_updates_read_each_item_s_versions_once(lib, used, monkeypatch):
+    """Listing the copies numbers each item's versions once, not once per copy, so the
+    Library window opens as quickly with a thousand copies as with ten."""
+    vault, _r = used
+    for job in ("1043", "1044", "1045"):
+        vault.library.use("SS-00001", lib / "Jobs" / job, to="parts")
+    write(lib / "Library" / "bolt.sldprt", "bolt two")
+    bump(lib / "Library" / "bolt.sldprt")
+    vault.checkin([lib / "Library"], "bolt two")
+    reads: list[str] = []
+    real = pdm.VaultStore.snapshots
+    monkeypatch.setattr(
+        pdm.VaultStore, "snapshots", lambda self, path: reads.append(path) or real(self, path)
+    )
+    up = vault.library.updates(all_links=True)
+    assert len(up["links"]) == 4 and {(r["number"], r["newest_number"]) for r in up["links"]} == {(1, 2)}
+    assert len(reads) == 1
+    reads.clear()
+    listed = vault.library.list()["items"]
+    assert [(i["copies"], i["projects"], i["version"]["number"]) for i in listed] == [(4, 4, 2)]
+    assert len(reads) == 1
 
 
 def test_update_never_touches_a_file_it_did_not_copy(lib, used):

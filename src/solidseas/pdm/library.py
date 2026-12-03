@@ -52,7 +52,7 @@ from ..versions import snapstore
 from ..versions.gitrepo import _is_link
 from .check import CheckResult, CopyPlan, check_project, is_toolbox_path, plan_copies
 from .checkins import CheckinFile, valid_relative
-from .vault import _folded
+from .vault import _folded, _make_folders
 
 RECORD_VERSION = 1
 MAX_RECORD_BYTES = 64 << 10
@@ -452,26 +452,10 @@ def _write_record(folder: str, name: str, obj: dict[str, Any]) -> None:
             os.remove(tmp)
 
 
-def _make_folders(base: str, parts: list[str]) -> str:
-    """``base`` joined with ``parts``, each folder made when missing; a link or a file on
-    the way is refused."""
-    from .vault import _refuse_link
-
-    cur = base
-    for name in parts:
-        cur = os.path.join(cur, name)
-        _refuse_link(cur, "a folder on the way")
-        try:
-            os.mkdir(cur)
-        except FileExistsError:
-            pass
-        if _is_link(cur) or not os.path.isdir(cur):
-            raise PathRefusedError(f"{cur}: not a folder", detail={"rule": "not_a_folder"})
-    return cur
-
-
-def _subfolder(value: str | None) -> list[str]:
-    """The components of a ``--to`` folder below a project."""
+def _subfolder(value: str | None, skip: Callable[[str], bool]) -> list[str]:
+    """The components of a ``--to`` folder below a project. ``skip`` is the vault's rule
+    for names it never tracks (``Vault._skip_name``): a tool's folder, such as ``.git``,
+    and with ``skip_hidden`` any name that starts with a dot."""
     if value is None or value in ("", "."):
         return []
     parts = [p for p in value.replace("\\", "/").split("/") if p not in ("", ".")]
@@ -480,16 +464,17 @@ def _subfolder(value: str | None) -> list[str]:
         or (len(value) > 1 and value[1] == ":")
         or not parts
         or any(
-            p == ".."
-            or p.startswith(".")
-            or component_problem(p) is not None
-            or any(c in _FORBIDDEN for c in p)
-            for p in parts
+            p == ".." or component_problem(p) is not None or any(c in _FORBIDDEN for c in p) for p in parts
         )
     ):
         raise InvalidArgumentError(
             f"{value!r}: --to names a folder inside the project, such as parts/hardware",
             detail={"parameter": "to"},
+        )
+    if any(skip(p) for p in parts):
+        raise PathRefusedError(
+            f"{value!r}: a tool's folder (such as .solidseas or .git) or a hidden folder is never tracked",
+            detail={"rule": "hidden", "parameter": "to"},
         )
     return parts
 
@@ -664,11 +649,12 @@ class Library:
         sha, snap = self._hash_of(item.path, st)
         return _ItemState(full, sha, snap)
 
+    def _numbers(self, rel: str) -> dict[str, int]:
+        """Each version of the file at ``rel`` by its id: its number, as ``pdm log`` gives it."""
+        return {s.id: n for n, s in enumerate(self.vault.store.snapshots(self.vault.absolute(rel)), start=1)}
+
     def _version_number(self, rel: str, snap_id: str) -> int | None:
-        for n, s in enumerate(self.vault.store.snapshots(self.vault.absolute(rel)), start=1):
-            if s.id == snap_id:
-                return n
-        return None
+        return self._numbers(rel).get(snap_id)
 
     def _project(self, path: str | os.PathLike):
         """The project that ``path`` is or lies in; ``invalid_argument`` (rule
@@ -866,8 +852,11 @@ class Library:
             rel = v.relative(full)
         except PathRefusedError:
             rel = None
-        if rel is not None and any(p.startswith(".") for p in rel.split("/")):
-            raise PathRefusedError(f"{full}: a hidden folder of the library", detail={"rule": "hidden"})
+        if rel is not None and any(v._skip_name(p) for p in rel.split("/")):
+            raise PathRefusedError(
+                f"{full}: a tool's folder (such as .solidseas or .git) or a hidden folder is never tracked",
+                detail={"rule": "hidden"},
+            )
         if not v._tracked_rel(f"{self.section}/{name}"):
             raise InvalidArgumentError(
                 f"{full}: not a file the vault tracks (a CAD file, or a drawing's PDF or DXF)",
@@ -993,12 +982,13 @@ class Library:
 
     def list(self) -> dict[str, Any]:
         """Every item with its current version and the number of projects using it."""
-        current = self.current_links()
+        by_number: dict[str, list[Link]] = {}
+        for link in self.current_links().values():
+            by_number.setdefault(fold(link.item), []).append(link)
         rows = []
         for item in self.items():
             state = self._item_state(item)
-            numbers = {fold(n) for n in item.numbers}
-            links = [link for link in current.values() if fold(link.item) in numbers]
+            links = [link for n in {fold(n) for n in item.numbers} for link in by_number.get(n, ())]
             snap = state.snapshot
             rows.append(
                 {
@@ -1030,7 +1020,7 @@ class Library:
         v = self.vault
         item = self.item(ident)
         proj = self._project(project)
-        parts = _subfolder(to)
+        parts = _subfolder(to, v._skip_name)
         src = v.absolute(item.path)
         if _regular(src) is None:
             raise FileNotFoundError(2, f"library item {item.id}'s file is not in the library any more", src)
@@ -1092,6 +1082,7 @@ class Library:
         proj = None if project is None else self._project(project)
         items = self._by_number(self.items())
         states: dict[str, _ItemState] = {}
+        numbers: dict[str, dict[str, int]] = {}  # each item's version numbers, read once
         rows = []
         counts = {"current": 0, "behind": 0, "edited": 0, "gone": 0, "unknown_item": 0}
         for link in sorted(self.current_links().values(), key=lambda link: (link.path.casefold(), link.path)):
@@ -1119,6 +1110,9 @@ class Library:
                 if not all_links:
                     continue
             newest = state.snapshot
+            if item.path not in numbers:
+                numbers[item.path] = self._numbers(item.path)
+            number = numbers[item.path].get
             rows.append(
                 {
                     "item": item.id,
@@ -1127,11 +1121,9 @@ class Library:
                     "path": link.path,
                     "copied_utc": _brief_time(link.when),
                     "version": link.item_snapshot,
-                    "number": self._version_number(item.path, link.item_snapshot),
+                    "number": number(link.item_snapshot),
                     "newest": None if newest is None or not state.stored else newest.id,
-                    "newest_number": None
-                    if newest is None or not state.stored
-                    else self._version_number(item.path, newest.id),
+                    "newest_number": None if newest is None or not state.stored else number(newest.id),
                     "item_changed": state.sha256 is not None and not state.stored,
                     "behind": behind,
                     "copy": copy,

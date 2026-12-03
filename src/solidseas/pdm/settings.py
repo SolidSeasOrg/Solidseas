@@ -115,9 +115,7 @@ class Settings:
         if not isinstance(obj, dict):
             raise _bad("the settings are not a JSON object", "format")
         if obj.get("format") != FORMAT:
-            raise _bad(
-                f"vault.json is not format {FORMAT}: this SolidSeas reads format {FORMAT} only", "format"
-            )
+            raise _bad(f"not format {FORMAT}: this SolidSeas reads format {FORMAT} only", "format")
         sections_raw = obj.get("sections", [])
         if not isinstance(sections_raw, list) or len(sections_raw) > MAX_ENTRIES:
             raise _bad("sections is a list of {folder, depth} objects", "sections")
@@ -161,11 +159,11 @@ class Settings:
     @classmethod
     def loads(cls, data: bytes) -> Settings:
         if len(data) > MAX_SETTINGS_BYTES:
-            raise _bad("vault.json is larger than 1 MiB", "format")
+            raise _bad("larger than 1 MiB", "format")
         try:
             obj = json.loads(data.decode("utf-8-sig"))
         except (UnicodeDecodeError, ValueError, RecursionError):
-            raise _bad("vault.json is not valid JSON", "format") from None
+            raise _bad("not valid JSON", "format") from None
         return cls.from_json(obj)
 
 

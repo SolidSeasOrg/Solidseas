@@ -111,6 +111,33 @@ def _refuse_link(path: str, what: str) -> None:
         raise LinkRefusedError(f"{path}: {what} is a link, which is never followed", detail={"rule": "link"})
 
 
+def _nearest_folder(folder: str) -> str:
+    """``folder``, or the nearest folder above it that is still there, so the history of
+    a file whose folder was deleted can be read and the file put back."""
+    while not os.path.lexists(folder):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
+    return folder
+
+
+def _make_folders(base: str, parts: list[str]) -> str:
+    """``base`` joined with ``parts``, each folder made when missing; a link or a file on
+    the way is refused."""
+    cur = base
+    for name in parts:
+        cur = os.path.join(cur, name)
+        _refuse_link(cur, "a folder on the way")
+        try:
+            os.mkdir(cur)
+        except FileExistsError:
+            pass
+        if _is_link(cur) or not os.path.isdir(cur):
+            raise PathRefusedError(f"{cur}: not a folder", detail={"rule": "not_a_folder"})
+    return cur
+
+
 # --------------------------------------------------------------------------- the store
 class VaultStore(snapstore.SnapshotStore):
     """The vault's snapshot store, ``<library>/.solidseas/vault/store``. Its records keep
@@ -154,6 +181,11 @@ class VaultStore(snapstore.SnapshotStore):
         if st is None or not stat.S_ISDIR(st.st_mode):
             return None
         return self._newest_in(os.path.join(self.root, "files", key), key)
+
+    def newest_of(self, path: str) -> snapstore.Snapshot | None:
+        """The newest snapshot of the file at ``path``, from its newest records alone, so
+        storing a file with a long history does not read every version's record."""
+        return self.newest(self.key_of(self.recorded_path(path)))
 
     def _newest_in(self, folder: str, key: str) -> snapstore.Snapshot | None:
         """As :meth:`newest`, for a record folder already checked to be no link."""
@@ -870,8 +902,11 @@ class Vault:
         )
 
     # ------------------------------------------------------------------ status
-    def _scope(self, path: str | os.PathLike | None) -> tuple[str, bool]:
-        """``(rel, is_file)`` of the path a command names (the library when None)."""
+    def _scope(
+        self, path: str | os.PathLike | None, index: dict[str, snapstore.Snapshot]
+    ) -> tuple[str, bool]:
+        """``(rel, is_file)`` of the path a command names (the library when None). A
+        folder that was deleted is a folder still when ``index`` holds files below it."""
         if path is None:
             return "", False
         full = os.path.abspath(os.fspath(path))
@@ -885,7 +920,11 @@ class Vault:
         if os.path.isdir(full):
             check_folder_within(full, self.root)
             return rel, False
-        check_folder_within(os.path.dirname(full), self.root)
+        check_folder_within(_nearest_folder(os.path.dirname(full)), self.root)
+        if rel and not os.path.lexists(full):
+            prefix = _folded(rel + "/")
+            if any(key.startswith(prefix) for key in index):
+                return rel, False
         if not self._tracked_rel(rel):
             raise InvalidArgumentError(
                 f"{full}: not a file the vault tracks (a CAD file, or a drawing's PDF or DXF)",
@@ -907,8 +946,19 @@ class Vault:
         that are new, changed since their newest version, or gone. A file whose size and
         modification time are those of its newest version is unchanged and not read.
         ``unchanged`` lists the unchanged files too (they are always counted)."""
-        rel, is_file = self._scope(path)
-        index = self.store.newest_all()
+        return self._status(path, unchanged, self.store.newest_all(), self._removed)
+
+    def _status(
+        self,
+        path: str | os.PathLike | None,
+        unchanged: bool,
+        index: dict[str, snapstore.Snapshot],
+        removals: Callable[[], dict[str, datetime.datetime]],
+    ) -> Status:
+        """:meth:`status` against ``index`` (:meth:`VaultStore.newest_all`), with
+        ``removals`` giving :meth:`_removed`'s answer, so a check-in of many paths reads
+        the index and the check-ins once."""
+        rel, is_file = self._scope(path, index)
         counts = {s: 0 for s in STATES}
         files: list[FileState] = []
         skipped: list[dict[str, Any]] = []
@@ -944,7 +994,7 @@ class Vault:
                 st = None
             if st is not None and stat.S_ISREG(st.st_mode):
                 look(rel, full, st)
-        else:
+        elif not rel or os.path.lexists(self.absolute(rel)):  # a folder that is gone holds only gone files
             for frel, full, st in self._walk(rel, skipped):
                 look(frel, full, st)
         removed = None
@@ -959,7 +1009,7 @@ class Vault:
             if not self._tracked_rel(snap.path) or os.path.lexists(self.absolute(snap.path)):
                 continue
             if removed is None:
-                removed = self._removed()
+                removed = removals()
             gone_at = removed.get(key)
             if gone_at is not None and gone_at >= snap.taken:
                 continue  # checked in as gone
@@ -1140,8 +1190,16 @@ class Vault:
         states: dict[str, FileState] = {}
         scope: list[str] = []
         skipped: list[dict[str, Any]] = []
+        index = self.store.newest_all()
+        removed: list[dict[str, datetime.datetime]] = []
+
+        def removals() -> dict[str, datetime.datetime]:
+            if not removed:
+                removed.append(self._removed())
+            return removed[0]
+
         for p in paths:
-            st = self.status(p, unchanged=True)
+            st = self._status(p, True, index, removals)
             scope.append(st.scope)
             skipped.extend(st.skipped)
             for f in st.files:
@@ -1191,7 +1249,7 @@ class Vault:
                 f"{full}: not a file the vault tracks (a CAD file, or a drawing's PDF or DXF)",
                 detail={"rule": "not_tracked", "parameter": "path"},
             )
-        check_folder_within(os.path.dirname(full), self.root)
+        check_folder_within(_nearest_folder(os.path.dirname(full)), self.root)
         _refuse_link(full, "the file")
         return full, rel
 
@@ -1357,10 +1415,15 @@ class Vault:
                 not isinstance(as_name, str)
                 or component_problem(as_name) is not None
                 or any(c in '/\\<>"|?*' for c in as_name)
-                or as_name.startswith(".")
             ):
                 raise InvalidArgumentError(
                     "--as takes a file name for the same folder, without a folder", detail={"parameter": "as"}
+                )
+            if self._skip_name(as_name):
+                raise PathRefusedError(
+                    f"{as_name}: a name the vault never tracks (a tool's, or with skip_hidden one that "
+                    "starts with a dot)",
+                    detail={"rule": "hidden", "parameter": "as"},
                 )
             target = os.path.join(folder, as_name)
             if not self._tracked_rel(self.relative(target)):
@@ -1392,6 +1455,9 @@ class Vault:
         written = not (target == full and stored_first is not None and stored_first["sha256"] == v.sha256)
         record = None
         if written:  # else the file already holds that version
+            if not os.path.isdir(folder):  # the folder was deleted too: make it again
+                base = _nearest_folder(folder)
+                _make_folders(base, relative_parts(folder, base))
             tmp = _write_temp(folder, data)
             try:
                 if target == full and current is not None:
@@ -1547,7 +1613,14 @@ def _read_settings(root: str) -> Settings:
         _refuse_link(cur, "a folder of the vault")
     with open_readonly(path, within=root) as fh:
         data = fh.read(2 << 20)
-    return Settings.loads(data)
+    try:
+        return Settings.loads(data)
+    except InvalidArgumentError as exc:  # name the file, so the person knows which library's
+        message = str(exc).removeprefix(f"{SETTINGS_NAME}: ")
+        raise InvalidArgumentError(
+            f"{path}: {message}. Nothing was changed: correct the file, or put back a copy from a backup",
+            detail=exc.detail,
+        ) from None
 
 
 def _has_vault(folder: str) -> bool:

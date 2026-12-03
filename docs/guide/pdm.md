@@ -42,8 +42,9 @@ files are not. Folders that programs keep for themselves, such as `.solidseas`, 
 `.svn` and `.Trash`, are passed over, and so are SOLIDWORKS' `~$` lock files and the
 `._` files a Mac leaves on a shared drive. A project folder or a file whose name starts
 with a dot, such as `.old bracket.SLDPRT`, is tracked like any other unless you set
-`skip_hidden`. A file or folder that is a link (a symbolic link or a junction) is
-never followed, and `status` lists it as skipped.
+`skip_hidden`. The same goes for `library add` and `library use --to`. A file or
+folder that is a link (a symbolic link or a junction) is never followed, and `status`
+lists it as skipped.
 
 ## See what changed
 
@@ -54,7 +55,8 @@ solidseas pdm status D:\CAD\Jobs\1042
 
 `status` lists files that are **new** (no version yet), **changed** since their
 newest version, or **gone**. A file whose size and modified time match its newest
-version is not read at all, so a status of a large library is quick. The newest
+version is not read at all, so a status of a large library is quick. A folder you
+deleted can still be named: its files are listed as gone. The newest
 version of every file is kept in one file, `.solidseas\vault\newest.json`, which
 check-ins and scans keep up to date, so `status` does not have to look through the
 history of every file. The first `status` after an update, or after that file is
@@ -90,6 +92,12 @@ solidseas pdm scan D:\CAD
 `scan` stores a version of every new or changed file with no note. It writes nothing
 when nothing changed, so it is safe to run every hour from Task Scheduler. A file
 saved in SOLIDWORKS and never checked in still gets its earlier versions this way.
+
+When a file could not be stored (SOLIDWORKS or another program had it open, or you
+may not read it) or a folder could not be looked at, `scan` and `checkin` still store
+everything else, list what they left out, and end with exit code 4 instead of 0, so a
+scheduled task shows the run as failed. `status` ends with 4 too when it could not
+look at a folder. Run the scan again once the file is closed.
 
 The first scan of a large library stores every file and can take a while. It prints a
 line every few seconds saying how many files it has stored so far. If it is stopped
@@ -129,6 +137,10 @@ restore never loses work. Without `--as`, the file is replaced by that version. 
 `--as`, the version is written as a new file of that name in the same folder, and an
 existing file of that name is never replaced. Either way the restored file is
 checked in with a note that says which version it came from.
+
+A file you deleted keeps its history, even when its whole folder went with it: `log`
+lists its versions, and `restore` puts it back, making the folder again when it is
+gone.
 
 ## Check that a project holds everything it uses
 

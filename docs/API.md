@@ -5161,7 +5161,8 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 
 - **Settings.** `vault.json` is checked field by field when the library is opened: a
   field that does not hold up is `invalid_argument`, rule `vault_settings`, with
-  `detail.parameter` naming the field. A path in no library is `invalid_argument`,
+  `detail.parameter` naming the field and the message naming the file. Nothing is
+  written then, and `init` does not write over it. A path in no library is `invalid_argument`,
   rule `not_a_library`; `init` inside another library is rule `inside_library`.
 - **Tracked files.** CAD formats SolidSeas lists (`formats.registry.extensions`), PDF
   and DXF, and the settings' `tracked` extensions, below no tool's folder
@@ -5175,8 +5176,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 - **Status.** A file whose size and modification time equal its newest version's is
   unchanged and not read; any other is hashed (`hashed` counts them). A file gone since
   its newest version stays `gone` until a check-in that covers it records it removed.
-  The newest version of each file comes from `.solidseas/vault/newest.json`, a cache
-  the vault keeps up to date as it stores versions and checks against the store's marks
+  A folder that is gone may be named while the vault holds files below it; they are
+  `gone`. The newest version of each file comes from `.solidseas/vault/newest.json`, a
+  cache the vault keeps up to date as it stores versions and checks against the store's marks
   (`docs/VERSIONS.md` 4.5), so a status reads the records only of the files whose
   versions changed since. It is rebuilt from the records when it is missing or does not
   hold up, and may be deleted at any time.
@@ -5197,8 +5199,10 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 - **Restore.** The current file is stored as a version first. Without `as_name` it is
   replaced through a temporary name and a rename; with it, the version is written as a
   new file in the same folder, and an existing name, link or not, is `output_refused`.
-  A file that changes meanwhile is `busy`, rule `file_changing`. The restored file is
-  checked in with a note naming the version.
+  `as_name` may start with a dot; a name the vault never tracks (a tool's, `._x`, or
+  any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A folder deleted
+  with the file is made again. A file that changes meanwhile is `busy`, rule
+  `file_changing`. The restored file is checked in with a note naming the version.
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
   folder), with the library section as the library folder. A path in the library
@@ -5221,7 +5225,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   section's top folder (an existing name is `output_refused`, rule `exists`), or
   records a file already in the section where it is (rule `already_an_item` when an
   item has it). `use` copies the item's current version into the project, or `to`
-  inside it, and refuses an existing name (rule `exists`). `update` writes only files a
+  inside it, and refuses an existing name (rule `exists`). Both follow the vault's rule
+  for dot names: a file below a tool's folder, or a `to` naming one (with
+  `skip_hidden`, any dot name), is `path_refused`, rule `hidden`. `update` writes only files a
   link names, stores each as a version first, and refuses one edited since it was
   copied (rule `edited`) unless `force`; a copy that is gone stays gone. A project with
   no copy of the item is `invalid_argument`, rule `not_linked`. Each of these checks in
@@ -6547,7 +6553,7 @@ it.
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |
-| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`. Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
+| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`. Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
 | `version` | | `version` |
 | `schema [KIND]` | `--data` | none: prints the JSON Schema of the kind's envelope (of its `data` alone with `--data`), or with no KIND the list of kinds |
 | `openapi` | `-o FILE`, `--force` | none: prints the service's OpenAPI description (8.19, provisional); with `-o`, writes it to FILE and prints `file_written` |
@@ -6815,7 +6821,7 @@ and a root that does not exist exits 1 (`not_found`).
 | 1 | Failed: the document could not be read, something asked for is absent, the service could not listen, or an internal error | `permission_denied`, `address_unavailable`, `not_found`, `configuration_not_found`, `stream_not_found`, `no_preview`, `not_in_catalog`, `nothing_to_export`, `not_representable`, `placeholder_file`, `unknown_format`, `format_not_supported`, `damaged_file`, `limit_exceeded`, `file_too_large`, `locked`, `internal`, `worker_crashed`, `not_implemented`, `busy`, `root_unavailable`, `timeout`, `drawing_invalid`, `drawing_too_complex`, `model_not_found`, `version_not_found`, `version_unavailable` |
 | 2 | Usage: the arguments are wrong | `invalid_argument`, `unknown_parameter`, `duplicate_parameter` |
 | 3 | Refused by a safety rule | `path_refused`, `link_refused`, `feature_disabled`, `output_refused`, `bind_refused`, `token_file_refused`, `identity_key_refused`, `catalog_incompatible`, `drawing_released` |
-| 4 | Partial: a folder listing or batch run finished, and at least one item failed (for a batch, also a folder that could not be read, a walk cut short by its limits, or an assembly's Parasolid that left out components); a reference resolution whose folder index a limit cut short; an incomplete path report; an incomplete bill of materials; an export that left out instances of an assembly; an assembly's Parasolid that left out components (`--allow-partial`); a STEP export that left bodies out (`--allow-partial`); a native part that left features out (sldprt with `--allow-partial`); a catalog index run in which a file could not be read, or that a limit or a cancel stopped; or a `drawing check` that found an error-level check (with `--strict`, a warning too) or a model that is not the drawing's | |
+| 4 | Partial: a folder listing or batch run finished, and at least one item failed (for a batch, also a folder that could not be read, a walk cut short by its limits, or an assembly's Parasolid that left out components); a reference resolution whose folder index a limit cut short; an incomplete path report; an incomplete bill of materials; an export that left out instances of an assembly; an assembly's Parasolid that left out components (`--allow-partial`); a STEP export that left bodies out (`--allow-partial`); a native part that left features out (sldprt with `--allow-partial`); a catalog index run in which a file could not be read, or that a limit or a cancel stopped; or a `drawing check` that found an error-level check (with `--strict`, a warning too) or a model that is not the drawing's; a `pdm checkin` or `pdm scan` that could not store a file or look at a folder, or a `pdm status` that could not look at one | |
 | 130 | Interrupted | `interrupted` |
 
 The exit for a failure comes from its error code, through

@@ -129,10 +129,16 @@ def test_sections_and_projects(lib):
 )
 def test_malformed_settings_are_refused(lib, settings):
     pdm.init(lib)
-    (lib / ".solidseas" / "vault" / "vault.json").write_text(settings)
+    path = lib / ".solidseas" / "vault" / "vault.json"
+    path.write_text(settings)
+    before = files_of(lib)
     with pytest.raises(InvalidArgumentError) as err:
         pdm.open(lib)
     assert err.value.detail["rule"] == "vault_settings"
+    assert str(err.value).startswith(f"{path}: ") and "vault.json: vault.json" not in str(err.value)
+    with pytest.raises(InvalidArgumentError):
+        pdm.init(lib)  # never written over
+    assert path.read_text() == settings and files_of(lib) == before
 
 
 def test_tracked(lib):
@@ -312,6 +318,28 @@ def test_a_checkin_records_only_what_it_stored(lib, monkeypatch):
     ]
 
 
+def test_a_checkin_of_many_paths_reads_the_index_once(lib, monkeypatch):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    for name in ("1042/bracket.sldprt", "1042/plate.step", "1043/bracket.sldprt"):
+        write(lib / "Jobs" / name, f"{name} changed")
+        bump(lib / "Jobs" / name)
+    (lib / "Jobs" / "1043" / "bracket.sldprt").unlink()
+    reads: list = []
+    real = pdm.VaultStore.newest_all
+    monkeypatch.setattr(pdm.VaultStore, "newest_all", lambda self: reads.append(1) or real(self))
+    real_removed = pdm.Vault._removed
+    monkeypatch.setattr(pdm.Vault, "_removed", lambda self: reads.append(2) or real_removed(self))
+    paths = [
+        lib / "Jobs" / "1042" / "bracket.sldprt",
+        lib / "Jobs" / "1042" / "plate.step",
+        lib / "Jobs" / "1043",
+    ]
+    data = vault.checkin(paths, "three paths").data()
+    assert data["stored"] == 2 and data["counts"]["gone"] == 1
+    assert reads.count(1) == 1 and reads.count(2) <= 1
+
+
 def test_checkin_records_gone_files(lib):
     vault = pdm.init(lib)
     vault.checkin([lib], "first")
@@ -479,6 +507,54 @@ def test_a_failure_part_way_leaves_no_record_without_its_object_and_a_rerun_comp
     assert len(store_state(lib)[0]) == 10 and len(objects(lib)) == 8
 
 
+def test_storing_reads_only_each_file_s_newest_record(lib, monkeypatch):
+    """A file with a long history is compared with its newest version without every
+    version's record being read."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    for n in range(5):
+        write(part, f"bracket {n}")
+        bump(part, n + 1)
+        vault.scan()
+    monkeypatch.setattr(
+        snapstore.SnapshotStore, "snapshots", lambda self, path: pytest.fail("every record was read")
+    )
+    write(part, "bracket 2")  # content a version already has, but not the newest
+    bump(part, 9)
+    write(lib / "Jobs" / "1042" / "plate.step", "plate one")  # what the newest version holds
+    bump(lib / "Jobs" / "1042" / "plate.step", 9)
+    data = vault.scan().data()
+    assert data["stored"] == 1 and [f["path"] for f in data["files"] if f["stored"]] == [
+        "Jobs/1042/bracket.sldprt"
+    ]
+
+
+def test_content_another_program_stored_meanwhile_is_not_stored_again(lib, monkeypatch):
+    """Two check-ins of the same files at once: the second to write its records finds
+    the first's, so each file still has one version, which both check-ins name."""
+    vault = pdm.init(lib)
+    real = pdm.VaultStore._mark_begin
+    other: list = []
+
+    def meanwhile(self, keys):
+        if not other:  # the other program stores the same files just before these records
+            other.append(None)
+            other[0] = pdm.open(lib).checkin([lib / "Jobs"], "the other program")
+        return real(self, keys)
+
+    monkeypatch.setattr(pdm.VaultStore, "_mark_begin", meanwhile)
+    mine = vault.checkin([lib / "Jobs"], "mine")
+    monkeypatch.undo()
+    theirs = other[0]
+    assert theirs.data()["stored"] == 3 and mine.data()["stored"] == 0
+    assert {f.path: f.snapshot for f in mine.checkin.files} == {
+        f.path: f.snapshot for f in theirs.checkin.files
+    }
+    assert len(store_state(lib)[0]) == 3  # one record per file
+    log = vault.log(lib / "Jobs" / "1042" / "bracket.sldprt")
+    assert [(v["number"], v["note"]) for v in log["versions"]] == [(1, "the other program")]
+
+
 def test_a_copy_that_cannot_be_flushed_is_not_stored(lib, monkeypatch):
     vault = pdm.init(lib)
 
@@ -598,9 +674,15 @@ def test_restore_as_a_new_file(lib):
     assert result["stored_first"]["new"]  # the current file was stored too
     with pytest.raises(OutputRefusedError):
         vault.restore(part, "v1", as_name="bracket v1.sldprt")
-    for bad in ("../x.sldprt", "sub/x.sldprt", ".x.sldprt", "x.txt"):
+    for bad in ("../x.sldprt", "sub/x.sldprt", "x.txt"):
         with pytest.raises(InvalidArgumentError):
             vault.restore(part, "v1", as_name=bad)
+    with pytest.raises(PathRefusedError) as err:
+        vault.restore(part, "v1", as_name="._x.sldprt")  # a resource fork's name
+    assert err.value.detail == {"rule": "hidden", "parameter": "as"}
+    result = vault.restore(part, "v1", as_name=".bracket v1.sldprt")  # a dot name is the user's
+    assert result["path"] == "Jobs/1042/.bracket v1.sldprt"
+    assert (part.parent / ".bracket v1.sldprt").read_text() == "bracket one"
 
 
 def test_restore_a_deleted_file_and_an_unchanged_one(lib):
@@ -612,6 +694,30 @@ def test_restore_a_deleted_file_and_an_unchanged_one(lib):
     part.unlink()
     result = vault.restore(part, "v1")
     assert result["written"] and result["stored_first"] is None and part.read_text() == "plate one"
+
+
+def test_a_deleted_folder_s_files_keep_their_history(capsys, lib):
+    """A folder deleted with its files: their history can still be read, the folder can
+    be named to status and check-in, which list the files as gone, and a restore puts
+    the folder back with the file."""
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1043" / "old" / "nut.sldprt"
+    write(part, "nut one")
+    vault.checkin([lib], "first")
+    shutil.rmtree(lib / "Jobs" / "1043")
+    assert [v["number"] for v in vault.log(part)["versions"]] == [1]
+    for folder in (lib / "Jobs" / "1043", lib / "Jobs" / "1043" / "old"):
+        st = vault.status(folder)
+        assert st.counts["gone"] == 2 - (folder.name == "old") and st.skipped == []
+    code, env = run(capsys, "pdm", "status", str(lib / "Jobs" / "1043"))
+    assert code == 0 and check(env, "pdm_result")["status"]["counts"]["gone"] == 2
+    with pytest.raises(InvalidArgumentError):
+        vault.status(lib / "Jobs" / "1099")  # never held a tracked file
+    result = vault.restore(part, "v1")
+    assert result["written"] and part.read_text() == "nut one"
+    assert vault.status(lib / "Jobs" / "1043").counts["gone"] == 1  # the bracket
+    data = vault.checkin([lib / "Jobs" / "1043"], "the bracket went with the folder").data()
+    assert data["counts"]["gone"] == 1 and vault.status().counts["gone"] == 0
 
 
 def test_restore_names_the_version_before_storing_the_current_file(lib):
@@ -753,6 +859,52 @@ def test_plain_words(capsys, lib):
     assert part.read_text() == "bracket one"
 
 
+def test_a_file_left_out_ends_with_exit_code_4(capsys, lib, monkeypatch):
+    """A check-in or scan that could not store a file, or a status that could not look
+    at a folder, ends with exit code 4, so a scheduled scan that left something out is
+    noticed. The rest is stored."""
+    run(capsys, "pdm", "init", str(lib))
+    real = snapstore.SnapshotStore._copy_or_error
+
+    def locked(self, full, *rest):
+        if full.endswith("plate.step"):
+            return PermissionError(13, "the file is in use", full)
+        return real(self, full, *rest)
+
+    monkeypatch.setattr(snapstore.SnapshotStore, "_copy_or_error", locked)
+    code, env = run(capsys, "pdm", "scan", str(lib))
+    data = check(env, "pdm_result")["checkin"]
+    assert (
+        code == 4 and data["stored"] == 2 and [f["path"] for f in data["failed"]] == ["Jobs/1042/plate.step"]
+    )
+    code, env = run(capsys, "pdm", "checkin", str(lib), "-m", "again")
+    assert code == 4 and check(env, "pdm_result")["checkin"]["failed"]
+    monkeypatch.undo()
+    code, env = run(capsys, "pdm", "scan", str(lib))
+    assert code == 0 and check(env, "pdm_result")["checkin"]["stored"] == 1
+    real_scandir = os.scandir
+
+    def unreadable(path):
+        if os.fspath(path).endswith("1043"):
+            raise PermissionError(13, "Permission denied", os.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", unreadable)
+    code, env = run(capsys, "pdm", "status", str(lib))
+    data = check(env, "pdm_result")["status"]
+    assert code == 4 and data["skipped"] == [{"path": "Jobs/1043", "reason": "permission_denied"}]
+
+
+def test_projects_limit_is_a_positive_number(capsys, lib):
+    pdm.init(lib)
+    for bad in ("0", "-1"):
+        code, env = run(capsys, "pdm", "projects", str(lib), "--limit", bad)
+        assert code == 2 and check(env, "error")["code"] == "invalid_argument"
+    code, env = run(capsys, "pdm", "projects", str(lib), "--limit", "1")
+    data = check(env, "pdm_result")["projects"]
+    assert code == 0 and len(data["projects"]) == 1 and data["total"] == 2
+
+
 def test_an_unknown_action_is_a_usage_error(capsys):
     code, env = run(capsys, "pdm", "nope")
     assert code == 2 and check(env, "error")["code"] == "invalid_argument"
@@ -817,6 +969,7 @@ def test_status_reads_the_cache_not_every_record(lib, monkeypatch):
     assert vault.status().counts == {"new": 0, "changed": 0, "gone": 0, "unchanged": 4}
     assert reads == []
     vault.restore(lib / "Jobs" / "1042" / "bracket.sldprt", "v1")
+    reads.clear()  # storing compares the file with its newest record; the status reads none
     assert vault.status().counts["unchanged"] == 4 and reads == []
     log = vault.log(lib / "Jobs" / "1042" / "bracket.sldprt")
     (bracket,) = [f for f in vault.status(unchanged=True).files if f.path == "Jobs/1042/bracket.sldprt"]

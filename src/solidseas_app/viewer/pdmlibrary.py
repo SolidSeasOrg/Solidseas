@@ -81,6 +81,10 @@ RULE_WORDS = {
     "item_exists": "A library item already has that number. Choose another, or leave it empty.",
     "already_an_item": "The file is already a library item.",
     "not_tracked": "Only CAD files, and drawings' PDF and DXF exports, can be library items.",
+    "hidden": (
+        "The library never keeps files there: it is a program's own folder, such as .git, or a hidden "
+        "one in a library set to leave hidden files out."
+    ),
     "edited": "The copy was edited in its project, so it was left as it is.",
     "not_linked": "The project has no copy of that item.",
     "file_changing": "The copy changed while it was being updated. Save it, then try again.",
