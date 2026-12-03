@@ -598,9 +598,15 @@ def test_restore_as_a_new_file(lib):
     assert result["stored_first"]["new"]  # the current file was stored too
     with pytest.raises(OutputRefusedError):
         vault.restore(part, "v1", as_name="bracket v1.sldprt")
-    for bad in ("../x.sldprt", "sub/x.sldprt", ".x.sldprt", "x.txt"):
+    for bad in ("../x.sldprt", "sub/x.sldprt", "x.txt"):
         with pytest.raises(InvalidArgumentError):
             vault.restore(part, "v1", as_name=bad)
+    with pytest.raises(PathRefusedError) as err:
+        vault.restore(part, "v1", as_name="._x.sldprt")  # a resource fork's name
+    assert err.value.detail == {"rule": "hidden", "parameter": "as"}
+    result = vault.restore(part, "v1", as_name=".bracket v1.sldprt")  # a dot name is the user's
+    assert result["path"] == "Jobs/1042/.bracket v1.sldprt"
+    assert (part.parent / ".bracket v1.sldprt").read_text() == "bracket one"
 
 
 def test_restore_a_deleted_file_and_an_unchanged_one(lib):

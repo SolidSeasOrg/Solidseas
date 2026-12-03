@@ -470,8 +470,10 @@ def _make_folders(base: str, parts: list[str]) -> str:
     return cur
 
 
-def _subfolder(value: str | None) -> list[str]:
-    """The components of a ``--to`` folder below a project."""
+def _subfolder(value: str | None, skip: Callable[[str], bool]) -> list[str]:
+    """The components of a ``--to`` folder below a project. ``skip`` is the vault's rule
+    for names it never tracks (``Vault._skip_name``): a tool's folder, such as ``.git``,
+    and with ``skip_hidden`` any name that starts with a dot."""
     if value is None or value in ("", "."):
         return []
     parts = [p for p in value.replace("\\", "/").split("/") if p not in ("", ".")]
@@ -480,16 +482,17 @@ def _subfolder(value: str | None) -> list[str]:
         or (len(value) > 1 and value[1] == ":")
         or not parts
         or any(
-            p == ".."
-            or p.startswith(".")
-            or component_problem(p) is not None
-            or any(c in _FORBIDDEN for c in p)
-            for p in parts
+            p == ".." or component_problem(p) is not None or any(c in _FORBIDDEN for c in p) for p in parts
         )
     ):
         raise InvalidArgumentError(
             f"{value!r}: --to names a folder inside the project, such as parts/hardware",
             detail={"parameter": "to"},
+        )
+    if any(skip(p) for p in parts):
+        raise PathRefusedError(
+            f"{value!r}: a tool's folder (such as .solidseas or .git) or a hidden folder is never tracked",
+            detail={"rule": "hidden", "parameter": "to"},
         )
     return parts
 
@@ -866,8 +869,11 @@ class Library:
             rel = v.relative(full)
         except PathRefusedError:
             rel = None
-        if rel is not None and any(p.startswith(".") for p in rel.split("/")):
-            raise PathRefusedError(f"{full}: a hidden folder of the library", detail={"rule": "hidden"})
+        if rel is not None and any(v._skip_name(p) for p in rel.split("/")):
+            raise PathRefusedError(
+                f"{full}: a tool's folder (such as .solidseas or .git) or a hidden folder is never tracked",
+                detail={"rule": "hidden"},
+            )
         if not v._tracked_rel(f"{self.section}/{name}"):
             raise InvalidArgumentError(
                 f"{full}: not a file the vault tracks (a CAD file, or a drawing's PDF or DXF)",
@@ -1030,7 +1036,7 @@ class Library:
         v = self.vault
         item = self.item(ident)
         proj = self._project(project)
-        parts = _subfolder(to)
+        parts = _subfolder(to, v._skip_name)
         src = v.absolute(item.path)
         if _regular(src) is None:
             raise FileNotFoundError(2, f"library item {item.id}'s file is not in the library any more", src)

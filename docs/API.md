@@ -5197,7 +5197,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
 - **Restore.** The current file is stored as a version first. Without `as_name` it is
   replaced through a temporary name and a rename; with it, the version is written as a
   new file in the same folder, and an existing name, link or not, is `output_refused`.
-  A file that changes meanwhile is `busy`, rule `file_changing`. The restored file is
+  `as_name` may start with a dot; a name the vault never tracks (a tool's, `._x`, or
+  any dot name with `skip_hidden`) is `path_refused`, rule `hidden`. A file that
+  changes meanwhile is `busy`, rule `file_changing`. The restored file is
   checked in with a note naming the version.
 - **Check.** `check` runs `pdm.check.check_project` on one project (the one the path is
   or lies in) or on every project that is not archived (no path, or the library's own
@@ -5221,7 +5223,9 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   section's top folder (an existing name is `output_refused`, rule `exists`), or
   records a file already in the section where it is (rule `already_an_item` when an
   item has it). `use` copies the item's current version into the project, or `to`
-  inside it, and refuses an existing name (rule `exists`). `update` writes only files a
+  inside it, and refuses an existing name (rule `exists`). Both follow the vault's rule
+  for dot names: a file below a tool's folder, or a `to` naming one (with
+  `skip_hidden`, any dot name), is `path_refused`, rule `hidden`. `update` writes only files a
   link names, stores each as a version first, and refuses one edited since it was
   copied (rule `edited`) unless `force`; a copy that is gone stays gone. A project with
   no copy of the item is `invalid_argument`, rule `not_linked`. Each of these checks in

@@ -6,6 +6,11 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- `pdm library add` takes a file below a folder whose name starts with a dot, such as `.old`, and `pdm library use --to` may name one, as the rest of the PDM already tracks them. A program's own folder, such as `.git`, is still refused, and with `skip_hidden` so is every dot name. The Library window says why when it refuses one.
+- `pdm restore --as` accepts a new name that starts with a dot.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed

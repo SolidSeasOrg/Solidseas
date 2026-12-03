@@ -1357,10 +1357,15 @@ class Vault:
                 not isinstance(as_name, str)
                 or component_problem(as_name) is not None
                 or any(c in '/\\<>"|?*' for c in as_name)
-                or as_name.startswith(".")
             ):
                 raise InvalidArgumentError(
                     "--as takes a file name for the same folder, without a folder", detail={"parameter": "as"}
+                )
+            if self._skip_name(as_name):
+                raise PathRefusedError(
+                    f"{as_name}: a name the vault never tracks (a tool's, or with skip_hidden one that "
+                    "starts with a dot)",
+                    detail={"rule": "hidden", "parameter": "as"},
                 )
             target = os.path.join(folder, as_name)
             if not self._tracked_rel(self.relative(target)):

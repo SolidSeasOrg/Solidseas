@@ -42,8 +42,9 @@ files are not. Folders that programs keep for themselves, such as `.solidseas`, 
 `.svn` and `.Trash`, are passed over, and so are SOLIDWORKS' `~$` lock files and the
 `._` files a Mac leaves on a shared drive. A project folder or a file whose name starts
 with a dot, such as `.old bracket.SLDPRT`, is tracked like any other unless you set
-`skip_hidden`. A file or folder that is a link (a symbolic link or a junction) is
-never followed, and `status` lists it as skipped.
+`skip_hidden`. The same goes for `library add` and `library use --to`. A file or
+folder that is a link (a symbolic link or a junction) is never followed, and `status`
+lists it as skipped.
 
 ## See what changed
 
