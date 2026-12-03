@@ -250,6 +250,83 @@ def test_the_chat_names_solidcraft_s_folder_by_its_placeholder_and_never_its_pat
     assert "someone" not in str(caught.value)
 
 
+def test_crash_reports_and_autosaved_designs_stay_out_of_reach_through_execute_and_batch(tmp_path):
+    """Security review: leaving the crash_reports tool out did not keep the chat from
+    SolidCraft's crash reports, which execute and batch reach as diagnostics.* commands,
+    nor from the designs SolidCraft's own window autosaved (doc.recover*). Neither is
+    confined to the folders SolidCraft is given: they name paths anywhere on the PC, can
+    delete the reports and autosaves, and doc.recover reopens a design at its own path,
+    where save writes it back. SolidSeas refuses them before SolidCraft sees the call."""
+    craft = Recorded(str(tmp_path), str(tmp_path))
+    client = S.SolidCraft(start=lambda f: craft, folder=str(tmp_path))
+    refused = [
+        ("solidcraft_execute", {"command": "diagnostics.crash_reports"}),
+        ("solidcraft_execute", {"command": "diagnostics.crash_report", "params": {"id": "1"}}),
+        ("solidcraft_execute", {"command": "Diagnostics.Crash_Reports.Clear"}),
+        ("solidcraft_execute", {"command": "doc.recovery_list"}),
+        ("solidcraft_execute", {"command": " doc.recover ", "params": {"id": "a"}}),
+        (
+            "solidcraft_batch",
+            {"commands": [{"command": "sketch.create"}, {"command": "doc.recovery_discard"}]},
+        ),
+    ]
+    for name, args in refused:
+        with pytest.raises(S.Refused) as caught:
+            client.call(name, args)
+        assert "outside SolidCraft's folder" in str(caught.value)
+    assert craft.calls == []
+    for args in (
+        {"command": "doc.open", "params": {"path": str(tmp_path / "a.step")}},
+        {"command": "file.save"},
+    ):
+        client.call("solidcraft_execute", args)
+    assert [c[1]["command"] for c in craft.calls] == ["doc.open", "file.save"]
+
+
+def test_a_path_under_any_key_is_checked(tmp_path):
+    """A value that names a place on a drive or a share is checked whatever its key (a font
+    file, the folder of recovery commands), not only under the keys that hold paths."""
+    folder = tmp_path / "SolidCraft"
+    folder.mkdir()
+    for args in (
+        {"params": {"font": "C:\\Windows\\Fonts\\arial.ttf"}},
+        {"params": {"dir": "/etc"}},
+        {"commands": [{"params": {"source": "\\\\host\\share\\x.step"}}]},
+        {"params": {"font": " D:x.ttf"}},
+    ):
+        with pytest.raises(S.Refused):
+            S.check_paths(args, str(folder))
+    S.check_paths(
+        {
+            "params": {
+                "text": "A-1",
+                "value": "d / 2",
+                "font": str(folder / "a.ttf"),
+                "mesh_prefix": "package://r/",
+            }
+        },
+        str(folder),
+    )
+
+
+def test_no_screenshot_reaches_the_chat_while_pictures_are_off(tmp_path, policy_reader):
+    """The machine policy DisableImages stops pictures of a part going to any model; a
+    SolidCraft screenshot of a part (a STEP copy of a SOLIDWORKS part, opened in its folder)
+    is one. screenshot is refused and any picture in an answer is left out, in words."""
+    from solidseas.policy import Policy
+
+    craft = Recorded(str(tmp_path), str(tmp_path))
+    client = S.SolidCraft(start=lambda f: craft, folder=str(tmp_path))
+    assert client.call("solidcraft_export", {})["content"][2]["type"] == "image"  # no policy
+    policy_reader(Policy(images_disabled=True))
+    with pytest.raises(S.Refused) as caught:
+        client.call("solidcraft_screenshot", {"view": "iso"})
+    assert str(caught.value) == S.NO_PICTURES and len(craft.calls) == 1
+    content = client.call("solidcraft_export", {})["content"]
+    assert [c["type"] for c in content] == ["text", "text", "text"] and content[2]["text"] == S.NO_PICTURES
+    assert "data" not in json.dumps(content)
+
+
 def test_a_windows_path_is_put_back_however_solidcraft_spells_it():
     folder = r"C:\Users\someone\AppData\Local\SolidSeas\SolidCraft"
     home = r"C:\Users\someone"

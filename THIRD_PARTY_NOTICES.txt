@@ -315,15 +315,15 @@ Technology software.
   (PyInstaller one-folder     PSF-2.0 (Python),              Python-LICENSE.txt,
   program, Python's standard  GPL-2.0-or-later WITH          PyInstaller-COPYING.txt
   library and OCP)            Bootloader-exception
-  OCP 7.9.3.1 (_internal\OCP, Apache-2.0                     OCP-LICENSE.txt
+  OCP 8.0.1.1 (_internal\OCP, Apache-2.0                     OCP-LICENSE.txt
   from cadquery-ocp-novtk
-  7.9.3.1.1)
+  8.0.1.1.0)
   cadquery-ocp-proxy          Apache-2.0                     licenses/LICENSE
-  7.9.3.1.1 (records which
+  8.0.1.1.0 (records which
   OCP build is installed)
   Open CASCADE Technology     LGPL-2.1-only WITH             LGPL-2.1.txt,
-  7.9.3 (the TK*.dll          OCCT-exception-1.0             OCCT_LGPL_EXCEPTION.txt
-  libraries)
+  8.0.1 (the TK*.dll          OCCT-exception-1.0             OCCT_LGPL_EXCEPTION.txt,
+  libraries)                                                 OCCT-8.0.1-build.patch
   The other libraries the     as listed (FreeImage Public    OCP-third-party.txt
   OCP wheel carries           License, FreeType License,
   (FreeImage, FreeType,       BSD, MIT, Zlib, LGPL-2.1 for
@@ -342,7 +342,7 @@ file of its own, so the package's licenses/LICENSE (the same licence) covers it.
 The helper (src/solidseas_app/extensions/occt_helper.py) is SolidSeas' own code. It runs as a
 program of its own that SolidSeas starts and talks to over JSON lines; SolidSeas never loads
 OCP or Open CASCADE into its own process. scripts/build-extensions.ps1 builds it with
-PyInstaller from the cadquery-ocp-novtk 7.9.3.1.1 wheel for Windows, the build of OCP without
+PyInstaller from the cadquery-ocp-novtk 8.0.1.1.0 wheel for Windows, the build of OCP without
 VTK, which requirements/occt-helper.txt pins by its SHA-256. The build stops when the wheel
 carries a library that packaging/occt/libraries.tsv does not name with its licence, and
 OCP-third-party.txt holds the text of each of those licences. Where a library is offered under
@@ -356,10 +356,15 @@ licence text and the exception with it (done), give the prominent notice above, 
 its exact source is (occt-build.txt), and keep that source available for as long as the
 package is offered. The libraries are separate DLL files in the package's folder
 (_internal\cadquery_ocp_novtk.libs), so each can be replaced by another build of it with the
-same interface. The source of Open CASCADE Technology 7.9.3 is at
-https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V7_9_3 and that of OCP 7.9.3.1 at
-https://github.com/CadQuery/OCP/releases/tag/7.9.3.1; the release that offers the package
-publishes the source archives the build names beside it.
+same interface. The source of Open CASCADE Technology 8.0.1 is at
+https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V8_0_1 and that of OCP 8.0.1.1 at
+https://github.com/CadQuery/OCP/releases/tag/8.0.1.1; the release that offers the package
+publishes the source archives the build names beside it. The wheel's build changed two build
+files of that Open CASCADE source before it built the libraries, and none of their source
+files: the order in which its top-level CMake file looks for FreeType and VTK, and one line
+added to TKIVtk's EXTERNLIB.cmake, a toolkit built only with VTK. OCCT-8.0.1-build.patch, in
+the package's licenses folder and in packaging/occt of SolidSeas' source, holds both changes
+(docs/OCCT.md section 4 says where they come from).
 
 
 4. Build tools, not distributed

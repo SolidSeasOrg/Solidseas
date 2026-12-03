@@ -198,8 +198,12 @@ mesh children are Python worker processes of another kind and keep their own run
   `packaging/occt/libraries.tsv` does not name with its licence; builds
   `occt_helper.py` with PyInstaller as a one-folder program (a one-file one would unpack
   about 200 MB at every start); checks that the program starts and names Open CASCADE
-  7.9.3; and carries the licences (`THIRD_PARTY_NOTICES.txt` section 3.4) with
-  `occt-build.txt`, which says what the package holds and where its source is. A package
+  8.0.1; and carries the licences (`THIRD_PARTY_NOTICES.txt` section 3.4) with
+  `occt-build.txt`, which says what the package holds and where its source is, and
+  `packaging/occt/OCCT-8.0.1-build.patch`, the changes the wheel's build made to Open
+  CASCADE's build files (`docs/OCCT.md` section 4). A machine that cannot reach PyPI gives
+  `-OcctWheels <folder>`, a folder holding the two pinned wheels: pip then installs from
+  there alone (`--no-index --find-links`), still checking each one's SHA-256. A package
   built this way stays in `dist\extensions`, so a later build of the others lists it in
   `accepted.json` too.
 - The core build (`scripts/build-viewer.ps1 -WithExtensions`) runs it first and carries
@@ -282,7 +286,9 @@ and Open CASCADE's notices (beads SolidSeas-3he, SolidSeas-7r8 and SolidSeas-e2z
 - **Where it runs.** The viewer reads model files in worker processes whose Job Object lets
   no worker start a process; while the OCCT package is added and switched on, its model
   pool lets each worker start one (`WorkerPool(helpers_per_worker=1)`): the helper, which
-  runs in its own Job Object inside the pool's, under the pool's memory cap too. The pool
+  runs in its own Job Object inside the pool's, under the pool's memory cap too. Each such
+  worker is itself in a Job Object of its own inside the pool's that allows it and one
+  more process, so no worker can use another's share of the pool's process limit. The pool
   decides this when it starts, so without the package its workers still start nothing.
   A change on the Extensions page reaches the running viewer at once
   (`MainWindow.extensions_changed`): the backend is asked again, and when a pool started
@@ -336,7 +342,11 @@ included. So the assistant can model, measure and export new parts without SOLID
 SolidCraft's files stay in one folder of SolidSeas' own (`SolidCraft` in SolidSeas' data
 folder): SolidCraft is started with that folder alone and refuses the rest, and SolidSeas
 refuses first any call that names a path outside it, so SolidCraft never reads or writes beside
-a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC.
+a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC,
+and no `execute` or `batch` call may run a `diagnostics.*` command (the same crash reports) or
+a `doc.recover*` one (the designs SolidCraft's own window autosaved, at their own paths):
+SolidCraft reads both outside the folders it is given. While the machine policy
+`DisableImages` is set, `screenshot` is refused and no picture in an answer reaches the chat.
 The folder's path holds the person's user name, so the chat knows it only as `%SOLIDCRAFT%`,
 which SolidSeas expands in a call's arguments and writes back in place of the folder (and
 `%USERPROFILE%` in place of the profile) in SolidCraft's tools and answers; a failure reaches

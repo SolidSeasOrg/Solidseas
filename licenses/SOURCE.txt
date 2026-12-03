@@ -4,7 +4,7 @@ Where to get the source code
 SolidSeas Viewer and the SolidSeas extension packages carry software under the GNU Lesser
 General Public License (LGPL): Qt 6.12.0 and Qt for Python (PySide6 and shiboken6) 6.12.0
 under version 3, FFmpeg 9.0.2 in the video package under version 2.1 or later, and, in the
-OCCT backend package, Open CASCADE Technology 7.9.3 under version 2.1 with the Open CASCADE
+OCCT backend package, Open CASCADE Technology 8.0.1 under version 2.1 with the Open CASCADE
 exception. The LGPL gives you the right to the exact source code of that software, and to run
 SolidSeas with a version of it you changed. This file says where the source is.
 
@@ -28,7 +28,9 @@ files:
     the script that built ffmpeg.exe from it (packaging/ffmpeg/build.sh in SolidSeas' source).
     ffmpeg-build.txt in the package records how that build was configured.
   - With the OCCT backend package: the source archives that occt-build.txt in the package
-    names.
+    names, and OCCT-8.0.1-build.patch, the two changes the build of the OCP wheel made to
+    Open CASCADE Technology's build files (it is also in the package's licenses folder and
+    in packaging/occt in SolidSeas' source).
 
 The same Qt, Qt for Python and FFmpeg source is also published by its own projects:
 
@@ -48,4 +50,6 @@ SolidSeas is offered and for at least three years after that. This offer is open
 received the program.
 
 SolidSeas has not changed Qt, Qt for Python, FFmpeg or Open CASCADE Technology. Their source is
-the source their projects released, unchanged.
+the source their projects released, unchanged, but for the Open CASCADE Technology in the OCCT
+backend package: the OCP wheel it comes from was built from that source with two changes to its
+build files and none to its libraries' source files, and OCCT-8.0.1-build.patch holds them.

@@ -19,7 +19,10 @@ The virtual environment to build with. It is made with -Python when it does not 
 
 .PARAMETER Python
 The Python that makes the environment when it does not exist: 64-bit CPython 3.12, the
-version requirements\build-windows.txt is locked for.
+version requirements\build-windows.txt is locked for, from python.org (its installer, for
+example "py -3.12", or the python.exe of its NuGet package "python"). Its LICENSE.txt must
+have the terms of libffi, which the viewer carries: the script stops before it makes the
+environment when it does not, as uv's own Python 3.12 does not.
 
 .PARAMETER SkipInstall
 Build with what the environment already has (scripts\build-viewer.ps1 -SkipInstall).
@@ -77,6 +80,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $venvPath 'Scripts\python.exe'))) {
     $words = @($Python -split ' ' | Where-Object { $_ })  # an array even for one word
     $exeName = $words[0]
     $exeArgs = @($words | Select-Object -Skip 1)
+    # The viewer carries libffi from this Python, and scripts\build-viewer.ps1 stops unless
+    # the Python's LICENSE.txt has libffi's terms: refuse it here, before anything is made.
+    $ErrorActionPreference = 'Continue'
+    $basePrefix = (& $exeName @exeArgs -c 'import sys; print(sys.base_prefix)' | Out-String).Trim()
+    $ErrorActionPreference = 'Stop'
+    $pythonLicence = Join-Path $basePrefix 'LICENSE.txt'
+    if (-not $basePrefix -or -not (Test-Path -LiteralPath $pythonLicence -PathType Leaf) -or
+        -not (Select-String -LiteralPath $pythonLicence -Pattern 'libffi' -SimpleMatch -Quiet)) {
+        throw ("-Python $Python ($basePrefix) has no terms for libffi in its LICENSE.txt, and the viewer " +
+            'carries libffi. Give -Python a 64-bit Python 3.12 from python.org: its installer (for example ' +
+            '-Python "py -3.12"), or the tools\python.exe of its NuGet package (nuget install python ' +
+            '-Version 3.12.10). A Python installed by uv has a shorter LICENSE.txt (docs\guide\building.md).')
+    }
     # pip and venv may write to standard error; judge them by the exit code alone.
     $ErrorActionPreference = 'Continue'
     & $exeName @exeArgs -m venv $venvPath

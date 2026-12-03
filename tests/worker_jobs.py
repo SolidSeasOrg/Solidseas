@@ -53,6 +53,33 @@ def spawn(params):
     return {"spawned": True}
 
 
+def spawn_many(params):
+    """Start ``n`` processes that wait, all at once, and say how many started: on Windows,
+    as many as the worker's Job Objects let it hold. Each is ended before the answer."""
+    flags = subprocess.DETACHED_PROCESS if os.name == "nt" else 0  # no console host either
+    python = getattr(sys, "_base_executable", None) or sys.executable  # never a venv's launcher
+    started: list[subprocess.Popen] = []
+    try:
+        for _ in range(int(params.get("n", 2))):
+            try:
+                started.append(
+                    subprocess.Popen(
+                        [python, "-I", "-c", "import time; time.sleep(60)"],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        creationflags=flags,
+                    )
+                )
+            except OSError:
+                break
+        return {"started": len(started)}
+    finally:
+        for p in started:
+            p.kill()
+            p.wait(30)
+
+
 def _by_name(params, fallback):
     """Misbehave for documents whose name asks for it, else do the real job."""
     name = os.path.basename(str(params.get("path", "")))

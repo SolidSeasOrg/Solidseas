@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from functools import lru_cache
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from occt_support import PINNED
 from solidseas import cli, convert, model, policy
 from solidseas.convert import occt
 from solidseas.errors import (
@@ -637,11 +639,15 @@ def test_the_package_is_built_with_its_notices_and_every_library_s_licence():
         assert needed in section, needed
     assert "The OCCT package needs -OcctSource" in build
     assert X.CATALOG["occt"].helper["program"] == "solidseas-occt.exe"
-    # the pinned wheel is the one the oracle measured, with a hash for each wheel
-    from occt_support import PINNED
-
+    # the pinned wheel is the one the build names in the package's notices, with a hash for
+    # each wheel (CPython 3.11 to 3.14) and one for the proxy
+    occt, ocp, wheel = _built_versions(build)
     pins = (ROOT / "requirements" / "occt-helper.txt").read_text(encoding="utf-8")
-    assert f"cadquery-ocp-novtk=={PINNED['cadquery-ocp']} \\" in pins and pins.count("--hash=sha256:") == 6
+    assert f"cadquery-ocp-novtk=={wheel} \\" in pins and f"cadquery-ocp-proxy=={wheel} \\" in pins
+    assert pins.count("--hash=sha256:") == 5
+    assert wheel.startswith(ocp + ".") and ocp.startswith(occt + ".")
+    # the helper must name that Open CASCADE when it starts, or the package is not made
+    assert "$ready -notmatch ('\"occt\": \"' + [regex]::Escape($occtVersion) + '\"')" in section
     # every DLL of that wheel for Windows has its licence named, and its text is carried
     wheel_dlls = (
         "deflate FreeImage freetype Iex IlmThread Imath jpeg8 lcms2 Lerc liblzma libpng16 libsharpyuv "
@@ -649,7 +655,7 @@ def test_the_package_is_built_with_its_notices_and_every_library_s_licence():
         "TKBin TKBinL TKBinTObj TKBinXCAF TKBO TKBool TKBRep TKCAF TKCDF TKDE TKDEGLTF TKDEIGES TKDESTEP "
         "TKDESTL TKDEVRML TKernel TKExpress TKFeat TKFillet TKG2d TKG3d TKGeomAlgo TKGeomBase TKHLR TKLCAF "
         "TKMath TKMesh TKMeshVS TKOffset TKOpenGl TKPrim TKRWMesh TKService TKShHealing TKStd TKStdL TKTObj "
-        "TKTopAlgo TKV3d TKVCAF TKXCAF TKXml TKXmlL TKXmlTObj TKXmlXCAF TKXSBase"
+        "TKTopAlgo TKV3d TKVCAF TKXCAF TKXMesh TKXml TKXmlL TKXmlTObj TKXmlXCAF TKXSBase"
     ).split()
     rows = [
         line.split("\t")
@@ -668,6 +674,102 @@ def test_the_package_is_built_with_its_notices_and_every_library_s_licence():
     notices = " ".join((ROOT / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8").split())
     assert "3.4 occt-<version>.zip (the OCCT backend)" in notices
     assert "makes use of facilities provided by the Open CASCADE Technology software" in notices
+    # the notices, SOURCE.txt and the licence list name the versions the package carries
+    tag = "V" + occt.replace(".", "_")
+    assert f"cadquery-ocp-novtk {wheel} wheel for Windows" in notices
+    assert f"The source of Open CASCADE Technology {occt} is at" in notices
+    assert f"OCCT/releases/tag/{tag}" in notices and f"OCP/releases/tag/{ocp};" in notices
+    source = (ROOT / "licenses" / "SOURCE.txt").read_text(encoding="utf-8")
+    assert f"Open CASCADE Technology {occt} under version 2.1" in " ".join(source.split())
+    assert texts.startswith(f"Third-party libraries in the cadquery-ocp-novtk {wheel} wheel for Windows\n")
+
+
+def _built_versions(build: str) -> tuple[str, str, str]:
+    """The Open CASCADE, OCP and wheel versions scripts/build-extensions.ps1 names."""
+    found = dict(re.findall(r"^\$(occtVersion|ocpVersion|ocpWheel) = '([\d.]+)'$", build, re.M))
+    return found["occtVersion"], found["ocpVersion"], found["ocpWheel"]
+
+
+def test_the_package_carries_the_changes_the_wheel_s_build_made_to_open_cascade():
+    """The OCP wheel's build changed two build files of Open CASCADE before it built the
+    libraries (docs/OCCT.md section 4). The LGPL's complete source includes the scripts that
+    build the library, so the package carries those changes as a patch beside the licences,
+    and its notices say so. The patch touches build files only, never a library's source."""
+    build = (ROOT / "scripts" / "build-extensions.ps1").read_text(encoding="utf-8")
+    occt, _ocp, wheel = _built_versions(build)
+    name = f"OCCT-{occt}-build.patch"
+    assert f"$occtPatch = '{name}'" in build
+    section = build[build.index("if ('occt' -in $Only) {\n        $folder") :]
+    section = section[: section.index("$zips = ")]
+    assert '(Join-Path $root "packaging\\occt\\$occtPatch")' in section
+    assert "$occtPatch in the licenses folder holds both changes" in section
+    patch = (ROOT / "packaging" / "occt" / name).read_text(encoding="ascii")
+    assert "\r" not in patch and f"cadquery-ocp-novtk {wheel} wheel" in patch
+    changed = re.findall(r"^\+\+\+ b/(\S+)$", patch, re.M)
+    assert changed == ["CMakeLists.txt", "src/Visualization/TKIVtk/EXTERNLIB.cmake"]
+    assert re.findall(r"^--- a/(\S+)$", patch, re.M) == changed
+    assert "switch-vtk-freetype-cmake-order.patch" in patch and "ocp-build-system" in patch
+    for text in (
+        " ".join((ROOT / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8").split()),
+        " ".join((ROOT / "licenses" / "SOURCE.txt").read_text(encoding="utf-8").split()),
+    ):
+        assert name in text
+
+
+def test_occt_wheels_installs_the_pinned_wheels_from_a_folder():
+    """-OcctWheels: a build that cannot reach PyPI takes the wheels from a folder, with the
+    same pins and hashes; pip looks nowhere else."""
+    build = (ROOT / "scripts" / "build-extensions.ps1").read_text(encoding="utf-8")
+    assert "[string]$OcctWheels = ''," in build and ".PARAMETER OcctWheels" in build
+    assert "-OcctWheels is not a folder" in build
+    section = build[build.index("if ('occt' -in $Only) {\n        $folder") :]
+    section = section[: section.index("$zips = ")]
+    pip = section[section.index("$pipArgs = @(") : section.index("& $python -m pip @pipArgs")]
+    for needed in ("'--require-hashes'", "'--no-deps'", "'--only-binary', ':all:'", "'-r'"):
+        assert needed in pip, needed
+    folder = pip[pip.index("if ($OcctWheels) {") :]
+    assert "@('--no-index', '--find-links', (Resolve-Path -LiteralPath $OcctWheels).Path)" in folder
+
+
+_PWSH = shutil.which("pwsh") or shutil.which("pwsh", path=os.path.expanduser("~/.local/bin"))
+
+
+@pytest.mark.skipif(_PWSH is None or os.name == "nt", reason="needs pwsh and a stand-in python here")
+def test_the_build_hands_pip_the_wheel_folder_and_the_pins(tmp_path):
+    """The script run by PowerShell itself, with a stand-in for the build environment's Python
+    that writes down its arguments and fails, so the build stops right after pip."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(ROOT / "scripts" / "build-extensions.ps1", tmp_path / "scripts" / "build-extensions.ps1")
+    said = tmp_path / "pip-args.json"
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True)
+    record = f"import json, sys\njson.dump(sys.argv[1:], open({str(said)!r}, 'w'))\nsys.exit(1)\n"
+    python.write_text(f"#!{sys.executable}\n{record}", encoding="utf-8")
+    python.chmod(0o755)
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+
+    def build(*extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+        said.unlink(missing_ok=True)
+        script = str(tmp_path / "scripts" / "build-extensions.ps1")
+        command = [_PWSH, "-NoProfile", "-NonInteractive", "-File", script, "-Venv", str(tmp_path / "venv")]
+        command += ["-Only", "occt", "-OcctSource", "https://example.org/occt-src", *extra]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+        return done, (json.loads(said.read_text(encoding="utf-8")) if said.exists() else [])
+
+    done, args = build("-OcctWheels", str(wheels))
+    assert done.returncode != 0 and "OCP could not be installed" in done.stdout + done.stderr
+    assert args[:3] == ["-m", "pip", "install"]
+    for flag in ("--require-hashes", "--no-deps", "--no-index"):
+        assert flag in args, flag
+    assert args[args.index("--only-binary") + 1] == ":all:"
+    assert args[args.index("--find-links") + 1] == str(wheels)
+    assert args[args.index("-r") + 1].replace("\\", "/").endswith("requirements/occt-helper.txt")
+    done, args = build()  # from PyPI: the same pins, and an index
+    assert args[:3] == ["-m", "pip", "install"] and "--require-hashes" in args
+    assert "--no-index" not in args and "--find-links" not in args
+    done, args = build("-OcctWheels", str(tmp_path / "nowhere"))
+    assert args == [] and "-OcctWheels is not a folder" in done.stdout + done.stderr
 
 
 # --------------------------------------------------------------------------- with Open CASCADE
@@ -854,7 +956,7 @@ def test_open_cascade_checks_the_step_files_solidseas_writes(tmp_path, monkeypat
         code = cli.main(argv)
         check = json.loads(capsys.readouterr().out)["data"]["check"]
         assert code == 0 and check["sound"] is True and check["findings"] == [], (name, check)
-        assert (check["solids"], check["faces"], check["occt"]) == (solids, faces, "7.9.3")
+        assert (check["solids"], check["faces"], check["occt"]) == (solids, faces, PINNED["occt"])
         # the measures are SOLIDWORKS' own, as the oracle measures them
         sw = truth[name]["api"]["configurations"]["Default"]
         assert check["volume_mm3"] * 1e-9 == pytest.approx(sw["volume_m3"], rel=1e-9)

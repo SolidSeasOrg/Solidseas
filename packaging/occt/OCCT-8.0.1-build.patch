@@ -1,0 +1,73 @@
+Every change the build of the cadquery-ocp-novtk 8.0.1.1.0 wheel made to the source of Open
+CASCADE Technology 8.0.1 (tag V8_0_1 of https://github.com/Open-Cascade-SAS/OCCT) before it
+built the libraries the OCCT backend package carries. Both are to build files; no source file
+of a library was changed. Apply them with "git apply" or "patch -p1" in a checkout of V8_0_1.
+
+1. CMakeLists.txt: switch-vtk-freetype-cmake-order.patch, as it is in
+   https://github.com/CadQuery/ocp-build-system/tree/v8.0.1.1.0/patches/occt-8.0.1
+   (SHA-256 8f5564e9166739201ebc77eae7c5c8a09443624d82ab06ad25968f701ae0d764). It moves the
+   block that looks for FreeType below the one that looks for VTK.
+
+2. src/Visualization/TKIVtk/EXTERNLIB.cmake: one line that the build appends on Windows
+   (.github/actions/build-occt-sdk/action.yml in the same repository). TKIVtk is built only
+   with VTK, and this wheel is built without it, so the line changes nothing that is built.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d051f5ccce..391f486aa4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -521,23 +521,6 @@ else()
+   OCCT_CHECK_AND_UNSET ("USE_XLIB")
+ endif()
+ 
+-# FreeType
+-if (CAN_USE_FREETYPE AND USE_FREETYPE)
+-  message (STATUS "Info: FreeType is used by OCCT")
+-  add_definitions (-DHAVE_FREETYPE)
+-  OCCT_ADD_VCPKG_FEATURE ("freetype")
+-  list (APPEND OCCT_3RDPARTY_CMAKE_LIST "adm/cmake/freetype")
+-else()
+-  if (NOT CAN_USE_FREETYPE)
+-    OCCT_CHECK_AND_UNSET ("USE_FREETYPE")
+-  endif()
+-  OCCT_UNSET_VCPKG_FEATURE ("freetype")
+-  OCCT_CHECK_AND_UNSET_GROUP ("3RDPARTY_FREETYPE")
+-  OCCT_CHECK_AND_UNSET ("3RDPARTY_FREETYPE_INCLUDE_DIR_freetype2")
+-  OCCT_CHECK_AND_UNSET ("3RDPARTY_FREETYPE_INCLUDE_DIR_ft2build")
+-  OCCT_CHECK_AND_UNSET ("INSTALL_FREETYPE")
+-endif()
+-
+ # VTK
+ if (USE_VTK)
+   add_definitions (-DHAVE_VTK)
+@@ -555,6 +538,23 @@ else()
+   endif()
+ endif()
+ 
++# FreeType
++if (CAN_USE_FREETYPE AND USE_FREETYPE)
++  message (STATUS "Info: FreeType is used by OCCT")
++  add_definitions (-DHAVE_FREETYPE)
++  OCCT_ADD_VCPKG_FEATURE ("freetype")
++  list (APPEND OCCT_3RDPARTY_CMAKE_LIST "adm/cmake/freetype")
++else()
++  if (NOT CAN_USE_FREETYPE)
++    OCCT_CHECK_AND_UNSET ("USE_FREETYPE")
++  endif()
++  OCCT_UNSET_VCPKG_FEATURE ("freetype")
++  OCCT_CHECK_AND_UNSET_GROUP ("3RDPARTY_FREETYPE")
++  OCCT_CHECK_AND_UNSET ("3RDPARTY_FREETYPE_INCLUDE_DIR_freetype2")
++  OCCT_CHECK_AND_UNSET ("3RDPARTY_FREETYPE_INCLUDE_DIR_ft2build")
++  OCCT_CHECK_AND_UNSET ("INSTALL_FREETYPE")
++endif()
++
+ # FREEIMAGE
+ if (CAN_USE_FREEIMAGE AND USE_FREEIMAGE)
+   add_definitions (-DHAVE_FREEIMAGE)
+--- a/src/Visualization/TKIVtk/EXTERNLIB.cmake
++++ b/src/Visualization/TKIVtk/EXTERNLIB.cmake
+@@ -20,3 +20,4 @@
+   vtkFiltersGeneral
+   vtkInteractionStyle
+ )
++list(APPEND OCCT_TKIVtk_EXTERNAL_LIBS vtkCommonTransforms vtkCommonMath vtkCommonExecutionModel vtkCommonDataModel vtksys vtkFiltersCore)

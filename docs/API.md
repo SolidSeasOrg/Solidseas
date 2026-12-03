@@ -1445,7 +1445,9 @@ class WorkerPool:
   service's when it reads IGES or BREP files, allow one, the OCCT backend's
   helper of 3.20.10, while that backend is there when the pool starts;
   `solidseas.convert.occt.helpers_per_worker(formats)` gives the number for a
-  pool that reads `formats`),
+  pool that reads `formats`; such a pool also puts each worker in a Job Object of
+  its own, nested in the pool's, that lets it start its own share and no more, and
+  `worker_info()` then says `in_own_job` for each),
   kill-on-close (closing the pool, or the parent dying, ends every worker) and
   die-on-unhandled-exception, and the worker calls `SetErrorMode` so a crash
   never opens a dialog. On Linux the worker sets `RLIMIT_AS` to `memory_mb` and

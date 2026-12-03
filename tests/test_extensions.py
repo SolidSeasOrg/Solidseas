@@ -674,6 +674,31 @@ def test_the_video_helper_gives_h264_a_bitrate_for_the_frame_size(tmp_path, monk
     assert V._bitrate(str(tmp_path), 30) == 1920 * 1080 * 30 // 10  # no frame to read: 1080p
 
 
+def test_a_percent_sign_in_the_frames_folder_is_not_read_as_a_pattern(tmp_path, monkeypatch):
+    """ffmpeg reads the frames' path as a numbered pattern, so a % in a folder above them (the
+    work folder is under the person's profile, whose name may hold one) is written %%."""
+    import subprocess
+
+    from solidseas_app.extensions import video_helper as V
+
+    frames, out = tmp_path / "50%d of a%user" / "frames", tmp_path / "out"
+    frames.mkdir(parents=True)
+    out.mkdir()
+    ran = []
+
+    def run(command, **kw):
+        ran.append(command)
+        open(command[-1], "wb").close()
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(V.subprocess, "run", run)
+    V.encode({"frames": str(frames), "out_dir": str(out), "fps": 10, "format": "gif", "name": "a.gif"})
+    (command,) = ran
+    pattern = command[command.index("-i") + 1]
+    assert pattern == os.path.join(str(frames).replace("%", "%%"), "frame%05d.png")
+    assert command[-1] == str(out / "a.gif")  # the output is not a pattern
+
+
 def test_the_viewer_build_carries_the_extensions_and_the_list_it_accepts():
     import re
     from pathlib import Path

@@ -121,7 +121,8 @@ differs from the plan above in three ways. It reads into STEP, not into
 SolidSeas' own Parasolid bodies directly, so an IGES or BREP file is then read
 exactly as a STEP file is. The package carries OCP from the `cadquery-ocp-novtk`
 wheel, which drops VTK: the evaluation could not install it on the PC, but its
-Windows wheel exists for 7.9.3.1.1. And it reads STEP only as a source to
+Windows wheel exists for 7.9.3.1.1 (the package now carries 8.0.1.1.0: section 4).
+And it reads STEP only as a source to
 convert (`solidseas convert part.step --format iges`); SolidSeas' own STEP reader
 stays the one that opens STEP files. The first Windows build of the package, and
 the security review of row 15 (section 9), are still to come.
@@ -227,6 +228,52 @@ This is an engineering reading of the licence texts, not legal advice.
   relying on it. Full CadQuery adds casadi under LGPL-3.0-or-later, one more
   reason to keep a converter extra (OCP only) apart from a CadQuery workspace
   extra.
+
+### The OCCT backend package: OCCT 8.0.1 and how its wheel was built
+
+The package carries Open CASCADE Technology 8.0.1 through OCP 8.0.1.1, from the
+`cadquery-ocp-novtk` 8.0.1.1.0 wheel
+(https://pypi.org/project/cadquery-ocp-novtk/8.0.1.1.0/), pinned by its SHA-256
+in `requirements/occt-helper.txt` for CPython 3.11 to 3.14 on 64-bit Windows
+(that release has no wheel for 3.10). Beside it, `cadquery-ocp-proxy` 8.0.1.1.0
+is pinned the same way. Next to 7.9.3.1.1, the wheel carries one more Open
+CASCADE library, `TKXMesh`, and the same third-party DLLs: 71 DLLs, each named
+in `packaging/occt/libraries.tsv`. The versions the package's notices name are
+set once, at the top of `scripts/build-extensions.ps1` (`$occtVersion`,
+`$ocpVersion`, `$ocpWheel`), and the build refuses a helper that does not name
+that Open CASCADE when it starts. The oracle of tier 0 is pinned apart
+(`tests/occt_support.py` `PINNED`, still 7.9.3.1.1) and moves once its tiers
+pass with 8.0.1, as `tests/README.md` says. Only a Windows build shows that the
+helper built from this wheel starts, names Open CASCADE 8.0.1 and converts and
+checks files as the 7.9.3 one did.
+
+Was that Open CASCADE changed before it was built? Yes, in its build files
+only. The wheel is built by https://github.com/CadQuery/ocp-build-system, tag
+v8.0.1.1.0 (commit `eace4e42cfa2c162ac39bc36864534fe5f5787a6`). Its action
+`.github/actions/build-occt-sdk/action.yml` checks out tag `V8_0_1` of
+https://github.com/Open-Cascade-SAS/OCCT and, before it builds:
+
+- applies `patches/occt-8.0.1/switch-vtk-freetype-cmake-order.patch`
+  (https://github.com/CadQuery/ocp-build-system/tree/v8.0.1.1.0/patches/occt-8.0.1),
+  which moves the block of the top-level `CMakeLists.txt` that looks for
+  FreeType below the one that looks for VTK;
+- on Windows, appends one line to `src/Visualization/TKIVtk/EXTERNLIB.cmake`,
+  the list of libraries TKIVtk links. TKIVtk is built only with VTK, and the
+  novtk wheel is configured with `USE_VTK=OFF`, so the line changes nothing
+  that is built.
+
+No source file of a library changes. The LGPL's complete source includes the
+scripts that control the library's compilation, so the package carries both
+changes as `packaging/occt/OCCT-8.0.1-build.patch` in its licenses folder, the
+upstream patch as it is followed by the appended line, which applies to
+`V8_0_1` with `git apply`; `occt-build.txt`, `THIRD_PARTY_NOTICES.txt` 3.4 and
+`licenses/SOURCE.txt` point to it. Two related points for the source archive
+that `-OcctSource` names: OCP's own source is
+https://github.com/CadQuery/OCP/releases/tag/8.0.1.1 with its VTK parts taken
+out by the same build (OCP is Apache-2.0, not LGPL), and FreeImage and LibRaw
+are conda-forge's builds (the `freeimage` and `libraw` feedstocks), whose
+FreeImage recipe applies patches of its own, so their exact source is the
+upstream archive with that recipe and its patches.
 
 ## 5. Measurement settings that must be used
 
@@ -511,7 +558,7 @@ beside each.
 | 8 | Tessellate Parasolid blend faces (7.9) | P2 | fixed: 3,185 of 4,280 rolling-blend faces drawn on 222 corpus parts; their prints are slower (median 6.4 s against 4.4 s) |
 | 9 | IGES import and export through an optional OCCT backend (tier 1, under SolidSeas-e2z) | P2 | built (tier 1): IGES and BREP read and written through the OCCT backend extension; its package's first Windows build remains |
 | 10 | Explain the body only SolidSeas seemed to draw (7.5) | P3 | answered (7.5) |
-| 11 | Decide the OCCT extra and its notices: `[cad]` with `cadquery-ocp` only or its `novtk` variant, a separate CadQuery workspace extra, a `NOTICE` entry, never in the executable, Linux wheels checked; ties into hash-locked dependencies (SolidSeas-oib) | P3 | in part: the OCCT package carries `cadquery-ocp-novtk` 7.9.3.1.1, hash-pinned, with its notices (`THIRD_PARTY_NOTICES.txt` 3.4), never in the executable; its Linux wheel imports and passes the tests; the `[cad]` extra is unchanged |
+| 11 | Decide the OCCT extra and its notices: `[cad]` with `cadquery-ocp` only or its `novtk` variant, a separate CadQuery workspace extra, a `NOTICE` entry, never in the executable, Linux wheels checked; ties into hash-locked dependencies (SolidSeas-oib) | P3 | in part: the OCCT package carries `cadquery-ocp-novtk` 8.0.1.1.0 (OCCT 8.0.1), hash-pinned, with its notices (`THIRD_PARTY_NOTICES.txt` 3.4), never in the executable; its Linux wheel imports and passes the tests; the `[cad]` extra is unchanged |
 | 12 | Profile the STEP reader on large files (7.7) | P3 | in part: profiled on large synthetic files and two quadratic placement scans made linear (7.7); the 57 MB file's 602 s was the oracle's 600 s bound; what that file spends its time on needs a corpus run of `SOLIDSEAS_STEP_PROFILE` |
 | 13 | Settle the remaining STEP export differences (6.4): re-measure the thirteen parts and the sheet part in SOLIDWORKS at its highest mass-property accuracy | P3 | remains; PC only, in SolidSeas' own SOLIDWORKS through the bridge, never the user's session; the bridge's `mass_properties` has no per-call accuracy setting yet (`src/solidseas/swapi/README.md`, known issues) |
 | 14 | Drawings: keep the three-way OCCT cross-check as a development tool (section 8) | P3 | built, opt-in: `tests/test_occt_drawings.py` votes on every principal view and checks the planned dimensions against OCCT's lines (`docs/DRAWINGS.md` section 25); on the fixtures the engine is never the odd one out, and OCCT's exact algorithm is in o11's side views (6.1); the corpus run remains |

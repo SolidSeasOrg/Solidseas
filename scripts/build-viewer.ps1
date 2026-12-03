@@ -15,7 +15,11 @@ the environment: the spec reads the sources from src\. Build output goes to buil
 Git ignores.
 
 .PARAMETER Venv
-The virtual environment to build with, for example .venv. It must exist.
+The virtual environment to build with, for example .venv. It must exist, made from a
+64-bit Python 3.12 from python.org (its installer or its NuGet package "python") or from
+actions/setup-python: the executable carries Python's libffi, whose terms must be in that
+Python's LICENSE.txt, and the script stops first when they are not (uv's own Python has a
+shorter LICENSE.txt).
 
 .PARAMETER SkipInstall
 Build with what the environment already has.
@@ -67,6 +71,22 @@ $root = Split-Path -Parent $PSScriptRoot
 $python = Join-Path (Resolve-Path $Venv) "Scripts\python.exe"
 if (-not (Test-Path $python)) {
     throw "No Python in that environment: $python"
+}
+
+# The executable carries libffi from the Python the environment was made from, and
+# packaging\SolidSeasViewer.spec refuses to build it unless that Python's LICENSE.txt has
+# libffi's terms. Say so, and which Python has them, before anything is installed.
+$ErrorActionPreference = "Continue"
+$basePrefix = (& $python -c "import sys; print(sys.base_prefix)" | Out-String).Trim()
+$ErrorActionPreference = "Stop"
+$pythonLicence = Join-Path $basePrefix "LICENSE.txt"
+if (-not $basePrefix -or -not (Test-Path -LiteralPath $pythonLicence -PathType Leaf) -or
+    -not (Select-String -LiteralPath $pythonLicence -Pattern "libffi" -SimpleMatch -Quiet)) {
+    throw ("The Python this environment was made from ($basePrefix) has no terms for libffi in its " +
+        "LICENSE.txt, and the executable carries libffi. Make the environment again from a 64-bit " +
+        "Python 3.12 from python.org: its installer, or its NuGet package (nuget install python " +
+        "-Version 3.12.10, then tools\python.exe -m venv), or actions/setup-python on a runner. " +
+        "A Python installed by uv has a shorter LICENSE.txt (docs\guide\building.md).")
 }
 
 Push-Location $root
