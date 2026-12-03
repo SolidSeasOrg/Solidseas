@@ -3581,8 +3581,9 @@ a stored PNG has every chunk's length and checksum checked, its size within
 `image_side`, its bit depth and colour type valid, and its pixel data inflated
 to exactly the size its header implies, and is written again with only its
 header, palette, transparency and pixels; a stored bitmap (`BM`, a 40-byte or
-larger header, 24 or 32 bits, uncompressed, every offset inside the data) is
-converted to PNG; any other image type is not passed on.
+larger header, uncompressed, 8 bits through a colour table that fits before the
+pixels, or 24 or 32 bits, every offset inside the data) is converted to PNG; any
+other image type is not passed on.
 
 #### 3.20.2 Limits
 
@@ -6555,7 +6556,7 @@ it.
 | `list FOLDER` | `--formats solidworks\|all\|IDS` (default `solidworks`), `--recursive`, `--include properties,configurations`, `--preview none`, `meta` (default) or `inline`, `--max-depth N`, `--limit N`, `--max-examined N`, `--timeout SECONDS`, `--file-timeout SECONDS` (default 30), `--memory-mb N` (default 2048), `--in-process` | `listing` |
 | `batch FOLDER -o DIR` | `--no-recurse`, `--no-preview`, `--no-parasolid`, `--text`, `--configuration NAME`, `--allow-partial`, `--other-configurations` and `--include-hidden` (assemblies), `--max-mb N`, `--jobs N` (1 to 64, default 1), `--file-timeout SECONDS` (default 300), `--memory-mb N` (default 2048), `--in-process`, `--max-examined N`, `--force`, `--allow-source-dir` | `batch_summary` |
 | `serve` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--port N` (default 8765; 0 picks a free port), `--bind ADDRESS` (default 127.0.0.1), `--token-file PATH`, `--identity-key-file PATH`, `--workers N`, `--allow-remote`, `--allowed-host NAME`, `--identity-address ADDRESS:PORT` (repeatable), `--allow-origin ORIGIN` (repeatable), `--config FILE`, `--viewer`, `--catalog`, `--catalog-rescan SECONDS` (default 300), `--pdm`, `--formats solidworks\|all\|IDS` (default `solidworks`) | `serve_started`, one compact line when it is ready; then it serves until stopped (section 8) |
-| `mcp` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--workers N` (default 2), `--catalog`, `--pdm` | none: standard output carries the Model Context Protocol until the app closes standard input (8.20, `docs/MCP.md`) |
+| `mcp` | `--root ID=DIR` (repeatable), `--library ID=DIR`, `--workers N` (default 2), `--catalog`, `--pdm`, `--formats solidworks\|all\|IDS` (default `solidworks`) | none: standard output carries the Model Context Protocol until the app closes standard input (8.20, `docs/MCP.md`) |
 | `index FOLDER...` | `--root ID=DIR`, `--library DIR` or `ID=DIR` (each repeatable), `--catalog NAME`, `--db FILE` or `--in-project`, `--formats IDS`, `--hash all\|duplicates\|none`, `--no-previews`, `--verify`, `--part-number-property NAME`, `--workers N` (default 2), `--file-timeout SECONDS` (default 30), `--timeout SECONDS` | `catalog_scan` (provisional) |
 | `where-used FILE` | `--configuration NAME`, `--direct`, `--max-depth N` (default 32), `--catalog NAME`, `--db FILE` or `--in-project` | `where_used` (provisional) |
 | `search TEXT...` | `--sort relevance\|name\|modified`, `--limit N` (1 to 500, default 100), `--cursor C`, `--catalog NAME`, `--db FILE` or `--in-project` | `catalog_search` (provisional) |
@@ -8149,8 +8150,12 @@ that route's parameters with the same bounds, and its answer the route's envelop
 the same code (`Server` built with `listen=False`): the same roots and root-relative paths,
 the same refusals of 8.5, the same worker processes, deadlines and size caps. The machine
 policy's `LocalProviderOnly` makes every tool refuse. With `--pdm` it adds the PDM routes'
-tools, as `serve --pdm` adds the routes. `docs/MCP.md`, "Reading your CAD files from any MCP
-app", has the tools, how to set an app up and what reaches the app's model.
+tools, as `serve --pdm` adds the routes. With `--formats` it reads the model files of
+those formats as `serve --formats` does (8.6): `document_info`, `properties` and
+`preview` answer for them, and `list_folder` takes `formats`, whose default there is
+`all` (every format the server reads) rather than `solidworks`. `docs/MCP.md`, "Reading
+your CAD files from any MCP app", has the tools, how to set an app up and what reaches
+the app's model.
 
 ## 9. Stability policy and deprecations
 

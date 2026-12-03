@@ -321,6 +321,8 @@ and no token (provisional):
 solidseas mcp --root jobs=D:\Jobs --catalog
 ```
 
+Add `--formats all`, or format ids such as `--formats solidworks,step,stl`, and the
+app reads STEP, STL and the other model files too, as `serve --formats` does.
 The app starts the command itself, so it goes in the app's configuration rather
 than in a console. [MCP.md](../MCP.md#reading-your-cad-files-from-any-mcp-app)
 shows how to set an app up, lists what the app can read, and says what reaches its

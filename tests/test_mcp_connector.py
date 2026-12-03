@@ -438,6 +438,96 @@ def test_the_catalog_tools_answer_with_catalog(root, rest):
         c.close()
 
 
+def test_with_formats_the_model_files_are_listed_read_and_shown(tmp_path):
+    """--formats, as for serve: a mesh and a STEP file the test writes, beside a SOLIDWORKS
+    part. Without it they are no documents; with it list_folder lists every format the
+    server reads unless told which, and document_info and preview read them."""
+    import p21_writers as W
+    from model_writers import box, stl_binary
+
+    base = tmp_path / "models"
+    base.mkdir()
+    (base / "block.stl").write_bytes(stl_binary(box(10, 20, 30)))
+    f, _ids = W.part_file(lambda f: [W.box_brep(f)])
+    (base / "block.step").write_bytes(f.bytes())
+    shutil.copy2(fixture_path(PARTS[1]), base / PARTS[1])
+
+    def names(c, **args):
+        return sorted(e["path"] for e in _ok(c.call("list_folder", root="jobs", **args))["data"]["entries"])
+
+    plain = Connector(base)
+    try:
+        tools = {t["name"]: t for t in plain.rpc("tools/list")["result"]["tools"]}
+        assert "formats" not in tools["list_folder"]["inputSchema"]["properties"]
+        assert names(plain) == [PARTS[1]]
+        assert _error(plain.call("document_info", root="jobs", path="block.stl"))["code"] == "path_refused"
+        assert "STEP" not in plain.rpc("initialize", {})["result"]["instructions"]
+    finally:
+        plain.close()
+
+    c = Connector(base, formats="solidworks,stl,step")
+    try:
+        tools = {t["name"]: t for t in c.rpc("tools/list")["result"]["tools"]}
+        assert set(tools) == CORE_TOOLS
+        asked = tools["list_folder"]["inputSchema"]["properties"]["formats"]
+        assert asked["type"] == "string" and "step" in asked["description"]
+        assert "step, stl" in c.rpc("initialize", {})["result"]["instructions"]
+
+        assert names(c) == sorted([PARTS[1], "block.step", "block.stl"])
+        assert names(c, formats="stl") == ["block.stl"] and names(c, formats="solidworks") == [PARTS[1]]
+        assert _error(c.call("list_folder", root="jobs", formats="iges"))["detail"]["parameter"] == "formats"
+
+        mesh = _ok(c.call("document_info", root="jobs", path="block.stl"))
+        assert mesh["kind"] == "model_summary" and mesh["data"]["format"] == "stl"
+        assert mesh["data"]["measures"]["volume_mm3"] == pytest.approx(6000.0, rel=1e-6)
+        step = _ok(c.call("document_info", root="jobs", path="block.step"))
+        assert step["kind"] == "model_summary" and step["data"]["format"] == "step"
+        assert _error(c.call("components", root="jobs", path="block.step"))["code"] == "not_implemented"
+
+        shown = c.call("preview", root="jobs", path="block.stl")  # rendered: an STL stores no picture
+        assert shown["isError"] is False and base64.b64decode(shown["content"][1]["data"]).startswith(PNG)
+    finally:
+        c.close()
+
+
+def test_the_command_passes_formats_on_and_refuses_an_unknown_one(capsys, tmp_path, monkeypatch):
+    got = {}
+
+    def serve(roots, **kwargs):
+        got.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(mcp, "serve_stdio", serve)
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}", "--formats", "stl,step"]) == 0
+    assert got["formats"] == "stl,step"
+    got.clear()
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}"]) == 0
+    assert got["formats"] == "solidworks"
+    got.clear()
+    assert cli.main(["mcp", "--root", f"jobs={tmp_path}", "--formats", "dwg"]) == 2
+    out, err = capsys.readouterr()
+    assert got == {} and out == "" and "formats takes all or ids" in err
+
+
+def test_a_256_colour_bitmap_preview_is_sent_as_a_png(conn):
+    """SOLIDWORKS stores some previews as 8-bit bitmaps with a colour table; the preview
+    tool converts them as it does 24- and 32-bit ones."""
+    import struct
+    from types import SimpleNamespace
+
+    width, rows = 4, 2
+    table = bytes((0, 0, 255, 0, 0, 255, 0, 0))  # entry 0 red, entry 1 green (stored B, G, R, 0)
+    pixels = bytes((0, 1, 0, 1, 1, 0, 1, 0))
+    offset = 54 + len(table)
+    bmp = b"BM" + struct.pack("<IHHI", offset + len(pixels), 0, 0, offset)
+    bmp += struct.pack("<IiiHHIIiiII", 40, width, rows, 1, 8, 0, len(pixels), 0, 0, 2, 0) + table + pixels
+    result = conn.connector._picture(SimpleNamespace(body=bmp, source={"root": "jobs", "path": PARTS[1]}))
+    assert result["isError"] is False
+    meta = result["structuredContent"]
+    assert meta["converted_from_bitmap"] is True and (meta["width"], meta["height"]) == (4, 2)
+    assert base64.b64decode(result["content"][1]["data"]).startswith(PNG)
+
+
 def test_the_command_checks_its_roots_before_it_serves(capsys, tmp_path):
     assert cli.main(["mcp"]) == 2
     assert mcp.main(["--root", f"jobs={tmp_path / 'gone'}", "--json"]) == 1

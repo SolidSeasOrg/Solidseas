@@ -2090,8 +2090,14 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     args.json = False
     projects = _root_args(args.root, "project", "--root")
     roots = _service_roots(projects + _root_args(args.library, "library", "--library"), "mcp")
+    formats = args.formats or registry.SOLIDWORKS
+    registry.select(formats)  # an unknown id stops here, before standard output is the protocol's
     return serve_stdio(
-        Roots(roots), workers=args.workers or DEFAULT_WORKERS, catalog=bool(args.catalog), pdm=bool(args.pdm)
+        Roots(roots),
+        workers=args.workers or DEFAULT_WORKERS,
+        catalog=bool(args.catalog),
+        pdm=bool(args.pdm),
+        formats=formats,
     )
 
 
@@ -4626,6 +4632,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="offer pdm_status, file_history, file_version, recent_checkins and check_project from the PDM "
         "library that holds the roots (provisional)",
+    )
+    sp.add_argument(
+        "--formats",
+        default=None,
+        metavar="IDS",
+        help="which files the server reads, as for serve: solidworks (default), all, or comma-separated "
+        "format ids such as step,stl",
     )
 
     def add_catalog_choice(sp: argparse.ArgumentParser) -> None:

@@ -9,8 +9,11 @@ while the project takes shape.
 ### Added
 
 - `solidseas info` on a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) gives its overall size, the box it fills and its volume, in millimetres whatever unit the file uses, for packing and weight estimates. The size covers everything the file places, such as every object on a 3MF build plate. The volume is that of a solid only when the mesh is closed; for an open mesh `info` still gives the sum and says the mesh is not closed. With `--json` the numbers are in the summary's new `measures`, which the REST service's `/v1/document` sends too.
+- `solidseas mcp --formats` reads STEP, STL and the other model formats, as `solidseas serve --formats` does (provisional). An AI app can then list those files, read their summaries and properties, and see their pictures. `list_folder` lists every format the server reads unless its new `formats` argument names fewer.
 
 ### Fixed
+
+- A preview stored as a 256-colour bitmap, as some SOLIDWORKS files keep it, now comes back as a PNG from the `preview` tool of `solidseas mcp` and wherever else SolidSeas converts a stored bitmap itself, instead of being reported as no picture.
 
 - `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
 

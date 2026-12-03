@@ -18,7 +18,7 @@ with `--pdm` the history a PDM library keeps of the files. Every answer is the J
 request.
 
 ```
-solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--workers N] [--catalog] [--pdm]
+solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--workers N] [--catalog] [--pdm] [--formats IDS]
 ```
 
 - Each `--root` is a folder read with its subfolders, and each `--library` a library folder
@@ -31,6 +31,13 @@ solidseas mcp --root ID=DIR [--root ID=DIR ...] [--library ID=DIR ...] [--worker
   holds the folders (`docs/guide/pdm.md`): what changed since the last check-in, a file's
   versions with their check-in notes, one version's facts, the recent check-ins and a
   project's self-contained check. A folder in no library answers `not_a_library`.
+- `--formats` says which files the server reads, as for `solidseas serve`: `solidworks`
+  (the default), `all`, or format ids such as `step,stl` (provisional). A STEP, STL or
+  other model file then has its own summary in `document_info` (its format, units,
+  products and, for a mesh, its size and volume), its properties and a preview (the
+  picture it stores, else one rendered from its geometry); the other tools answer
+  `not_implemented` for it. `list_folder` lists every format the server reads unless its
+  `formats` argument names fewer.
 
 The app starts SolidSeas itself and talks to it over standard input and output. SolidSeas
 listens on no port and needs no token. It stops, and ends its worker processes, when the
@@ -113,7 +120,7 @@ path relative to that root, with `/` between folder names, as `list_folder` give
 | Tool | Route | What it answers |
 |---|---|---|
 | `roots` | `/v1/roots` | The folders by id, their role, whether each is ready and how many documents it holds. |
-| `list_folder` | `/v1/list` | A folder's documents and subfolders, a page at a time (`root`, `path`, `recursive`, `include`, `limit`, `cursor`). |
+| `list_folder` | `/v1/list` | A folder's documents and subfolders, a page at a time (`root`, `path`, `recursive`, `include`, `limit`, `cursor`, and with `--formats` also `formats`). |
 | `document_info` | `/v1/document` | A document's summary. |
 | `properties` | `/v1/properties` | Its custom properties: effective, the file's or a configuration's. |
 | `configurations` | `/v1/configurations` | Its configurations. |
@@ -137,8 +144,9 @@ A tool answers with the SolidSeas envelope (`docs/API.md` section 4), as text an
 structured content, and adds a sentence when the answer was cut short: a page with more to
 come (call again with its `next_cursor`), a tree at its limit. The size limits are the REST
 routes'. An error is the error envelope, with its code and message. `preview` sends the
-stored PNG; a document that stores its picture only as a bitmap is converted when it is a
-24- or 32-bit one, and otherwise the answer says there is no picture to send.
+stored PNG; a document that stores its picture only as a bitmap is converted when it is an
+uncompressed 8-bit (256-colour), 24-bit or 32-bit one, and otherwise the answer says there
+is no picture to send.
 
 ### What the chat can read, and what leaves your PC
 
