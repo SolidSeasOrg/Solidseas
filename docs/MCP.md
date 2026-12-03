@@ -300,6 +300,15 @@ only, a server's through an SSH tunnel SolidSeas opens with your ssh client
 (`docs/GRIDFINITY.md`). They return outlines' sizes, ids, the photo folder's file names, the
 bins folder (under your profile as `%USERPROFILE%`) and the names of the files written.
 
+The SolidCraft tools (with the SolidCraft extension on, `docs/EXTENSIONS.md` section 9) keep
+their files in one folder under your profile, which the chat knows only as `%SOLIDCRAFT%`:
+it writes a path as `%SOLIDCRAFT%/bracket.step`, and SolidSeas puts the folder in its place
+before SolidCraft sees it. In the tools SolidCraft lists and in everything it answers, that
+folder is written back as `%SOLIDCRAFT%` and any other folder under your profile as
+`%USERPROFILE%`, however SolidCraft spells them. When SolidCraft fails, the chat is told so
+in SolidSeas' own words, with at most an error number: never what SolidCraft wrote to its
+standard error, nor its own error message.
+
 ### The protocol
 
 JSON-RPC 2.0, one message per line on standard input and output, ASCII JSON out, UTF-8 in;

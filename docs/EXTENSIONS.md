@@ -303,6 +303,10 @@ SolidCraft's files stay in one folder of SolidSeas' own (`SolidCraft` in SolidSe
 folder): SolidCraft is started with that folder alone and refuses the rest, and SolidSeas
 refuses first any call that names a path outside it, so SolidCraft never reads or writes beside
 a SOLIDWORKS file. `crash_reports` is not listed, as it can show paths from anywhere on the PC.
+The folder's path holds the person's user name, so the chat knows it only as `%SOLIDCRAFT%`,
+which SolidSeas expands in a call's arguments and writes back in place of the folder (and
+`%USERPROFILE%` in place of the profile) in SolidCraft's tools and answers; a failure reaches
+the chat as fixed words, never the helper's standard error (`docs/MCP.md`).
 Open in SolidCraft edits a copy of the shown model in SolidCraft's own program: the package
 now carries `solidcraft.exe` too, and `solidcraft.open_copy` writes the model as STEP to a
 new file in that folder (never over a file, never beside the SOLIDWORKS file; a STEP file is

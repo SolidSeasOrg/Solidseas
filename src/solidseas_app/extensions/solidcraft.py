@@ -13,6 +13,14 @@ call names is checked here first too, so SolidCraft never reads or writes beside
 SOLIDWORKS file. ``crash_reports``, which can show paths from anywhere on the PC, is not
 listed.
 
+That folder is under the person's profile, so its path holds their Windows user name, and
+no path of this computer goes to the chat's model (``docs/MCP.md``). The chat names the
+folder :data:`PLACEHOLDER`, which :func:`expand_paths` puts the folder in place of before a
+call goes on; :func:`shown` puts the placeholder back in place of the folder, and
+``%USERPROFILE%`` in place of the profile, in the tools SolidCraft lists and in every
+answer it gives. A failure is told in SolidSeas' own fixed words (:func:`said`), never the
+helper's standard error or its error messages.
+
 :func:`open_copy` is the plumbing of Open in SolidCraft: the shown model written as STEP
 to a new file in that folder, then started in SolidCraft's own program
 (``solidcraft.exe``, :func:`desktop_program`, checked as a helper is), which opens a STEP
@@ -36,15 +44,104 @@ PREFIX = "solidcraft_"
 LEFT_OUT = frozenset({"crash_reports"})
 PATH_KEYS = ("path", "in", "out", "file", "directory", "folder")
 CALL_SECONDS = 600.0
-INSTRUCTIONS = """SolidCraft, a free parametric CAD program, is on as an extension: the solidcraft_* tools
+PLACEHOLDER = "%SOLIDCRAFT%"
+PROFILE = "%USERPROFILE%"
+INSTRUCTIONS = f"""SolidCraft, a free parametric CAD program, is on as an extension: the solidcraft_* tools
 model new parts in it without a window (sketches, features, parameters), measure them, take screenshots
 and export STEP, 3MF or STL. Start with solidcraft_list_commands, build in solidcraft_batch calls and
-check with solidcraft_measure and solidcraft_screenshot. Its files stay in one folder, {workspace};
-give paths there. It never opens or changes a SOLIDWORKS file."""
+check with solidcraft_measure and solidcraft_screenshot. Its files stay in one folder, named
+{PLACEHOLDER}: give every path in it as {PLACEHOLDER}/name.step (or a subfolder of it), and answers name
+it the same way. It never opens or changes a SOLIDWORKS file."""
+_PLACEHOLDER = re.compile(re.escape(PLACEHOLDER) + r"(?=$|[\\/])", re.IGNORECASE)
+_SEPARATORS = re.compile(r"[\\/]+")
+_KEPT = frozenset({"data", "blob", "mimeType"})  # an image's or a file's bytes, and its type
 
 
 class Refused(ValueError):
     """A call SolidSeas does not pass on, in words."""
+
+
+def expand(text: str, folder: str) -> str:
+    """``text`` with a leading :data:`PLACEHOLDER` (any case, either separator after it)
+    put back as ``folder``; any other text as it is."""
+    if not _PLACEHOLDER.match(text):
+        return text
+    return os.path.join(folder, *(p for p in _SEPARATORS.split(text[len(PLACEHOLDER) :]) if p))
+
+
+def expand_paths(args: Any, folder: str) -> Any:
+    """``args`` with :func:`expand` applied to every string in it, at any depth."""
+    if isinstance(args, Mapping):
+        return {k: expand_paths(v, folder) for k, v in args.items()}
+    if isinstance(args, list):
+        return [expand_paths(v, folder) for v in args]
+    return expand(args, folder) if isinstance(args, str) else args
+
+
+def _spellings(path: str) -> list[str]:
+    """How ``path`` may be written in SolidCraft's text: as it is and resolved, each with
+    forward slashes and with every backslash doubled, as JSON writes it."""
+    found = {os.path.normpath(path)}
+    if os.path.isabs(path):
+        found.add(os.path.realpath(path))
+    out = set()
+    for p in found:
+        if len(p.rstrip("\\/")) > 3:  # never a drive or the root alone
+            out |= {p, p.replace("\\", "/"), p.replace("\\", "\\\\")}
+    return sorted(out, key=len, reverse=True)
+
+
+def shown(value: Any, folder: str, home: str | None = None, *, ignore_case: bool | None = None) -> Any:
+    """``value`` (text, or a tool or answer of SolidCraft's, at any depth) as the chat may see
+    it: ``folder`` written as :data:`PLACEHOLDER` and the person's profile (``home``, by
+    default this account's) as ``%USERPROFILE%``, however they are spelled. Image and file
+    bytes are left as they are. Windows paths match in any case (``ignore_case``)."""
+    home = os.path.expanduser("~") if home is None else home
+    flags = re.IGNORECASE if (os.name == "nt" if ignore_case is None else ignore_case) else 0
+    swaps = [(folder, PLACEHOLDER), (home, PROFILE)]
+    patterns = [
+        (re.compile("(?:" + "|".join(re.escape(s) for s in _spellings(p)) + r")(?![\w-])", flags), to)
+        for p, to in swaps
+        if p and _spellings(p)
+    ]
+
+    def walk(v: Any, key: str = "") -> Any:
+        if isinstance(v, Mapping):
+            return {k: walk(x, str(k)) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x, key) for x in v]
+        if isinstance(v, str) and key not in _KEPT:
+            for pattern, to in patterns:
+                v = pattern.sub(lambda _m, to=to: to, v)
+        return v
+
+    return walk(value)
+
+
+def said(exc: BaseException, *, starting: bool = False) -> str:
+    """What the chat is told of a failure: SolidSeas' own refusals as they are, else fixed
+    words with at most an error number. Never the helper's standard error, which the
+    runner's messages carry, nor SolidCraft's own error text: either can name a path of
+    this computer. ``starting``: the failure was in starting SolidCraft."""
+    from solidseas.helpers import HelperError, HelperRequestError, HelperTimeoutError
+
+    from . import HelperRefused
+
+    if isinstance(exc, (HelperRefused, Refused)):
+        why = str(exc)
+        return f"SolidCraft did not start: {why}" if starting else why
+    if isinstance(exc, HelperTimeoutError):
+        why = "it did not answer in time and was ended"
+    elif isinstance(exc, HelperRequestError):
+        code = str(exc.code) if re.fullmatch(r"-?\d{1,9}", str(exc.code or "")) else "without a number"
+        why = f"it refused the request (error {code})"
+    elif isinstance(exc, HelperError):
+        why = "it ended before it answered"
+    elif isinstance(exc, OSError):
+        why = "its program could not be run"
+    else:
+        why = f"it failed ({type(exc).__name__})"
+    return f"SolidCraft did not start: {why}." if starting else f"SolidCraft failed: {why}."
 
 
 def workspace() -> str:
@@ -77,7 +174,10 @@ def _inside(path: str, folder: str) -> bool:
 
 def check_paths(args: Mapping[str, Any], folder: str) -> None:
     """Refuse a call that names a file outside ``folder`` (a network path, a relative one,
-    or one that leads out through ``..`` or a link)."""
+    or one that leads out through ``..`` or a link): every value of a path's key, and any
+    other value that starts with the folder, as :func:`expand` writes one. The refusal
+    names the key and :data:`PLACEHOLDER`, never the folder's path."""
+    base = os.path.normcase(folder)
 
     def walk(value: Any, key: str = "") -> None:
         if isinstance(value, Mapping):
@@ -86,9 +186,14 @@ def check_paths(args: Mapping[str, Any], folder: str) -> None:
         elif isinstance(value, list):
             for v in value:
                 walk(v, key)
-        elif isinstance(value, str) and key.lower() in PATH_KEYS:
+        elif isinstance(value, str) and (
+            key.lower() in PATH_KEYS or os.path.normcase(value).startswith(base)
+        ):
             if value.startswith(("\\\\", "//")) or not _inside(value, folder):
-                raise Refused(f"{value[:200]} is outside SolidCraft's folder, {folder}; give a path there")
+                raise Refused(
+                    f"{key[:64] or 'a path'} is outside SolidCraft's folder; give a path in it, "
+                    f"starting with {PLACEHOLDER}"
+                )
 
     walk(args)
 
@@ -112,7 +217,8 @@ class SolidCraft:
 
     def tools(self) -> list[dict]:
         """SolidCraft's tools, each named with :data:`PREFIX` and its description saying it is
-        SolidCraft's; listed once, from the running server."""
+        SolidCraft's, its folder and the profile written as placeholders (:func:`shown`);
+        listed once, from the running server."""
         if self._tools is None:
             listed = self._running().tools()
             self._tools = [
@@ -121,8 +227,7 @@ class SolidCraft:
                     "name": PREFIX + t["name"],
                     "description": "SolidCraft: " + str(t.get("description") or "")[:4000],
                 }
-                for t in listed
-                if t["name"] not in LEFT_OUT
+                for t in shown([t for t in listed if t["name"] not in LEFT_OUT], self.folder)
             ]
         return self._tools
 
@@ -130,15 +235,18 @@ class SolidCraft:
         return frozenset(t["name"] for t in self.tools())
 
     def call(self, name: str, args: Mapping[str, Any]) -> dict:
-        """Pass the call on; SolidCraft's result (text and images) as it gave it."""
+        """Pass the call on, its paths given the folder in place of :data:`PLACEHOLDER` and
+        checked; SolidCraft's result (text and images) as it gave it, but for the folder and
+        the profile, which it names by their placeholders (:func:`shown`)."""
         if not name.startswith(PREFIX) or name[len(PREFIX) :] in LEFT_OUT:
             raise Refused(f"no SolidCraft tool {name[:64]!r}")
+        args = expand_paths(args, self.folder)
         check_paths(args, self.folder)
         result = self._running().call(name[len(PREFIX) :], args, timeout=CALL_SECONDS)
         content = result.get("content")
         if not isinstance(content, list):
             raise Refused("SolidCraft gave no answer to show")
-        return {"content": content, "isError": bool(result.get("isError"))}
+        return {"content": shown(content, self.folder), "isError": bool(result.get("isError"))}
 
     def close(self) -> None:
         with self._lock:
@@ -256,4 +364,17 @@ def _start_helper(folder: str) -> Any:
     )
 
 
-__all__ = ["INSTRUCTIONS", "LEFT_OUT", "PREFIX", "Refused", "SolidCraft", "check_paths", "workspace"]
+__all__ = [
+    "INSTRUCTIONS",
+    "LEFT_OUT",
+    "PLACEHOLDER",
+    "PREFIX",
+    "Refused",
+    "SolidCraft",
+    "check_paths",
+    "expand",
+    "expand_paths",
+    "said",
+    "shown",
+    "workspace",
+]
