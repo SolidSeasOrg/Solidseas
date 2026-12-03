@@ -912,8 +912,19 @@ class Vault:
         that are new, changed since their newest version, or gone. A file whose size and
         modification time are those of its newest version is unchanged and not read.
         ``unchanged`` lists the unchanged files too (they are always counted)."""
+        return self._status(path, unchanged, self.store.newest_all(), self._removed)
+
+    def _status(
+        self,
+        path: str | os.PathLike | None,
+        unchanged: bool,
+        index: dict[str, snapstore.Snapshot],
+        removals: Callable[[], dict[str, datetime.datetime]],
+    ) -> Status:
+        """:meth:`status` against ``index`` (:meth:`VaultStore.newest_all`), with
+        ``removals`` giving :meth:`_removed`'s answer, so a check-in of many paths reads
+        the index and the check-ins once."""
         rel, is_file = self._scope(path)
-        index = self.store.newest_all()
         counts = {s: 0 for s in STATES}
         files: list[FileState] = []
         skipped: list[dict[str, Any]] = []
@@ -964,7 +975,7 @@ class Vault:
             if not self._tracked_rel(snap.path) or os.path.lexists(self.absolute(snap.path)):
                 continue
             if removed is None:
-                removed = self._removed()
+                removed = removals()
             gone_at = removed.get(key)
             if gone_at is not None and gone_at >= snap.taken:
                 continue  # checked in as gone
@@ -1145,8 +1156,16 @@ class Vault:
         states: dict[str, FileState] = {}
         scope: list[str] = []
         skipped: list[dict[str, Any]] = []
+        index = self.store.newest_all()
+        removed: list[dict[str, datetime.datetime]] = []
+
+        def removals() -> dict[str, datetime.datetime]:
+            if not removed:
+                removed.append(self._removed())
+            return removed[0]
+
         for p in paths:
-            st = self.status(p, unchanged=True)
+            st = self._status(p, True, index, removals)
             scope.append(st.scope)
             skipped.extend(st.skipped)
             for f in st.files:

@@ -312,6 +312,28 @@ def test_a_checkin_records_only_what_it_stored(lib, monkeypatch):
     ]
 
 
+def test_a_checkin_of_many_paths_reads_the_index_once(lib, monkeypatch):
+    vault = pdm.init(lib)
+    vault.checkin([lib], "first")
+    for name in ("1042/bracket.sldprt", "1042/plate.step", "1043/bracket.sldprt"):
+        write(lib / "Jobs" / name, f"{name} changed")
+        bump(lib / "Jobs" / name)
+    (lib / "Jobs" / "1043" / "bracket.sldprt").unlink()
+    reads: list = []
+    real = pdm.VaultStore.newest_all
+    monkeypatch.setattr(pdm.VaultStore, "newest_all", lambda self: reads.append(1) or real(self))
+    real_removed = pdm.Vault._removed
+    monkeypatch.setattr(pdm.Vault, "_removed", lambda self: reads.append(2) or real_removed(self))
+    paths = [
+        lib / "Jobs" / "1042" / "bracket.sldprt",
+        lib / "Jobs" / "1042" / "plate.step",
+        lib / "Jobs" / "1043",
+    ]
+    data = vault.checkin(paths, "three paths").data()
+    assert data["stored"] == 2 and data["counts"]["gone"] == 1
+    assert reads.count(1) == 1 and reads.count(2) <= 1
+
+
 def test_checkin_records_gone_files(lib):
     vault = pdm.init(lib)
     vault.checkin([lib], "first")
