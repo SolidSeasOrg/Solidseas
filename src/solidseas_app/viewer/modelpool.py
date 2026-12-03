@@ -132,6 +132,16 @@ class ModelPool:
                 raise
         return self._get().call(job, params, timeout=timeout, **capped)
 
+    def start(self) -> bool:
+        """Start the workers now, in the calling thread, unless they run: what the first
+        :meth:`call` would do. Returns whether they run. A start that fails is kept as a
+        call's is: the calls of the next :data:`RETRY_AFTER_S` raise its error."""
+        try:
+            self._get()
+        except Exception:
+            return False
+        return True
+
     def alive(self) -> int:
         with self._lock:
             return self._pool.alive() if self._pool is not None else 0

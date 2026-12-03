@@ -101,8 +101,9 @@ Open File... opens one file of any format SolidSeas reads.
 The list fills in two passes. Every file's name, size and date shows as soon as
 the folder has been read, with each document's Status saying Reading; its
 details and thumbnail then fill in as it is read, several documents at a time,
-in worker processes of the viewer's below normal priority. You can select,
-sort and filter while the list fills in. When you cancel a listing, the
+in worker processes of the viewer's below normal priority. The viewer starts
+those processes just after its window opens, so the first folder you open does
+not wait for them. You can select, sort and filter while the list fills in. When you cancel a listing, the
 documents it had not read yet say "Not read, listing stopped" and are read when
 you select one.
 

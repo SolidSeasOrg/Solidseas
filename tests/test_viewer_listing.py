@@ -88,7 +88,7 @@ def _run(work) -> tuple[list[list], dict]:
 # --------------------------------------------------------------------------- the worker's job
 def test_the_job_reads_a_batch_and_draws_each_thumbnail_at_the_size_asked(tmp_path):
     from solidseas import jobs
-    from solidseas_app.viewer import listingpool
+    from solidseas_app.viewer import listingjobs, listingpool
 
     folder = _folder(tmp_path, 1)
     jobs.configure(
@@ -107,7 +107,7 @@ def test_the_job_reads_a_batch_and_draws_each_thumbnail_at_the_size_asked(tmp_pa
         }
         for n in names
     ]
-    data, payload = listingpool.entries({"files": files})
+    data, payload = listingjobs.entries({"files": files})
     assert [e["path"] for e in data["entries"]] == [f"group0/{n}" for n in names]
     results = listingpool._split(WorkerResult(data, payload), len(names))
     assert results is not None
@@ -117,9 +117,9 @@ def test_the_job_reads_a_batch_and_draws_each_thumbnail_at_the_size_asked(tmp_pa
             assert w <= 96 and h <= 72 and (w == 96 or h == 72)
     assert any(r.payload is not None for r in results)
     with pytest.raises(Exception, match="thumb"):
-        listingpool.entries({"files": [{**files[0], "thumb": [96, 5000]}]})
+        listingjobs.entries({"files": [{**files[0], "thumb": [96, 5000]}]})
     with pytest.raises(Exception, match="files"):
-        listingpool.entries({"files": files * 4})
+        listingjobs.entries({"files": files * 4})
 
 
 # --------------------------------------------------------------------------- batches
@@ -419,3 +419,44 @@ def test_a_document_shown_while_it_is_read_follows_the_read_and_a_stopped_listin
     assert window._entry is not shown or window._entry["status"] != listing_mod.PENDING
     if stopped:
         assert window._worth_reading(stopped[0].entry)  # read when it is selected
+
+
+def test_the_window_starts_its_listing_workers_once_it_shows_without_waiting_for_them(
+    app, tmp_path, monkeypatch
+):
+    """The workers start in a thread of their own once the window shows (bead
+    SolidSeas-q10b), once, and the first listing then reads in them: it starts no other."""
+    from solidseas_app.viewer import listingpool
+    from solidseas_app.viewer.window import MainWindow
+
+    monkeypatch.setattr(listingpool, "START_WITH_WINDOW", True)
+    w = MainWindow()
+    pool = w.listing_workers.pool
+    starts: list[bool] = []
+    real = pool.start
+
+    def start():
+        starts.append(threading.current_thread() is threading.main_thread())
+        return real()
+
+    pool.start = start
+    try:
+        assert not w._workers_started  # nothing starts before the window shows
+        w.show()
+        _wait(app, lambda: bool(starts))
+        assert starts == [False]  # in a thread of its own: the window never waits for it
+        _wait(app, lambda: pool.alive() == pool.workers)
+        w.hide()
+        w.show()
+        app.processEvents()
+        assert starts == [False] and pool.started == 1  # once
+        folder = _folder(tmp_path, 1)
+        w.open_folder(str(folder))
+        _wait(app, lambda: w.listing_info is not None)
+        assert w.listing_info["counts"]["ok"] == len(DOCUMENTS)
+        assert pool.started == 1  # the listing read in the workers started ahead
+    finally:
+        w.shutdown()
+        w.close()
+        w.deleteLater()
+        app.processEvents()

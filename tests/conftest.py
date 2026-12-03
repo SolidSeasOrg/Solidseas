@@ -195,6 +195,21 @@ def each_test_starts_with_no_saved_folder_index(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(scope="session", autouse=True)
+def windows_start_no_workers_as_they_open():
+    """The viewer's window starts its listing workers as it opens
+    (solidseas_app.viewer.listingpool.START_WITH_WINDOW); a test's window starts them only
+    when it lists a folder or reads a document, so the many tests that only show a window
+    start no process. tests/test_viewer_listing.py turns it on where it tests it."""
+    from solidseas_app.viewer import listingpool  # no Qt: imports on CI too
+
+    listingpool.START_WITH_WINDOW = False
+    try:
+        yield
+    finally:
+        listingpool.START_WITH_WINDOW = True
+
+
+@pytest.fixture(scope="session", autouse=True)
 def fixtures_stay_unchanged():
     before = _hashes()
     yield

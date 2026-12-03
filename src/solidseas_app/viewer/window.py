@@ -135,7 +135,7 @@ from solidseas.listing import PENDING
 from solidseas.resolve import IndexCache
 from solidseas.trademarks import DISCLAIMER
 
-from . import experimental, navigate, opening, printing, reading
+from . import experimental, listingpool, navigate, opening, printing, reading
 from .connectorsvc import ConnectorService
 from .convertaction import TEXT as CONVERT_TEXT
 from .convertaction import TIP as CONVERT_TIP
@@ -522,6 +522,7 @@ class MainWindow(QMainWindow):
         self.mesh_reader = MeshReader()  # its process starts when the 3D view first needs a mesh
         self.models = ModelPool()  # the worker processes that read files of other formats, when there are any
         self.listing_workers = ListingPool()  # those that read a listed folder's SOLIDWORKS documents
+        self._workers_started = False  # the listing's workers start once the window shows
         self.export_pool = QThreadPool(self)  # Export for 3D Printing waits on its process here
         self.export_pool.setMaxThreadCount(1)
         self._export_job: Job | None = None
@@ -862,6 +863,12 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        if not self._workers_started and listingpool.START_WITH_WINDOW:
+            # Once the window has shown, the listing's workers start in a thread of their
+            # own: the first folder listed then has its first thumbnails without waiting
+            # for them, and the window never waits for them either.
+            self._workers_started = True
+            QTimer.singleShot(0, self.listing_workers.start)
         handle = self.windowHandle()
         if handle is not None and handle is not self._back_window:
             handle.installEventFilter(self)
