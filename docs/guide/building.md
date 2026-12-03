@@ -201,10 +201,29 @@ stops when the tag and the version differ.
    `SHA256SUMS.txt` for the whole release: the installer under both its names,
    `SolidSeasViewer.exe` and the zips. Check that the release's
    `SHA256SUMS.txt` names the installer once the workflow has finished.
-7. The list at the tag fixes the release's packages. A package it names can be
+7. Sign the list. Download the release's `SHA256SUMS.txt` once the workflow
+   has finished, check that it names the installer and every zip, and sign it
+   with the release signing key:
+
+   ```text
+   python scripts/sign-release.py SHA256SUMS.txt --key PATH-TO-KEY --version X.Y.Z
+   ```
+
+   The key is a PEM file as `openssl genpkey -algorithm ed25519` writes it, or
+   the 32 bytes of the key alone. The script refuses a list that does not name
+   `SolidSeas-Setup-X.Y.Z.exe`, writes the version into the signature's
+   trusted comment, checks the signature with the public key SolidSeas carries
+   and writes `SHA256SUMS.txt.minisig` beside the list. Attach that file to the
+   release, and check it as anyone can:
+   `minisign -Vm SHA256SUMS.txt -P RWR1Ur6NPuYZuINMPMkC7yvJ4inX2oRGKVUF+neRziUXtMt6eQyDYpYG`
+   (key id `B819E63E8DBE5275`; [UPDATES.md](../UPDATES.md) has more). The
+   viewer's updater installs no release without it, and the Extensions page
+   then relies on the core's own list alone.
+8. The list at the tag fixes the release's packages. A package it names can be
    attached after publishing (with FFmpeg's source, for the video package), and
    the workflow run again by hand for the tag, so the viewer accepts it and the
-   release's `SHA256SUMS.txt` covers it; until then the workflow stops at its
+   release's `SHA256SUMS.txt` covers it (each run replaces that list, so sign it
+   again as in step 7 and replace `SHA256SUMS.txt.minisig`); until then the workflow stops at its
    check. A package the list does not name, or one rebuilt since, cannot join
    the release: it goes out with the next one.
 

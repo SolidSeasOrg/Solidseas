@@ -23,6 +23,9 @@ The Settings menu also has quick toggles for:
 - SOLIDWORKS lock files;
 - remembering the last folder and window layout.
 
+Under Starting up, the General page also has **Check for updates once a day**,
+on until you clear it (see [Check for Updates](viewer.md#check-for-updates)).
+
 The Settings window also sets the 3D view's triangle limit, the thumbnail size
 and whether the list starts as details or icons.
 

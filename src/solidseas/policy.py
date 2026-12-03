@@ -19,6 +19,10 @@ An administrator restricts SolidSeas with values under
     extension may be. Of the wrong type, or unreadable: none may. An extension's
     former id (:data:`RENAMED_EXTENSIONS`) still names it, so a list written before
     a rename keeps its meaning.
+``DisableUpdates`` (DWORD)
+    1 turns off Help > Check for Updates, the daily check, the updater and the
+    downloads of extension packages from the Extensions page
+    (:mod:`solidseas_app.online`); Add from file still works.
 
 The key is read fail-closed. ``FileNotFoundError`` is the only error that means
 "absent": from opening the key it means no policy and no restriction, and from
@@ -63,6 +67,7 @@ ALLOWED_HOSTS = "AllowedProviderHosts"
 DISABLE_IMAGES = "DisableImages"
 DISABLE_EXTENSIONS = "DisableExtensions"
 ALLOWED_EXTENSIONS = "AllowedExtensions"
+DISABLE_UPDATES = "DisableUpdates"
 _EXTENSION_ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
 # Extensions that were renamed: former id -> current id. "solidworks" became "cad-bridge"
 # so that no SolidSeas name is made of another company's trademark.
@@ -93,6 +98,7 @@ class Policy:
     images_disabled: bool = False
     extensions_disabled: bool = False
     allowed_extensions: tuple[str, ...] | None = None  # None: not restricted
+    updates_disabled: bool = False
     locked: bool = False
     error: str | None = None
 
@@ -109,6 +115,7 @@ def restricted(error: str) -> Policy:
         images_disabled=True,
         extensions_disabled=True,
         allowed_extensions=(),
+        updates_disabled=True,
         locked=True,
         error=error,
     )
@@ -290,6 +297,7 @@ def read_policy(registry: Registry | None = None) -> Policy:
             images_disabled = _flag(registry, key, DISABLE_IMAGES, problems)
             extensions_disabled = _flag(registry, key, DISABLE_EXTENSIONS, problems)
             allowed_extensions = _extension_ids(registry, key, problems)
+            updates_disabled = _flag(registry, key, DISABLE_UPDATES, problems)
         finally:
             try:
                 registry.close(key)
@@ -302,6 +310,7 @@ def read_policy(registry: Registry | None = None) -> Policy:
             images_disabled=images_disabled,
             extensions_disabled=extensions_disabled,
             allowed_extensions=allowed_extensions,
+            updates_disabled=updates_disabled,
             locked=True,
             error="; ".join(problems) or None,
         )
@@ -345,6 +354,7 @@ __all__ = [
     "ALLOWED_EXTENSIONS",
     "DISABLE_EXTENSIONS",
     "DISABLE_IMAGES",
+    "DISABLE_UPDATES",
     "KEY_DISPLAY",
     "KEY_PATH",
     "LOCAL_ONLY",

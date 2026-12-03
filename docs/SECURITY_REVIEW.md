@@ -483,9 +483,10 @@ The complete set of outbound connections the desktop app makes itself:
 | HTTP or HTTPS to the Ollama address in the AI settings (`http://127.0.0.1:11434` until changed) | a request to Ollama | Verified: `test_local_only_allows_loopback_and_listed_hosts_only`, `test_localhost_is_pinned_to_a_loopback_address`, `test_a_pinned_client_connects_to_the_address_it_resolved` |
 | An HTTP proxy, by CONNECT, for cloud providers only | when the environment or the static WinINET setting names one | Verified: `test_proxies_come_from_the_setting_and_loopback_never_uses_one` |
 | HTTP to Tracefinity on 127.0.0.1 | a Gridfinity tool call; any other host is refused when the client is made, and `localhost` is checked to resolve to loopback on every call | Verified: `test_tracefinity_is_reached_on_this_pc_only`, `test_ids_are_checked_before_they_become_part_of_a_path` |
+| HTTPS to `api.github.com`, `github.com`, `objects.githubusercontent.com` or `release-assets.githubusercontent.com` (`src/solidseas_app/online.py`) | Help > Check for Updates; the daily check (Settings > General, on until turned off); Install in the Update Available window; Install and Update on the Extensions page. Never under `DisableUpdates`. A redirect elsewhere is refused before it is followed, and a request carries `User-Agent: SolidSeas/<version>` and nothing else (`docs/UPDATES.md`) | Added after this review, not yet reviewed. Tests: `test_only_https_to_github_is_reached_and_plain_http_only_under_the_tests_hook`, `test_a_redirect_is_followed_only_to_where_releases_are`, `test_the_machine_policy_stops_every_request_before_anything_is_reached` (tests/test_updates.py) |
 
-Nothing else: no update or licence check, no telemetry, no crash reporting,
-and nothing listens. The chat server speaks over standard input and output
+Nothing else: no licence check, no telemetry, no crash reporting, and nothing
+listens. The chat server speaks over standard input and output
 only, and the script child and the bridge over pipes.
 
 | Claim | Evidence |
@@ -626,7 +627,7 @@ the chat's confirmation box; and on Linux `prctl` in libc. No `pickle`,
 | API keys | Windows Credential Manager, `SolidSeas/<provider>` | The key | The user's credential store, local to the PC (`CRED_PERSIST_LOCAL_MACHINE`), shown nowhere (`test_the_key_field_never_shows_a_stored_key`); finding 38 |
 | Gridfinity bins | the bins folder, `Documents\Gridfinity bins` unless set | The STL, 3MF and zip files made | Never written over (finding 46); kept until the person deletes them |
 | Tracefinity's library | `%LOCALAPPDATA%\SolidSeas\tracefinity\storage`, or the server's | Each photo traced, and the tools and bins made | Tracefinity's own; SolidSeas never clears it |
-| Machine policy | `HKLM\SOFTWARE\Policies\SolidSeas`, 64-bit view | The six values, `SetBy` and `SetAt` | Read only, except through `--set-policy` (2.7) |
+| Machine policy | `HKLM\SOFTWARE\Policies\SolidSeas`, 64-bit view | The seven values, `SetBy` and `SetAt` | Read only, except through `--set-policy` (2.7) |
 | SOLIDWORKS' own settings | `HKCU\Software\SolidWorks\SOLIDWORKS <year>\User Interface` and `General\Last Splash Id` | Values SolidSeas' own SOLIDWORKS changed, put back | Batch conversion from the command line only, and only when no other SOLIDWORKS ran meanwhile and the value is still what that instance left (finding 58); never any other key (`WinRegistry` refuses it) |
 | Batch outputs | the folder the person names, with `report.tsv` | Exported files, whose STEP and Parasolid headers carry the Windows user name and a machine id SOLIDWORKS writes | Never over an existing file, never into a folder holding a source document |
 
@@ -734,9 +735,10 @@ git grep -nE "^\s*(import|from) (socket|ssl|http\.client|urllib\.request)\b" -- 
 ```
 
 Expected: `src/solidseas/ai/http.py` (the connector's client, which
-Tracefinity's client reuses), `src/solidseas/serve/server.py` (section 1), and
+Tracefinity's client reuses), `src/solidseas/serve/server.py` (section 1),
 `src/solidseas_app/gridfinity/tunnel.py`, whose `socket` only checks whether
-something listens on 127.0.0.1.
+something listens on 127.0.0.1, and `src/solidseas_app/online.py`, the update
+check's and the package downloads' client (2.3).
 
 ```text
 git grep -nE "check_hostname|CERT_NONE|_create_unverified_context|verify_mode" -- src

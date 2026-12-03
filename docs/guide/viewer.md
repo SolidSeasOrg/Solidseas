@@ -391,6 +391,43 @@ shows it: nothing is written to the file or its folder. As with Open, it is
 offered only for a file that is there, never for a link or a SOLIDWORKS lock
 file.
 
+## Check for Updates
+
+Help > Check for Updates... asks GitHub whether a newer version of SolidSeas
+Viewer is out. It says what it found: the new version, that yours is the
+newest, or why it could not tell (no connection, say).
+
+The viewer also checks by itself once a day at most, shortly after it opens.
+That check never holds up the window and says nothing when GitHub cannot be
+reached. To turn it off, clear **Check for updates once a day** under Starting
+up on the General page of the Settings window. Check for Updates in the Help
+menu still works.
+
+When a newer version is out, the status bar shows **Update available** with its
+version. Click it to see what changed:
+
+- **Install**, for a copy the installer put on your PC, downloads the new
+  installer, checks it against the release's signed list of files, and asks
+  you to confirm. It then closes SolidSeas Viewer and its other windows,
+  installs the new version for you alone or for every user, as before, and
+  starts the viewer again. Your settings are kept. A drawing or BOM with unsaved
+  changes asks first, and keeping it open stops the update. Cancel stops the
+  download at any time. If anything fails, SolidSeas stays as it was and says
+  why.
+- **Release Page** opens the release on GitHub in your browser. The single-file
+  `SolidSeasViewer.exe` is not updated in place: download the new one, or the
+  installer, from there.
+
+Extension packages belong to one version of SolidSeas: after an update, the
+Extensions page offers [Update](extensions.md#updating) for each package from
+the older version.
+
+Nothing about you, your PC or your files is sent: only a request for the
+latest release, naming the viewer's version.
+[UPDATES.md](../UPDATES.md) has what is checked, how to check a release
+yourself with the release key, and how an administrator turns updates off
+(`DisableUpdates`).
+
 ## More about the viewer
 
 - [Every 3D format](formats.md): the formats the list shows and how.
@@ -398,3 +435,4 @@ file.
 - [3D Print](3d-print.md) and [Drawings](drawings.md).
 - [Settings and the 3D view](settings.md): settings, mouse and keyboard
   controls, the view cube and rotation.
+- [Extensions](extensions.md): installing and updating extension packages.

@@ -74,6 +74,8 @@ for.
 | Open and Show in File Explorer | Opens a file in the program Windows opens it with, or shows it in its folder | Preview | | [Opening a file in its own program](guide/viewer.md#opening-a-file-in-its-own-program) |
 | Open in F3D | Opens a STEP, IGES, STL, 3MF or other mesh file in the F3D viewer | Preview | F3D, installed by you | [Opening a file in F3D](guide/viewer.md#opening-a-file-in-f3d) |
 | Settings window | Every setting in one window: General, 3D View, 3D Print, Drawings, AI Assistant, Extensions and Connector | Preview | | [The Settings window](guide/settings.md#the-settings-window) |
+| Check for Updates | Help > Check for Updates, and a check once a day that you can turn off, say when a newer version is out | Preview | a connection to GitHub | [Check for Updates](guide/viewer.md#check-for-updates) |
+| Updater | Install in the Update Available window downloads the new installer, checks it against the release's signed list and installs it in place | Preview | the installed viewer, a connection to GitHub | [UPDATES.md](UPDATES.md) |
 
 ### BOMs, where-used and versions
 
@@ -115,19 +117,20 @@ for.
 | Modeling assistant, Review mode | Tools > Modeling Assistant drafts SOLIDWORKS API code from a plain description; you read it and press Run | Experimental | Windows, SOLIDWORKS, the CAD Bridge extension, and an AI key (Anthropic, OpenAI or Gemini) or an Ollama server | [The modeling assistant](guide/assistant.md) |
 | Modeling assistant, Automatic mode | Plans a goal once and carries it out step by step from a closed set of checked operations, with Keep and Revert | Experimental | as Review mode | [Automatic mode](guide/assistant.md#automatic-mode) |
 | The assistant in a chat app | `SolidSeasViewer.exe --mcp` lets Claude Desktop or Claude Code read the parts open in your SOLIDWORKS and build in them | Experimental | Windows, SOLIDWORKS, the CAD Bridge extension, an app that speaks MCP | [MCP.md](MCP.md#the-modeling-assistant-needs-solidworks-on-windows) |
-| Machine policy | Lets an administrator turn off Automatic mode, pictures or extensions, or keep document data on the PC | Preview | Windows, an administrator | [For administrators](guide/assistant.md#for-administrators-restricting-solidseas-on-a-pc) |
+| Machine policy | Lets an administrator turn off Automatic mode, pictures, extensions or updates, or keep document data on the PC | Preview | Windows, an administrator | [For administrators](guide/assistant.md#for-administrators-restricting-solidseas-on-a-pc) |
 
 ### Extensions
 
-Extensions are switched on under Tools > Extensions. The packaged ones are zip
-files on each release's page.
+Extensions are installed and switched on under Tools > Extensions
+([Extensions](guide/extensions.md)). The packaged ones are zip files on each
+release's page, which Install downloads for you.
 
 | Feature | What it does | Status | Needs | Guide |
 |---|---|---|---|---|
-| CAD Bridge | Connects SolidSeas to your own SOLIDWORKS on this PC, for the assistant's live and Automatic modes and its chat tools | Experimental | Windows, SOLIDWORKS 2024 or later, its package | [Extension packages](guide/installing.md#extension-packages) |
-| Video export | Save Animation in the 3D view: the model turning, exploding and collapsing, as an animated GIF or MP4 | Experimental | its package | [EXTENSIONS.md](EXTENSIONS.md#9-the-extensions) |
+| CAD Bridge | Connects SolidSeas to your own SOLIDWORKS on this PC, for the assistant's live and Automatic modes and its chat tools | Experimental | Windows, SOLIDWORKS 2024 or later, its package | [CAD Bridge](guide/extensions.md#cad-bridge) |
+| Video export | Save Animation in the 3D view: the model turning, exploding and collapsing, as an animated GIF or MP4 | Experimental | its package | [Video export](guide/extensions.md#video-export) |
 | Gridfinity | Gridfinity bins for your tools, made from photos of them, as STL files to print, through the assistant's chat tools | Experimental | Tracefinity, on this PC or a server of yours; an app that speaks MCP | [GRIDFINITY.md](GRIDFINITY.md) |
-| SolidCraft | SolidCraft, a free parametric CAD program, in the chat: the assistant models, measures and exports new parts without SOLIDWORKS | Experimental | its package; an app that speaks MCP | [EXTENSIONS.md](EXTENSIONS.md#9-the-extensions) |
+| SolidCraft | SolidCraft, a free parametric CAD program, in the chat: the assistant models, measures and exports new parts without SOLIDWORKS | Experimental | its package; an app that speaks MCP | [SolidCraft](guide/extensions.md#solidcraft) |
 | OCCT backend | Reads IGES and BREP files and writes IGES, BREP and STEP through Open CASCADE | In development | its package, not yet offered in a release | [IGES and BREP files](guide/formats.md#iges-and-brep-files) |
 
 ## Windows only

@@ -581,6 +581,12 @@ class MainWindow(QMainWindow):
         self.drawings = DrawingController(self)
         self.drawings.install(self.menuBar().actions()[0].menu(), self.settings_menu, self.toolbar)
         self._build_status()
+        # Help > Check for Updates, the daily check and the updater (.updates)
+        from .updates import UpdateController
+
+        self.updates = UpdateController(self)
+        self.help_menu.insertAction(self.act_licences, self.updates.action)
+        self.help_menu.insertSeparator(self.act_licences)
         self.where_used = WhereUsedController(self)  # indexing, the Where Used tab and the filter
         self.file_history = HistoryController(self)  # the History tab: a file's versions
         self.pdm = PdmController(self)  # the PDM menu: check-ins, changes, project check, restore
@@ -1258,6 +1264,7 @@ class MainWindow(QMainWindow):
         help_menu = m.addMenu("&Help")
         help_menu.addAction(self.act_licences)
         help_menu.addAction(self.act_about)
+        self.help_menu = help_menu
 
         tb = self.addToolBar("Main")
         tb.setObjectName("main-toolbar")
@@ -3377,7 +3384,8 @@ class MainWindow(QMainWindow):
             "SOLIDWORKS parts, assemblies and drawings, and of STEP, Parasolid, STL, 3MF, OBJ, PLY, OFF, "
             "glTF, AMF, ACIS and Alibre Design files, and shows what the SolidSeas library reads "
             "from them, without the programs that made them. It contacts the network only for the "
-            "modeling assistant, and only the AI provider you set up in AI Settings.</p>"
+            "modeling assistant, and then only the AI provider you set up in AI Settings, and to ask "
+            "GitHub for updates and download an update or an extension package you install.</p>"
             "<p>Apache License 2.0.</p>"
             f"<p>Uses Qt {qVersion()} and Qt for Python, copyright The Qt Company Ltd. and other "
             "contributors, under the GNU Lesser General Public License version 3. Help &gt; Licences "
@@ -3424,6 +3432,7 @@ class MainWindow(QMainWindow):
         self.file_history.stop()
         self.pdm.stop()  # its lookups only read: cancelled, never waited for
         self.connector.shutdown()  # the local API's process, when it runs
+        self.updates.stop()  # a check or a download in progress
         self.models.close()  # its workers end; a read waiting on one gets an error at once
         pools = (
             self.mesh_pool,
@@ -3438,6 +3447,7 @@ class MainWindow(QMainWindow):
             *self.where_used.pools,
             self.file_history.pool,
             self.pdm.pool,
+            self.updates.pool,
         )
         for pool in pools:
             pool.clear()

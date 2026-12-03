@@ -76,6 +76,8 @@ class Settings:
     list_view: str = "details"
     show_lock_files: bool = False
     remember_session: bool = True
+    # Once a day, after the window opens, ask GitHub whether a newer version is out (:mod:`.updates`)
+    check_for_updates: bool = True
     print_next_to_model: bool = True  # 3D Print saves its file in the model's folder, else in Temp
     show_all_formats: bool = True  # list every 3D file SolidSeas knows, not only SOLIDWORKS documents
     show_unreadable: bool = False  # list the files of formats SolidSeas recognises but cannot read

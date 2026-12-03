@@ -599,3 +599,30 @@ def test_the_installer_closes_only_its_own_running_viewer_through_its_window():
         assert needed in code, needed
     for forbidden in ("Stop-Process", "taskkill", "Kill("):
         assert forbidden not in code, forbidden
+
+
+def test_the_installer_starts_the_viewer_again_only_after_the_viewer_s_own_update():
+    """The updater (solidseas_app.update.installer_command) runs Setup with /SILENT and
+    /RestartViewer=1 and closes the viewer; Setup starts it again, as the person who started
+    Setup, and only then: a person's own install offers to start it as before, and a silent
+    install an administrator runs starts nothing."""
+    from solidseas_app import update
+
+    run = iss_sections()["Run"]
+    person = [line for line in run if "postinstall" in line]
+    assert len(person) == 1 and "skipifsilent" in person[0]
+    again = [line for line in run if "RestartAfterUpdate" in line]
+    assert again == [
+        'Filename: "{app}\\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RestartAfterUpdate'
+    ]
+    assert len(run) == 2
+    iss = ISS.read_text(encoding="utf-8")
+    code = iss[iss.index("\n[Code]\n") :]
+    check = re.search(r"function RestartAfterUpdate\(\): Boolean;\nbegin\n(.*?)\nend;", code, re.S)
+    assert check and check.group(1).strip() == (
+        "Result := WizardSilent and (ExpandConstant('{param:RestartViewer|0}') = '1');"
+    )
+    command = update.installer_command("setup.exe", "folder", mode="")
+    assert "/SILENT" in command and "/RestartViewer=1" in command
+    # the updater finds the copy's uninstall entry by the installer's AppId
+    assert update.APP_ID == iss_setup()["AppId"].replace("{{", "{")

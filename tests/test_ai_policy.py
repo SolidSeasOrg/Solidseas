@@ -89,6 +89,24 @@ def test_disable_images_is_read_as_the_other_flags(raw, expected):
     )
 
 
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ((0, REG_DWORD), False),
+        ((1, REG_DWORD), True),
+        (("0", REG_SZ), True),  # the wrong type turns it on
+        ((2, REG_DWORD), True),
+        (PermissionError(13, "denied"), True),
+    ],
+)
+def test_disable_updates_is_read_fail_closed_as_the_other_flags(raw, expected):
+    p = _read({policy.DISABLE_UPDATES: raw})
+    assert p.updates_disabled is expected and not p.automatic_disabled and not p.extensions_disabled
+    assert (policy.DISABLE_UPDATES in (p.error or "")) is (raw != (0, REG_DWORD) and raw != (1, REG_DWORD))
+    assert _read({}).updates_disabled is False and _read(None).updates_disabled is False
+    assert _read(open_error=PermissionError(13, "denied")).updates_disabled, "an unreadable key turns it on"
+
+
 def test_extensions_can_be_switched_off_or_limited_to_a_list():
     assert _read({}).allowed_extensions is None and policy.extension_allowed(_read({}), "video")
     off = _read({policy.DISABLE_EXTENSIONS: (1, REG_DWORD)})

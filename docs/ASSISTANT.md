@@ -1080,10 +1080,10 @@ source, `python -m solidseas_app --set-policy`).
 - It asks `IsUserAnAdmin` whether the process is elevated; a check that cannot
   say counts as no. Off Windows there is nothing to write. Either way it
   refuses with exit code 3 and writes nothing.
-- Every argument is checked before anything is written: only the policy's six
-  values (the four above, and `DisableExtensions` and `AllowedExtensions` from
-  `docs/EXTENSIONS.md`), each named once; a DWORD as 0 or 1; hosts and
-  extension ids as the reader takes them, normalized as it compares them, and
+- Every argument is checked before anything is written: only the policy's seven
+  values (the four above, `DisableExtensions` and `AllowedExtensions` from
+  `docs/EXTENSIONS.md`, and `DisableUpdates` from `docs/UPDATES.md`), each
+  named once; a DWORD as 0 or 1; hosts and extension ids as the reader takes them, normalized as it compares them, and
   no more than it uses (32 hosts, 64 ids); a list is never empty (`--remove`
   removes it). A mistake anywhere writes nothing (exit code 2). Values not
   named stay as they are.

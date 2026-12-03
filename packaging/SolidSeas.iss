@@ -109,8 +109,19 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; The viewer's own updater runs Setup silently with /RestartViewer=1 and closes the viewer;
+; this starts it again, as the person who started Setup, once the new version is in place.
+; A silent install anyone else runs (a deployment) starts nothing.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RestartAfterUpdate
 
 [Code]
+// True when the viewer's updater started this Setup (silent, with /RestartViewer=1): the
+// [Run] entry above then starts the viewer again.
+function RestartAfterUpdate(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RestartViewer|0}') = '1');
+end;
+
 // Close the SolidSeas Viewer that runs from Dir, through its main window, as a person closing
 // it would: that ends its worker processes too. A copy of the viewer that runs from anywhere
 // else (the single-file program, another install) is left alone. Waits up to 20 seconds.

@@ -27,6 +27,8 @@ https://solidseas.app.
 - [Settings and the 3D view](settings.md): the Settings window, folder indexes,
   the 3D view, exploding, picking and transparency, mouse and keyboard
   controls, the view cube and rotation.
+- [Extensions](extensions.md): installing, adding, updating and removing
+  extension packages, and what each extension does.
 - [The modeling assistant](assistant.md): drafting SOLIDWORKS changes with an AI
   model, running them, and the machine policy with which an administrator
   restricts SolidSeas on a PC.
@@ -75,6 +77,7 @@ Windows, an extension, an AI key) and its status. In short:
 | [VERSIONS.md](../VERSIONS.md) | a file's versions and what changed between them |
 | [OCCT.md](../OCCT.md) | how SolidSeas uses Open CASCADE |
 | [EXTENSIONS.md](../EXTENSIONS.md) | extension packages for the viewer |
+| [UPDATES.md](../UPDATES.md) | Check for Updates, the updater and the release signature |
 | [MCP.md](../MCP.md) | SolidSeas as an MCP server for Claude Desktop, Claude Code and other chat clients |
 | [ASSISTANT.md](../ASSISTANT.md) | the modeling assistant's design and rules |
 | [FORMAT.md](../FORMAT.md) | the byte-level specification of the SOLIDWORKS file format |
