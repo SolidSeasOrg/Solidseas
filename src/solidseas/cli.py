@@ -1009,7 +1009,9 @@ def _convert_output(out: str | None, stem: str, fmt: str) -> str:
 
 
 def cmd_convert(args: argparse.Namespace, doc: Document) -> int:
-    from .convert import MIME_TYPES, convert_document, target_format, target_name
+    """``convert``: the document through the route :func:`solidseas.convert.route` picks
+    for its format and the target, SolidSeas' own STEP writer first where it can."""
+    from .convert import MIME_TYPES, convert_document, made_by, target_format, target_name
 
     fmt = target_format(args.format)
     stem = os.path.splitext(os.path.basename(args.file))[0]
@@ -1024,10 +1026,13 @@ def cmd_convert(args: argparse.Namespace, doc: Document) -> int:
         r = result.report
         what = ", ".join(
             f"{r[k]} {label}"
-            for k, label in (("solids", "solid(s)"), ("faces", "face(s)"))
-            if isinstance(r.get(k), int)
+            for k, label in (("solids", "solid(s)"), ("sheets", "sheet(s)"), ("faces", "face(s)"))
+            if isinstance(r.get(k), int) and (r[k] or k != "sheets")
         )
-        _say(f"wrote {result.path} ({result.bytes:,} bytes), {target_name(fmt)} through Open CASCADE: {what}")
+        made = f"{target_name(fmt)} {made_by(result.backend)}" + (f": {what}" if what else "")
+        _say(f"wrote {result.path} ({result.bytes:,} bytes), {made}")
+        for w in result.warnings:
+            _say(f"warning: {w.message}")
         left = int(r.get("open_shells") or 0) + int(r.get("free_faces") or 0)
         if left:
             _say(f"warning: {left} group(s) of surfaces did not close into a solid when sewn at 0.01 mm")
@@ -4394,8 +4399,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_write_flags(sp)
     sp = add(
         "convert",
-        "write an IGES, BREP or STEP file, a SOLIDWORKS part or assembly or a Parasolid file as IGES, "
-        "BREP or STEP through the OCCT backend extension (Open CASCADE), in millimetres",
+        "write a SOLIDWORKS part or assembly, a Parasolid file, a STEP, ACIS or Alibre Design part, or "
+        "an IGES or BREP file as STEP, IGES or BREP, in millimetres: STEP by SolidSeas itself where it "
+        "can, the rest through the OCCT backend extension (Open CASCADE)",
         target="file",
         models=True,
     )

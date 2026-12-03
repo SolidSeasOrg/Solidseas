@@ -162,10 +162,14 @@ def _requests(log: Path) -> list[dict]:
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 
+def _volume_of(path) -> float:
+    with open_model(str(path)) as doc:
+        return doc.scene().objects[0].measures()["volume_m3"]
+
+
 @lru_cache(maxsize=1)
 def _step_volume() -> float:
-    with open_model(str(STEP_FIXTURE)) as doc:
-        return doc.scene().objects[0].measures()["volume_m3"]
+    return _volume_of(STEP_FIXTURE)
 
 
 # --------------------------------------------------------------------------- boundaries
@@ -276,13 +280,20 @@ def test_without_the_backend_iges_and_brep_say_what_they_need(tmp_path, capsys, 
     env = json.loads(capsys.readouterr().out)
     assert env["error"]["detail"] == {"rule": "needs_extension", "value": "iges"}
     assert env["error"]["message"] == model.RULE_MESSAGES[("format_not_supported", "needs_extension")]
-    # convert says so too, for every format it writes, before it opens anything
+    # convert says so too, for every format only the backend writes, before it writes anything
     out = tmp_path / "out"
     out.mkdir()
     code = cli.main(["convert", str(STEP_FIXTURE), "--format", "iges", "-o", str(out), "--json"])
     env = json.loads(capsys.readouterr().out)
     assert code == 1 and env["error"]["detail"] == {"rule": "needs_extension", "value": "iges"}
     assert list(out.iterdir()) == []
+    # but STEP SolidSeas writes itself needs no backend (SolidSeas-bx4r)
+    part = str(fixture_path("o02_boxA.SLDPRT"))
+    code = cli.main(["convert", part, "--format", "step", "-o", str(out), "--json"])
+    env = json.loads(capsys.readouterr().out)
+    assert code == 0 and env["data"]["source"] == "native"
+    assert [p.name for p in out.iterdir()] == ["o02_boxA.step"]
+    assert _volume_of(out / "o02_boxA.step") == pytest.approx(_step_volume(), rel=1e-9)
     # a checkout's interpreter that is not there is said plainly
     os.environ[occt.ENV_PYTHON] = str(tmp_path / "missing" / "python")
     try:
@@ -494,14 +505,22 @@ def test_convert_writes_a_new_file_through_the_backend(tmp_path, standin, capsys
     out.mkdir()
     result = convert.convert(STEP_FIXTURE, out / "box.igs", "iges")
     assert (result.format, result.backend, result.source_format) == ("iges", "occt", "step")
+    assert result.route == ("occt",)
     assert Path(result.path).read_bytes() == STEP_FIXTURE.read_bytes() and result.report["faces"] == 6
     with pytest.raises(OutputRefusedError):
         convert.convert(STEP_FIXTURE, out / "box.igs", "iges")
     assert convert.convert(STEP_FIXTURE, out / "box.igs", "iges", overwrite=True).bytes == result.bytes
     # a Parasolid file goes through the STEP SolidSeas writes of it
-    convert.convert(fixture_path("o02_boxA.x_b"), out / "box.brep", "brep")
+    made = convert.convert(fixture_path("o02_boxA.x_b"), out / "box.brep", "brep")
+    assert (made.backend, made.route, made.source_format) == ("occt", ("native", "occt"), "parasolid")
     sent = _requests(standin)[-1]["args"]
     assert (sent["from"], sent["to"], sent["name"]) == ("step", "occt_brep", "o02_boxA")
+    # and STEP SolidSeas writes itself is not sent to the helper, even while it is there
+    asked = len(_requests(standin))
+    for src, fmt in ((fixture_path("o02_boxA.x_b"), "parasolid"), (STEP_FIXTURE, "step")):
+        made = convert.convert(src, out / f"{fmt}.step", "step")
+        assert (made.backend, made.route, made.source_format) == ("native", ("native",), fmt)
+    assert len(_requests(standin)) == asked
     with pytest.raises(UnsupportedOperationError, match="STL files cannot be converted"):
         convert.convert(fixture_path("o02_boxA.STL"), out / "mesh.igs", "iges")
     with pytest.raises(Exception, match="format is one of"):

@@ -1,40 +1,66 @@
 """Conversion: one job interface, several backends (``docs/ARCHITECTURE.md`` section 5,
 provisional).
 
-A backend declares the formats it reads and the formats it writes, and says whether it
-can work here and now (:meth:`Backend.unavailable`). The native backend is the library
-itself (:mod:`solidseas.export`, :mod:`solidseas.step`, the ``parasolid`` command) and
-needs no entry here. The others work outside this process and are offered only when they
-are there; otherwise a format only they read is a capability gap, said in words, as the AI
-seam's gaps are:
+A backend declares the conversions it does, each a pair of registry ids, source and target
+(:meth:`Backend.pairs`, by default every format it ``reads`` to every format it
+``writes``), and says whether it can work here and now (:meth:`Backend.unavailable`).
+The engine chooses by source and target, never by target alone:
 
+* ``native`` (:mod:`.native`): SolidSeas itself, always there. It writes STEP of a
+  SOLIDWORKS part or assembly, a Parasolid file, and a part read from a STEP, ACIS SAB or
+  Alibre Design file (:mod:`solidseas.step`).
 * ``occt`` (:mod:`.occt`): Open CASCADE, through the helper of the OCCT backend extension
   (``docs/EXTENSIONS.md`` section 9, ``docs/OCCT.md`` tier 1). It reads IGES and OCCT's
   BREP into a STEP model that SolidSeas' own STEP reader then reads, so these files open
-  wherever a STEP file opens, and it writes IGES, BREP and STEP.
+  wherever a STEP file opens, and it converts IGES, BREP and STEP to each other.
+
+:data:`ORDER` says which backend is tried first when more than one declares a pair: the
+native one, then the OCCT backend, then CadQuery and SOLIDWORKS through the CAD Bridge,
+which are not built yet. When no one backend does a pair, two do it through STEP
+(:data:`VIA`): the first writes STEP of the source, the second converts that STEP, as a
+SOLIDWORKS part becomes IGES through the STEP SolidSeas writes of it. :func:`routes` lists
+every route the backends declare, best first, and :func:`route` the one taken here now.
 
 The registry (:mod:`solidseas.formats.registry`) names, for each format no reader of
-SolidSeas' own reads, the backend that does (``FormatSpec.backend``); the format is
-readable exactly when that backend is available (:func:`unavailable`).
+SolidSeas' own reads, that a backend reads it (``FormatSpec.backend``); the format is
+readable exactly when a backend that turns it into STEP is available (:func:`reader`,
+:func:`unavailable`).
 
-:func:`convert` writes a file of one format as another through the backend that can:
-IGES, BREP and STEP files directly, a SOLIDWORKS part or assembly or a Parasolid file
-through the STEP SolidSeas writes of it (:func:`solidseas.step.step_model`). The output is created new,
-as every export is (:func:`solidseas.export.write_new`).
+:func:`convert` writes a file of one format as another through the first route whose
+backends are all available. A backend that refuses the document itself (an assembly the
+native STEP writer does not take, or geometry it cannot write without loss) hands it to
+the next such route, if there is one. The output is created new, as every export is
+(:func:`solidseas.export.write_new`).
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ..errors import FormatNotSupportedError, InvalidArgumentError, UnsupportedOperationError
+from ..errors import (
+    FormatNotSupportedError,
+    InvalidArgumentError,
+    NotRepresentableError,
+    UnsupportedOperationError,
+)
 
 # What ``convert`` writes, by the name a person gives it, and the registry id of each.
 TARGETS = {"iges": "iges", "brep": "occt_brep", "step": "step"}
 EXTENSIONS = {"iges": (".igs", ".iges"), "occt_brep": (".brep",), "step": (".step", ".stp")}
 MIME_TYPES = {"iges": "model/iges", "occt_brep": "application/octet-stream", "step": "model/step"}
+
+NATIVE = "native"
+# The backends by preference, best first, for a pair more than one of them converts.
+# CadQuery and SOLIDWORKS (through the CAD Bridge) keep their places for when they are built.
+ORDER = (NATIVE, "occt", "cadquery", "solidworks")
+# The format two backends meet in when no one backend converts a pair.
+VIA = "step"
+# How a message says which backend made a file.
+MADE_BY = {NATIVE: "written by SolidSeas", "occt": "through Open CASCADE"}
+# The order formats are named in when a message lists them.
+_NAMED = ("solidworks", "parasolid", "step", "acis", "alibre", "iges", "occt_brep")
 
 
 class Backend:
@@ -46,34 +72,105 @@ class Backend:
     reads: frozenset[str] = frozenset()
     writes: frozenset[str] = frozenset()
 
+    def pairs(self) -> frozenset[tuple[str, str]]:
+        """Every conversion the backend does, as ``(source, target)`` registry ids: by
+        default each format it reads to each format it writes. A backend whose targets
+        depend on the source says so here."""
+        return frozenset((s, t) for s in self.reads for t in self.writes)
+
     def unavailable(self) -> str | None:
-        """Why the backend cannot work here now, in words for the person using SolidSeas;
-        None when it can."""
+        """Why the backend cannot work here now, in words for the person using SolidSeas
+        that name what to add; None when it can."""
         raise NotImplementedError
 
     def convert_bytes(
         self, data: bytes, format_id: str, target: str, *, name: str | None = None
     ) -> Converted:
-        """The file ``data`` of ``format_id`` (one of :attr:`reads`) as a file of ``target``
-        (one of :attr:`writes`), in memory; ``name`` is the product name it gets where the
-        format has one."""
+        """The file ``data`` of ``format_id`` as a file of ``target`` (a pair of
+        :meth:`pairs`), in memory; ``name`` is the product name it gets where the format
+        has one."""
         raise NotImplementedError
+
+    def convert_document(
+        self,
+        doc,
+        format_id: str,
+        target: str,
+        *,
+        name: str | None = None,
+        configuration: str | None = None,
+        allow_partial: bool = False,
+    ) -> Converted:
+        """The open document ``doc`` of ``format_id`` as a file of ``target``, in memory.
+        By default the document's own bytes go through :meth:`convert_bytes`, its name as
+        the product name where that can hold it; ``configuration`` and ``allow_partial``
+        are for a backend that reads the document itself (the native one)."""
+        from ..formats._source import Source
+
+        source = getattr(doc, "source", None)
+        if not isinstance(source, Source):
+            raise UnsupportedOperationError(
+                f"{self.title} converts files, and this document's bytes cannot be read",
+                detail={"rule": "model_file", "value": format_id},
+            )
+        data = source.read_all(doc.limits.whole_read_bytes, "whole_read_bytes")
+        return self.convert_bytes(data, format_id, target, name=_product_name(name or ""))
 
 
 @dataclass(frozen=True)
 class Converted:
-    """What a backend made: the file's ``data``, its ``format`` and the backend's
-    ``report`` of what it read."""
+    """What a backend made: the file's ``data``, its ``format``, the backend's ``report``
+    of what it read and wrote, and its ``warnings`` (``ReaderWarning``)."""
 
     format: str
     data: bytes
     report: dict[str, Any] = field(default_factory=dict)
+    warnings: tuple[Any, ...] = ()
+
+
+@dataclass(frozen=True)
+class Hop:
+    """One backend's part of a route: ``backend`` converts ``source`` to ``target``."""
+
+    backend: Backend
+    source: str
+    target: str
+
+
+@dataclass(frozen=True)
+class Route:
+    """How a file of one format becomes another: its ``hops``, one backend each. The first
+    takes the open document, each next one the file the one before made."""
+
+    hops: tuple[Hop, ...]
+
+    @property
+    def source(self) -> str:
+        return self.hops[0].source
+
+    @property
+    def target(self) -> str:
+        return self.hops[-1].target
+
+    @property
+    def backends(self) -> tuple[str, ...]:
+        """The names of its backends, in the order they run."""
+        return tuple(h.backend.name for h in self.hops)
+
+    def unavailable(self) -> str | None:
+        """Why the route cannot run here now: the words of its first backend that cannot;
+        None when every one can."""
+        for hop in self.hops:
+            why = hop.backend.unavailable()
+            if why is not None:
+                return why
+        return None
 
 
 def _backends() -> dict[str, Backend]:
-    from . import occt
+    from . import native, occt
 
-    return {occt.BACKEND.name: occt.BACKEND}
+    return {native.BACKEND.name: native.BACKEND, occt.BACKEND.name: occt.BACKEND}
 
 
 def backend(name: str) -> Backend:
@@ -82,20 +179,92 @@ def backend(name: str) -> Backend:
 
 
 def backends() -> dict[str, Backend]:
-    """Every backend this library has, by name."""
-    return dict(_backends())
+    """Every backend this library has, by name, in the order of :data:`ORDER`."""
+    rank = {n: i for i, n in enumerate(ORDER)}
+    found = _backends()
+    return {n: found[n] for n in sorted(found, key=lambda n: (rank.get(n, len(ORDER)), n))}
+
+
+def routes(source: str, target: str) -> list[Route]:
+    """Every route the backends declare from ``source`` to ``target`` (registry ids),
+    whether or not they can run here now, best first: each backend that converts the pair
+    alone, by :data:`ORDER`, then each pair of backends that meet in STEP (:data:`VIA`),
+    the one that writes STEP of the source first. Empty when nothing converts the pair."""
+    ordered = list(backends().values())
+    found = [Route((Hop(b, source, target),)) for b in ordered if (source, target) in b.pairs()]
+    if VIA in (source, target):
+        return found
+    for first in ordered:
+        if (source, VIA) not in first.pairs():
+            continue
+        for second in ordered:
+            if second is not first and (VIA, target) in second.pairs():
+                found.append(Route((Hop(first, source, VIA), Hop(second, VIA, target))))
+    return found
+
+
+def _usable(source: str, target: str) -> list[Route]:
+    declared = routes(source, target)
+    if not declared:
+        can = sources(target)
+        raise UnsupportedOperationError(
+            f"{format_name(source)} files cannot be converted to {target_name(target)}: "
+            + (f"only {names(can)} files can" if can else "SolidSeas has no backend that writes them"),
+            detail={"rule": "model_file", "value": source},
+        )
+    usable = [r for r in declared if r.unavailable() is None]
+    if not usable:
+        needed = [(h.backend.title, h.backend.unavailable()) for h in declared[0].hops]
+        title, why = next(((t, w) for t, w in needed if w is not None), needed[-1])
+        said = f"Writing {target_name(target)} from {format_name(source)} files needs {title}."
+        raise FormatNotSupportedError(
+            f"{said} {why or ''}".strip(), detail={"rule": "needs_extension", "value": target}
+        )
+    return usable
+
+
+def route(source: str, target: str) -> Route:
+    """The route a conversion from ``source`` to ``target`` takes here now: the first of
+    :func:`routes` whose backends are all available. Raises ``UnsupportedOperationError``
+    (rule ``model_file``) when no backend converts the pair, saying which formats can
+    be, and ``FormatNotSupportedError`` (rule ``needs_extension``, ``detail.value`` the
+    target) with what to add when backends that convert it are declared but none can run
+    here now."""
+    return _usable(source, target)[0]
+
+
+def sources(target: str) -> frozenset[str]:
+    """The registry ids some route converts to ``target``."""
+    found = set()
+    for b in backends().values():
+        found.update(s for s, _ in b.pairs())
+    return frozenset(s for s in found if routes(s, target))
+
+
+def reader(format_id: str) -> Backend:
+    """The backend that turns a file of ``format_id`` into STEP for SolidSeas' readers
+    (:mod:`solidseas.formats.occt`): the first, by :data:`ORDER`, that converts the pair
+    alone from the file's bytes and is available here, else the first that converts it,
+    whose :meth:`Backend.convert_bytes` then says what it needs. ``KeyError`` for a
+    format no backend turns into STEP."""
+    found = [r.hops[0].backend for r in routes(format_id, VIA) if len(r.hops) == 1]
+    if not found:
+        raise KeyError(format_id)
+    return next((b for b in found if b.unavailable() is None), found[0])
 
 
 def unavailable(format_id: str) -> str | None:
-    """Why no backend can read ``format_id`` here now (None when one can): the words of the
-    backend the registry names for it, or that none reads it."""
+    """Why no backend can read ``format_id`` here now (None when one can): the words of
+    the backend that reads it (:func:`reader`), or that none reads it."""
     from ..formats import registry
 
     spec = registry.FORMATS.get(format_id)
-    name = spec.backend if spec is not None else None
-    if name is None:
+    if spec is None or spec.backend is None:
         return f"SolidSeas has no backend that reads {spec.name if spec else format_id} files"
-    return backend(name).unavailable()
+    try:
+        return reader(format_id).unavailable()
+    except KeyError:
+        return f"SolidSeas has no backend that reads {spec.name} files"
 
 
 def target_format(name: str) -> str:
@@ -111,8 +280,9 @@ def target_format(name: str) -> str:
 @dataclass(frozen=True)
 class ConvertResult:
     """A file :func:`convert` wrote: its ``path``, ``format`` (a registry id), size in
-    ``bytes``, the ``backend`` that made it, the format it came from (``source_format``) and
-    the backend's ``report``."""
+    ``bytes``, the ``backend`` that made it, the format it came from (``source_format``),
+    the backend's ``report``, the backends of the ``route`` taken, in the order they ran,
+    and their ``warnings``."""
 
     path: str
     format: str
@@ -120,24 +290,17 @@ class ConvertResult:
     backend: str
     source_format: str
     report: dict[str, Any]
+    route: tuple[str, ...] = ()
+    warnings: tuple[Any, ...] = ()
 
 
-def _writer(target: str) -> Backend:
-    found = [b for b in _backends().values() if target in b.writes]
-    if not found:
-        raise UnsupportedOperationError(f"SolidSeas has no backend that writes {target} files")
-    usable = [b for b in found if b.unavailable() is None]
-    if not usable:
-        reason = found[0].unavailable() or ""
-        raise FormatNotSupportedError(reason, detail={"rule": "needs_extension", "value": target})
-    return usable[0]
+def source_format(doc) -> str:
+    """The registry id of the open document ``doc``: ``solidworks`` for a SOLIDWORKS
+    document, else its format."""
+    from ..formats import registry
+    from ..formats.base import ModelDocument
 
-
-def _source_step(doc, stem: str) -> bytes:
-    """The STEP SolidSeas writes of a SOLIDWORKS document or a Parasolid file ``doc``."""
-    from ..step import step_bytes, step_model
-
-    return step_bytes(step_model(doc, name=stem, body_types=("solid", "sheet")))
+    return doc.format if isinstance(doc, ModelDocument) else registry.SOLIDWORKS
 
 
 def convert(
@@ -159,47 +322,79 @@ def convert(
         return convert_document(doc, out, format, overwrite=overwrite)
 
 
-def convert_document(doc, out: str | os.PathLike, format: str, *, overwrite: bool = False) -> ConvertResult:
+def convert_document(
+    doc,
+    out: str | os.PathLike,
+    format: str,
+    *,
+    overwrite: bool = False,
+    configuration: str | None = None,
+    allow_partial: bool = False,
+) -> ConvertResult:
     """Write the open document ``doc`` as ``format`` (``iges``, ``brep`` or ``step``) to
-    ``out``. Raises ``FormatNotSupportedError`` (rule ``needs_extension``) when the
-    backend that writes the format is not available, ``UnsupportedOperationError`` (rule
-    ``model_file``) for a document no backend converts (a mesh, say, has no surfaces to
-    write), what :func:`solidseas.step.step_model` raises for a part it cannot write, and
-    what the export raises for the output (``OutputRefusedError`` for a file that exists,
-    unless ``overwrite``)."""
+    ``out`` through :func:`route`, checked before anything is read: it raises what that
+    raises (``FormatNotSupportedError`` with rule ``needs_extension`` naming what to add,
+    ``UnsupportedOperationError`` with rule ``model_file`` for a document no backend
+    converts: a mesh, say, has no surfaces to write). ``configuration`` and
+    ``allow_partial`` go to the native backend's STEP (:func:`solidseas.step.step_model`),
+    which raises what it raises for a document it cannot write when no other route is
+    left to try, and the export raises what it raises for the output
+    (``OutputRefusedError`` for a file that exists, unless ``overwrite``)."""
     from ..export import write_new
-    from ..formats import registry
-    from ..formats._source import Source
-    from ..formats.base import ModelDocument
 
     target = target_format(format)
-    writer = _writer(target)
+    fmt = source_format(doc)
+    usable = _usable(fmt, target)
     stem = os.path.splitext(
         os.path.basename(getattr(doc, "name", None) or getattr(doc, "path", None) or "model")
     )[0]
-    fmt = doc.format if isinstance(doc, ModelDocument) else registry.SOLIDWORKS
-    if fmt in writer.reads:
-        source = getattr(doc, "source", None)
-        if not isinstance(source, Source):  # pragma: no cover - every model document has one
-            raise UnsupportedOperationError("the document's bytes cannot be read")
-        data = source.read_all(doc.limits.whole_read_bytes, "whole_read_bytes")
-    elif fmt in (registry.SOLIDWORKS, "parasolid"):
-        data, fmt = _source_step(doc, stem), "step"
-    else:
-        spec = registry.FORMATS.get(fmt)
-        raise UnsupportedOperationError(
-            f"{spec.name if spec else fmt} files cannot be converted to {target_name(target)}: "
-            "only IGES, BREP and STEP files, SOLIDWORKS parts and assemblies and Parasolid files can",
-            detail={"rule": "model_file", "value": fmt},
-        )
-    made = writer.convert_bytes(data, fmt, target, name=_product_name(stem))
+    taken, made = _first_that_takes(
+        usable, doc, stem, configuration=configuration, allow_partial=allow_partial
+    )
 
     def write(fh) -> int:
         fh.write(made.data)
         return len(made.data)
 
     path, size = write_new(out, write, overwrite=overwrite)
-    return ConvertResult(path, target, size, writer.name, fmt, dict(made.report))
+    return ConvertResult(
+        path,
+        target,
+        size,
+        taken.hops[-1].backend.name,
+        fmt,
+        dict(made.report),
+        taken.backends,
+        tuple(made.warnings),
+    )
+
+
+def _first_that_takes(usable: list[Route], doc, stem: str, **options: Any) -> tuple[Route, Converted]:
+    """The first route of ``usable`` whose backends take the document, and what it made.
+    A backend that refuses the document itself passes it to the next route; when none is
+    left, the first refusal is raised."""
+    refused: BaseException | None = None
+    for i, r in enumerate(usable):
+        try:
+            return r, _run(r, doc, stem, **options)
+        except (UnsupportedOperationError, NotRepresentableError) as exc:
+            refused = refused or exc
+            if i + 1 < len(usable):
+                continue
+            if refused is exc:
+                raise
+            raise refused from exc
+    raise AssertionError("no route to run")  # pragma: no cover - _usable never returns none
+
+
+def _run(r: Route, doc, stem: str, **options: Any) -> Converted:
+    first = r.hops[0]
+    made = first.backend.convert_document(doc, first.source, first.target, name=stem, **options)
+    warnings = list(made.warnings)
+    for hop in r.hops[1:]:
+        made = hop.backend.convert_bytes(made.data, hop.source, hop.target, name=_product_name(stem))
+        warnings += made.warnings
+    return replace(made, warnings=tuple(warnings))
 
 
 def _product_name(stem: str) -> str | None:
@@ -216,17 +411,50 @@ def target_name(format_id: str) -> str:
     return {"iges": "IGES", "occt_brep": "BREP", "step": "STEP"}.get(format_id, format_id)
 
 
+def format_name(format_id: str) -> str:
+    """The registry's name of ``format_id`` (``SOLIDWORKS``, ``Parasolid``, ``ACIS``...)."""
+    from ..formats import registry
+
+    spec = registry.FORMATS.get(format_id)
+    return spec.name if spec is not None else format_id
+
+
+def names(format_ids) -> str:
+    """The formats ``format_ids`` named in a sentence: ``SOLIDWORKS, Parasolid and STEP``."""
+    ids = sorted(set(format_ids), key=lambda f: (_NAMED.index(f) if f in _NAMED else len(_NAMED), f))
+    said = [format_name(f) for f in ids]
+    return ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
+
+
+def made_by(backend_name: str) -> str:
+    """How a message says the backend ``backend_name`` made a file."""
+    return MADE_BY.get(backend_name, f"through the {backend_name} backend")
+
+
 __all__ = [
     "EXTENSIONS",
     "MIME_TYPES",
+    "NATIVE",
+    "ORDER",
     "TARGETS",
+    "VIA",
     "Backend",
     "ConvertResult",
     "Converted",
+    "Hop",
+    "Route",
     "backend",
     "backends",
     "convert",
     "convert_document",
+    "format_name",
+    "made_by",
+    "names",
+    "reader",
+    "route",
+    "routes",
+    "source_format",
+    "sources",
     "target_format",
     "target_name",
     "unavailable",
