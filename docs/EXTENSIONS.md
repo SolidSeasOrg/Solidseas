@@ -187,7 +187,10 @@ mesh children are Python worker processes of another kind and keep their own run
 - The core build (`scripts/build-viewer.ps1 -WithExtensions`) runs it first and carries
   `accepted.json` inside the viewer, so a viewer accepts the packages of its own release and no
   others. The bridge is no longer copied beside the viewer: it ships in the CAD Bridge
-  package (`-WithBridge` still builds the old layout, which the viewer still finds).
+  package, and the packaged viewer runs no other bridge, neither one beside it, which could
+  be any file downloaded to the same folder, nor one `SOLIDSEAS_SWBRIDGE` names. A source
+  checkout still takes `SOLIDSEAS_SWBRIDGE` and `dist\SolidSeas.SwBridge.exe`, which
+  `-WithBridge` still builds.
 - A release publishes the core executable, one zip per extension and `SHA256SUMS.txt`.
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
@@ -203,7 +206,8 @@ to the Extensions page; the variables still override, so today's Claude settings
 `SolidSeas.SwBridge.exe`, small but useful only where SOLIDWORKS is installed: it drives the
 person's own licensed SOLIDWORKS through its published API. Off, the assistant shows no session
 picker or Automatic mode and the MCP server no tools for SOLIDWORKS parts; the assistant still drafts code. On,
-the Extensions page reports the SOLIDWORKS it finds.
+the Extensions page reports the SOLIDWORKS it finds. The packaged viewer runs only the
+package's bridge, checked as every helper is (section 8).
 
 **Video export** (packaged). The core plays the explode and the collapse. The extension adds
 Save Animation: length, size, frame rate, a camera circling the model with optional pan and

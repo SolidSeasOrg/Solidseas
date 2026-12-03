@@ -1004,16 +1004,19 @@ def solidworks_bridge(
 ) -> tuple[str | None, str | None]:
     """Where the bridge program the app may use is, and why there is none when there is
     not: (path, None) or (None, reason). Nothing while an administrator's policy leaves the
-    CAD Bridge off. Otherwise, in order: ``SOLIDSEAS_SWBRIDGE`` (a developer's build); the
-    CAD Bridge package when it is added (only while it is on, and only while each of its
-    files is the one it was added with, as for every helper); a bridge beside the viewer or
-    in a source checkout's ``dist`` (the layout before the bridge became a package)."""
+    CAD Bridge off. The packaged viewer runs only the CAD Bridge package's bridge, when it is
+    added, only while it is on, and only while each of its files is the one it was added
+    with, as for every helper: never a program beside the viewer, which could be any file
+    downloaded beside it, or one an environment variable names. A source checkout looks, in
+    order, at ``SOLIDSEAS_SWBRIDGE`` (a developer's build), the package, and its ``dist``
+    folder (:func:`solidseas.swapi.bridge.find_bridge`)."""
     from solidseas.swapi.bridge import ENV_BRIDGE, EXE_NAME, find_bridge
 
     pol = pol if pol is not None else policy.current()
     if not policy.extension_allowed(pol, BRIDGE):
         return None, "Set by your administrator: the CAD Bridge is off."
-    if os.environ.get(ENV_BRIDGE):
+    frozen = bool(getattr(sys, "frozen", False))
+    if not frozen and os.environ.get(ENV_BRIDGE):
         return os.environ[ENV_BRIDGE], None
     state = state if state is not None else read_state()
     added = _added(BRIDGE, root)
@@ -1024,13 +1027,13 @@ def solidworks_bridge(
         if changed is not None:
             return None, _changed_message(changed, _known(BRIDGE).name) + "."
         return os.path.join(added[0], EXE_NAME), None
+    not_added = "The CAD Bridge is not added: get its package and add it in Tools > Extensions"
+    if frozen:
+        return None, not_added + "."
     found = find_bridge()
     if found is not None and found.is_file():
         return str(found), None
-    return None, (
-        f"The CAD Bridge is not added: get its package and add it in Tools > Extensions "
-        f"({EXE_NAME} was not found)."
-    )
+    return None, f"{not_added} ({EXE_NAME} was not found)."
 
 
 def remove_package(extension_id: str, *, root: str | None = None) -> bool:

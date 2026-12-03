@@ -441,6 +441,47 @@ def test_the_solidworks_bridge_comes_from_the_bridge_s_package_while_it_is_on(tm
     assert path is None and "not the file it was added with" in why
 
 
+def test_a_packaged_viewer_runs_only_the_bridge_its_package_brought(tmp_path, monkeypatch):
+    """A viewer run from a Downloads folder must not start a SolidSeas.SwBridge.exe that was
+    put beside it, or one an environment variable names: in a frozen build the bridge
+    comes from the CAD Bridge package alone, checked as every helper is. A source checkout
+    keeps SOLIDSEAS_SWBRIDGE and its dist folder."""
+    import sys
+
+    from solidseas.swapi import bridge
+    from solidseas_app.extensions import package
+
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    planted = downloads / "SolidSeas.SwBridge.exe"
+    planted.write_bytes(b"MZ not the bridge")
+    monkeypatch.delenv(bridge.ENV_BRIDGE, raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(downloads / "SolidSeasViewer.exe"))
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_MEI5678"), raising=False)
+    assert bridge.find_bridge() == planted.resolve()  # the library's lookup would find it
+    root, free = str(tmp_path / "extensions"), policy.Policy()
+    on = X.ExtensionState(frozenset({"cad-bridge"}))
+    path, why = X.solidworks_bridge(on, pol=free, root=root)
+    assert path is None and "not added" in why
+    monkeypatch.setenv(bridge.ENV_BRIDGE, str(planted))
+    path, why = X.solidworks_bridge(on, pol=free, root=root)
+    assert path is None and "not added" in why
+    # with its package added and on, that package's bridge is the one
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    (folder / "SolidSeas.SwBridge.exe").write_bytes(b"MZ")
+    pkg = package.build_package("cad-bridge", str(folder), str(tmp_path / "out"))
+    X.add_package(X.check_package(pkg, accepted=_accept(Path(pkg), "cad-bridge")), root=root)
+    assert X.solidworks_bridge(on, pol=free, root=root) == (
+        os.path.join(root, "cad-bridge", "SolidSeas.SwBridge.exe"),
+        None,
+    )
+    # a source checkout still takes a developer's build
+    monkeypatch.setattr(sys, "frozen", False)
+    assert X.solidworks_bridge(X.ExtensionState(), pol=free, root=root) == (str(planted), None)
+
+
 def test_an_install_from_before_the_bridge_was_renamed_keeps_working_and_is_migrated(tmp_path, monkeypatch):
     """The extension ``solidworks`` became ``cad-bridge``. Its switch in Extensions.json, an
     administrator's AllowedExtensions, a release's accepted.json and a package added under

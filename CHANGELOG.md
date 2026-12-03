@@ -10,6 +10,7 @@ while the project takes shape.
 
 - Extension helpers (video export, the OCCT backend and SolidCraft) started from the installed viewer get a clean environment, as the slicer that 3D Print starts already does: none of PyInstaller's variables, no folder of the viewer's own on their `PATH`, and Windows' default DLL search order, so a helper never loads the viewer's own Python or Qt libraries in place of its own.
 - The video export package runs only the ffmpeg it carries, whose checksum SolidSeas checks before each start. It used to run whatever program the `SOLIDSEAS_FFMPEG` environment variable named, which any program on the PC could set; that variable now works only from a source checkout.
+- The installed viewer runs only the SOLIDWORKS bridge from the CAD Bridge package you added, checked against the hashes it was added with. It no longer falls back to a `SolidSeas.SwBridge.exe` lying beside `SolidSeasViewer.exe` or named by `SOLIDSEAS_SWBRIDGE`, so a viewer run from a Downloads folder never starts a program that was saved next to it. If you still keep the bridge beside the viewer from an older release, add the CAD Bridge package in Tools > Extensions instead.
 
 ## [0.2.611] - 2026-11-17
 

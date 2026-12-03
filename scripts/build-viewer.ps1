@@ -45,7 +45,8 @@ already downloaded, so it is not downloaded again.
 .PARAMETER WithBridge
 Also build the bridge program beside the viewer, dist\SolidSeas.SwBridge.exe,
 with scripts\build-bridge.ps1 (needs SOLIDWORKS installed): the layout from
-before the CAD Bridge was a package, which the viewer still finds.
+before the CAD Bridge was a package. A source checkout finds the bridge in dist;
+the packaged viewer runs only the CAD Bridge package's bridge, never one beside it.
 
 .EXAMPLE
 scripts\build-viewer.ps1 -Venv .venv
@@ -128,7 +129,7 @@ if ($WithExtensions) {
     "Wrote dist\SHA256SUMS.txt for the viewer and {0} package(s)" -f ($files.Count - 1)
 }
 if ($WithBridge) {
-    # Beside the executable, where the viewer looks for it.
+    # Beside the executable. A source checkout finds the one in dist; the packaged viewer runs only the package's.
     $bridgeFolder = if ($OneFolder) { Join-Path $root "dist\SolidSeasViewer" } else { Join-Path $root "dist" }
     & (Join-Path $PSScriptRoot "build-bridge.ps1") -OutputFolder $bridgeFolder
 }

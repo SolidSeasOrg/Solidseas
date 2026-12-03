@@ -927,7 +927,9 @@ test of the suite only, in no shipped code.
   helper starts only while its extension is on and allowed, and only after its
   files are checked again (`test_a_packaged_extension_s_helper_runs_only_while_on_and_unchanged`,
   `test_the_extension_s_package_and_switch_decide`); the CAD Bridge's program
-  now is too (finding 54). `DisableExtensions` and `AllowedExtensions` are read
+  now is too (finding 54), and the packaged viewer runs no bridge but its
+  package's, never one beside the executable or one `SOLIDSEAS_SWBRIDGE` names
+  (`test_a_packaged_viewer_runs_only_the_bridge_its_package_brought`). `DisableExtensions` and `AllowedExtensions` are read
   at every check, and hold for Add from file (finding 63), for the packages
   beside the viewer, and for the variables a developer sets (findings 53, 62).
 - **Not reviewed here.** The video helper (ffmpeg, from an argument list, on
