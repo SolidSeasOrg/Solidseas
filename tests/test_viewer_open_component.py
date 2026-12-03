@@ -787,9 +787,11 @@ def test_the_self_test_opens_components_and_goes_back(app, tmp_path, monkeypatch
     args = ["--self-test", str(FIXTURES), "--screenshot-dir", str(shots), "--select", O16]
     args += [a for n in opened for a in ("--open-component", n)]
     args += ["--select", "o19_drw_asm.SLDDRW", "--open-component", "Drawing View1"]  # each its own rows
-    assert viewer_app.main(args) == 0
+    code = viewer_app.main(args)
     report = json.loads((shots / "selftest.json").read_text(encoding="utf-8"))
-    assert report["ok"]
+    # what the self-test found, when it fails: the exit code alone does not say
+    assert report["ok"], (report["errors"], [d["errors"] for d in report["documents"]])
+    assert code == 0
     got = [
         (d["name"], c["name"], c["outcome"], c["shown"], c["back"])
         for d in report["documents"]
