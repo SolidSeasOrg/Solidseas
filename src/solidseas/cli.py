@@ -1330,7 +1330,7 @@ def cmd_references(args: argparse.Namespace, doc: Document) -> int:
     code = EXIT_PARTIAL if resolution is not None and resolution.index_partial else EXIT_OK
     if args.json:
         return _emit(args, "references", data, code)
-    if data["children_state"] == "none" and data["sheets"] is None:
+    if data["children_state"] == "none" and data["sheets"] is None and not data["files"]:
         _say(f"no references: the document is a {doc.doc_type or 'document of unknown type'}")
         return EXIT_OK
     if data["configuration"] is not None:
@@ -1338,8 +1338,9 @@ def cmd_references(args: argparse.Namespace, doc: Document) -> int:
     for f in data["files"]:
         counts = "" if f["instances"] is None else f"  {f['instances_in_bom']} in BOM of {f['instances']}"
         where = "" if f["direct"] is not False else "  (inside a sub-assembly)"
+        relation = f"  ({f['relation'].replace('_', ' ')})" if f["relation"] else ""
         embedded = f"  [{f['embedded']}]" if f["embedded"] else ""
-        _say(f"{f['key']:<12}{f['file_name'] or '?'}{counts}{where}{embedded}")
+        _say(f"{f['key']:<12}{f['file_name'] or '?'}{counts}{where}{relation}{embedded}")
         r = f["resolution"]
         if r is not None:
             how = f"{r['rule']}, {r['confidence']} confidence, identity {r['identity']}" if r["rule"] else "-"

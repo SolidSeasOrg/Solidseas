@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- `solidseas references` on a part that uses other files (a base part, a mirrored part, an in-context assembly or an import source) lists them in its text output, with how the part uses each, instead of saying the part has no references. The JSON output already listed them.
+
 ## [0.2.611] - 2026-11-17
 
 ### Changed
