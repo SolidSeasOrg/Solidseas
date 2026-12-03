@@ -198,9 +198,10 @@ mesh children are Python worker processes of another kind and keep their own run
   `packaging/occt/libraries.tsv` does not name with its licence; builds
   `occt_helper.py` with PyInstaller as a one-folder program (a one-file one would unpack
   about 200 MB at every start); checks that the program starts and names Open CASCADE
-  7.9.3; and carries the licences (`THIRD_PARTY_NOTICES.txt` section 3.4) with
-  `occt-build.txt`, which says what the package holds and where its source is. A package
-  built this way stays in `dist\extensions`, so a later build of the others lists it in
+  8.0.1; and carries the licences (`THIRD_PARTY_NOTICES.txt` section 3.4) with
+  `occt-build.txt`, which says what the package holds and where its source is, and
+  `packaging/occt/OCCT-8.0.1-build.patch`, the changes the wheel's build made to Open
+  CASCADE's build files (`docs/OCCT.md` section 4). A package built this way stays in `dist\extensions`, so a later build of the others lists it in
   `accepted.json` too.
 - The core build (`scripts/build-viewer.ps1 -WithExtensions`) runs it first and carries
   `accepted.json` inside the viewer, so a viewer accepts the packages of its own release and no

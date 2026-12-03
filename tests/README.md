@@ -41,6 +41,8 @@ The wheel also installs VTK (about 330 MB with OCCT itself). The tests were
 measured with `cadquery-ocp` 7.9.3.1.1 (OCCT 7.9.3), and
 `test_the_ocp_version_is_the_pinned_one` fails on any other version until
 `PINNED` in `occt_support.py` is moved, after the tiers pass with the new one.
+The OCCT backend package is pinned apart, in `requirements/occt-helper.txt`
+(OCP 8.0.1.1, OCCT 8.0.1): moving one does not move the other.
 
 ### Running it
 

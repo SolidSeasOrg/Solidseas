@@ -21,6 +21,7 @@ while the project takes shape.
 ### Changed
 
 - Every release carries the source of the Qt and Qt for Python that SolidSeas bundles and, with the video export package, of its FFmpeg, as their LGPL licence asks. The release build now stops before building anything when one of those archives is not attached, and `scripts/check-release-assets.py` checks a release's files before it is published.
+- The OCCT backend package is built with Open CASCADE Technology 8.0.1, through OCP 8.0.1.1 from the `cadquery-ocp-novtk` 8.0.1.1.0 wheel, instead of 7.9.3. It carries `OCCT-8.0.1-build.patch` with its licences: that wheel's build changed two of Open CASCADE's build files, and the LGPL asks for those changes with the program. No release offers the package yet.
 
 ### Fixed
 

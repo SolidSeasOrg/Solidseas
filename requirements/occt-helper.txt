@@ -1,14 +1,15 @@
 # What the OCCT backend's helper is built with, beside PyInstaller from build-windows.txt:
 # OCP from the cadquery-ocp-novtk wheel (no VTK), pinned by its SHA-256 for each CPython it
-# is built for on 64-bit Windows. scripts/build-extensions.ps1 installs it with
+# is built for on 64-bit Windows (3.11 to 3.14; there is none for 3.10).
+# scripts/build-extensions.ps1 installs it with
 # pip install --require-hashes --no-deps --only-binary :all: --target <folder>.
-# A new OCP is taken by changing the version and every hash together, and the oracle's pin
-# (tests/occt_support.py PINNED) with them.
-cadquery-ocp-novtk==7.9.3.1.1 \
-    --hash=sha256:3390be6d8199a50b01ae0137a60f56d0cfecd8753dbee08532bbbeb8b7169682 \
-    --hash=sha256:46ca650c78372a05d91db79c66a4f28d5cd7ec674f5347ddbf94e927ef6e4090 \
-    --hash=sha256:5d22339cdaac64c396f0658de8728915acfac9b868406f0078e52f50a3c25c65 \
-    --hash=sha256:db50a67cb2a0976200526aa12d2ca5ca331d2e8b27f9c7f2ba688aa8d624af23 \
-    --hash=sha256:eabb9e4eceb4d44b1555981aec8821c3b133300ed4a3929e4fea4510b6737cd5
-cadquery-ocp-proxy==7.9.3.1.1 \
-    --hash=sha256:ca4164ec4b54956d9fc3e68c67d555b5486cb963c2f71e18df005ba16b921c91
+# A new OCP is taken by changing the version and every hash together, with the versions the
+# package's notices name (docs/OCCT.md section 4). The oracle's pin (tests/occt_support.py
+# PINNED) moves on its own, once the tiers pass with the new OCP (tests/README.md).
+cadquery-ocp-novtk==8.0.1.1.0 \
+    --hash=sha256:246d595018e84642beaa77296bbaf0aa36257843895344f1387b6b956bb274f9 \
+    --hash=sha256:7dec43cd08a4600d970ee60a358a4c4e0f88a64261ac38e5fe55a29704f18f81 \
+    --hash=sha256:af3ecbeaf28ee4df17a07c8a3b88e3009bb820c7f4c7d7d1732745d064c96781 \
+    --hash=sha256:e2010a034a90eea87f4c22b5c4dd018afb1a76eb711045399266f0ad9d23f9a9
+cadquery-ocp-proxy==8.0.1.1.0 \
+    --hash=sha256:98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd

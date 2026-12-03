@@ -1,13 +1,13 @@
-Third-party libraries in the cadquery-ocp-novtk 7.9.3.1.1 wheel for Windows
+Third-party libraries in the cadquery-ocp-novtk 8.0.1.1.0 wheel for Windows
 ===========================================================================
 
 The OCCT backend package (occt-<version>.zip) carries OCP, the Python bindings of Open
-CASCADE Technology, from the cadquery-ocp-novtk 7.9.3.1.1 wheel for 64-bit Windows. Besides
+CASCADE Technology, from the cadquery-ocp-novtk 8.0.1.1.0 wheel for 64-bit Windows. Besides
 Open CASCADE Technology itself (the TK*.dll libraries, LGPL-2.1 with the Open CASCADE
 exception: LGPL-2.1.txt and OCCT_LGPL_EXCEPTION.txt) and OCP (Apache-2.0: OCP-LICENSE.txt),
 that wheel carries the libraries below, as DLL files of their own in the package's
 _internal\cadquery_ocp_novtk.libs folder. Their names there end in a hash the wheel's
-build adds (TKBin-359f163697df751782d4bb2b7ad6287d.dll), which is left out here.
+build adds (TKBin-53c7d0d9c5dc9ffe626fa308e1100b1c.dll), which is left out here.
 
 Each entry names the DLLs, the component and the licence it is used under, then that
 licence's text as the component's project publishes it. Where a component offers a choice

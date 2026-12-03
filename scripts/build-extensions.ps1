@@ -29,7 +29,9 @@ Each package is a folder built under build\extensions\<id> and zipped by
               does not name with its licence, or when the helper it built does not start and name
               its Open CASCADE. Open CASCADE's LGPL 2.1 and its exception, OCP's Apache License,
               the licences of the wheel's other libraries and -OcctSource, where the exact source
-              of that Open CASCADE, OCP and those libraries is, are carried as its notices.
+              of that Open CASCADE, OCP and those libraries is, are carried as its notices, with
+              packaging\occt\OCCT-8.0.1-build.patch, the changes the wheel's build made to Open
+              CASCADE's build files.
 
 The SOLIDWORKS, video and OCCT packages also carry their licence texts as files, in a
 licenses folder inside the package (THIRD_PARTY_NOTICES.txt says what each package holds).
@@ -60,7 +62,7 @@ given with the program, so the package is not built without it.
 SolidCraft's portable Windows zip of the pinned release, already downloaded.
 
 .PARAMETER OcctSource
-For the OCCT package: where the exact source of Open CASCADE Technology 7.9.3, OCP 7.9.3.1 and
+For the OCCT package: where the exact source of Open CASCADE Technology 8.0.1, OCP 8.0.1.1 and
 the other libraries the OCP wheel carries is, for example the URL of the release that
 publishes it beside the packages. The LGPL asks that it is given with the program, so the
 package is not built without it.
@@ -108,6 +110,14 @@ $solidCraftVersion = '0.11.1'
 $solidCraftSha256 = '6c5e285d3d6ee3bbdaa39de9019b5a36fd894c4a335f92de7193e1340996727d'
 $solidCraftUrl = "https://github.com/bherbruck/solidcraft/releases/download/v$solidCraftVersion/solidcraft-$solidCraftVersion-windows-x64-portable.zip"
 $solidCraftLicences = @('LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt')
+
+# The Open CASCADE and OCP that the wheel requirements\occt-helper.txt pins carries, as the OCCT
+# package's notices name them, and the changes its build made to Open CASCADE's build files.
+# A new OCP is taken by changing these with the pins (docs\OCCT.md section 4).
+$occtVersion = '8.0.1'
+$ocpVersion = '8.0.1.1'
+$ocpWheel = '8.0.1.1.0'
+$occtPatch = 'OCCT-8.0.1-build.patch'
 
 $work = Join-Path $root 'build\extensions'
 $out = Join-Path $root 'dist\extensions'
@@ -293,8 +303,8 @@ try {
         $ready = ('{"id": 1, "op": "shutdown"}' | & (Join-Path $folder 'solidseas-occt.exe') | Out-String)
         $code = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
-        if ($code -ne 0 -or $ready -notmatch '"helper": "occt"' -or $ready -notmatch '"occt": "7\.9\.3"') {
-            throw "solidseas-occt.exe did not start and name Open CASCADE 7.9.3: $ready"
+        if ($code -ne 0 -or $ready -notmatch '"helper": "occt"' -or $ready -notmatch ('"occt": "' + [regex]::Escape($occtVersion) + '"')) {
+            throw "solidseas-occt.exe did not start and name Open CASCADE ${occtVersion}: $ready"
         }
         $wheels = @(Get-ChildItem -LiteralPath $site -Directory -Filter '*.dist-info' | ForEach-Object { $_.Name -replace '\.dist-info$', '' })
         $about = Join-Path $work 'occt-build.txt'
@@ -303,8 +313,8 @@ try {
             'Technology software.',
             '',
             'solidseas-occt.exe is the OCCT backend''s helper, SolidSeas'' own code (Apache-2.0), built by',
-            'PyInstaller with Python and OCP 7.9.3.1, the Python bindings of Open CASCADE Technology 7.9.3,',
-            'from the cadquery-ocp-novtk 7.9.3.1.1 wheel, pinned by its SHA-256 in requirements\occt-helper.txt.',
+            "PyInstaller with Python and OCP $ocpVersion, the Python bindings of Open CASCADE Technology $occtVersion,",
+            "from the cadquery-ocp-novtk $ocpWheel wheel, pinned by its SHA-256 in requirements\occt-helper.txt.",
             '',
             'Open CASCADE Technology (the TK*.dll libraries in _internal\cadquery_ocp_novtk.libs) is used under',
             'the GNU Lesser General Public License version 2.1 with the Open CASCADE exception version 1.0:',
@@ -316,9 +326,13 @@ try {
             'Each of these libraries is a separate file in this package''s folder and can be replaced by',
             'another build of it with the same interface, put in its place.',
             '',
-            ('The exact source of Open CASCADE Technology 7.9.3, OCP 7.9.3.1 and the other libraries: ' + $OcctSource.Trim()),
-            'Open CASCADE Technology: https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V7_9_3',
-            'OCP: https://github.com/CadQuery/OCP/releases/tag/7.9.3.1',
+            "The exact source of Open CASCADE Technology $occtVersion, OCP $ocpVersion and the other libraries: $($OcctSource.Trim())",
+            "Open CASCADE Technology: https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V$($occtVersion -replace '\.', '_')",
+            "OCP: https://github.com/CadQuery/OCP/releases/tag/$ocpVersion",
+            '',
+            "The wheel's build changed two build files of Open CASCADE Technology before it built the libraries,",
+            "and none of their source files: $occtPatch in the licenses folder holds both changes, to apply",
+            'to that source with "git apply". OCP is built from its source with its VTK parts taken out.',
             '',
             ('The wheels this package was built from: ' + ($wheels -join ', '))
         ) | Set-Content -LiteralPath $about -Encoding UTF8
@@ -329,7 +343,7 @@ try {
         # The helper is a PyInstaller program, so it carries Python and PyInstaller's bootloader.
         Copy-Item -LiteralPath (Join-Path $base 'LICENSE.txt') -Destination $pythonLicence -Force
         $licenceTexts = @('LGPL-2.1.txt', 'OCCT_LGPL_EXCEPTION.txt', 'OCP-LICENSE.txt', 'OCP-third-party.txt', 'PyInstaller-COPYING.txt', 'SOURCE.txt') + $pythonParts | ForEach-Object { Join-Path $root "licenses\$_" }
-        Copy-Licences $folder ($ownLicences + $licenceTexts + @($about, $pythonLicence))
+        Copy-Licences $folder ($ownLicences + $licenceTexts + @($about, $pythonLicence, (Join-Path $root "packaging\occt\$occtPatch")))
         $pointer = Join-Path $work 'occt-licences.txt'
         'The licence texts of everything in this package (SolidSeas, Python, PyInstaller, OCP, Open CASCADE Technology and the other libraries the OCP wheel carries) are in its licenses folder; THIRD_PARTY_NOTICES.txt there says what each one covers.' |
             Set-Content -LiteralPath $pointer -Encoding UTF8
