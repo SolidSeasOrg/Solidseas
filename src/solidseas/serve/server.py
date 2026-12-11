@@ -1035,7 +1035,8 @@ class Server:
                 try:
                     if pool is None:
                         pool = self._catalog_pool()
-                    data = cat.scan(pool=pool, cancel=self._catalog_stop)
+                    # the service never writes to a PDM library, so its scans take no automatic snapshots
+                    data = cat.scan(pool=pool, cancel=self._catalog_stop, auto_snapshots=False)
                     self.catalog_scans.append(data)
                     if data["state"] != "cancelled":
                         self._catalog_path = cat.path

@@ -74,7 +74,7 @@ from .checkins import (
     valid_label,
     valid_relative,
 )
-from .settings import Settings, tool_name
+from .settings import AutoSnapshots, Settings, tool_name
 
 VAULT_PARTS = (".solidseas", "vault")
 SETTINGS_NAME = "vault.json"
@@ -412,7 +412,7 @@ class VaultStore(snapstore.SnapshotStore):
 
 
 @contextlib.contextmanager
-def _shard_lock(folder: str, shard: str) -> Iterator[None]:
+def _shard_lock(folder: str, shard: str, busy: Callable[[], BusyError] | None = None) -> Iterator[None]:
     """A short-lived lock of one shard of the store (``locks/<2 hex>.lock``, one for each
     first byte of a record folder's key), so that two programs, or two threads, storing
     the same file at the same instant write one record: the second finds the first's
@@ -425,19 +425,21 @@ def _shard_lock(folder: str, shard: str) -> Iterator[None]:
     A lock still held after :data:`LOCK_WAIT_SECONDS` is ``busy`` (rule
     ``store_locked``) for that file alone; a holder keeps it for a few milliseconds. On
     a file system that offers no locks the store goes on without one, reading the newest
-    record again just before it writes, as it did before."""
+    record again just before it writes, as it did before. ``busy`` makes the error a lock
+    held too long raises (:func:`_store_locked`'s by default)."""
+    busy = busy or _store_locked
     path = os.path.join(folder, f"{shard}.lock")
     wait = LOCK_WAIT_SECONDS
     with _THREAD_LOCKS_GUARD:
         held = _THREAD_LOCKS.setdefault(os.path.normcase(os.path.abspath(path)), threading.Lock())
     deadline = time.monotonic() + wait
     if not held.acquire(timeout=wait):
-        raise _store_locked()
+        raise busy()
     try:
         _refuse_link(path, "a lock file of the vault")
         fd = os.open(path, os.O_RDWR | os.O_CREAT | _O_BINARY | _O_NOFOLLOW | _O_CLOEXEC, 0o600)
         try:
-            locked = _lock_file(fd, deadline)
+            locked = _lock_file(fd, deadline, busy)
             try:
                 yield
             finally:
@@ -457,9 +459,10 @@ def _store_locked() -> BusyError:
     )
 
 
-def _lock_file(fd: int, deadline: float) -> bool:
+def _lock_file(fd: int, deadline: float, busy: Callable[[], BusyError] | None = None) -> bool:
     """Lock the first byte of the open file ``fd``, waiting until ``deadline``
-    (``time.monotonic``): True once locked, False when the file system offers no locks."""
+    (``time.monotonic``): True once locked, False when the file system offers no locks.
+    Past the deadline ``busy()`` (:func:`_store_locked` by default) is raised."""
     delay = 0.002
     while True:
         try:
@@ -477,7 +480,7 @@ def _lock_file(fd: int, deadline: float) -> bool:
             if exc.errno not in _LOCK_HELD:
                 return False
         if time.monotonic() >= deadline:
-            raise _store_locked()
+            raise (busy or _store_locked)()
         time.sleep(delay)
         delay = min(delay * 2, 0.05)
 
@@ -953,6 +956,83 @@ class Vault:
         from .library import Library
 
         return Library(self)
+
+    # ------------------------------------------------------------------ automatic snapshots
+    @property
+    def auto(self):
+        """The automatic snapshots' store (:class:`~solidseas.pdm.autosnap.AutoStore`,
+        ``docs/PDM.md`` 3.1)."""
+        from .autosnap import AutoStore
+
+        store = self.__dict__.get("_auto")
+        if store is None:
+            store = self.__dict__["_auto"] = AutoStore(self.root, self.store)
+        return store
+
+    def history_store(self):
+        """The vault's versions and the automatic snapshots together, read only, as the
+        log, show, diff, restore and the History tab read a file's history
+        (:class:`~solidseas.pdm.autosnap.HistoryStore`)."""
+        from .autosnap import HistoryStore
+
+        return HistoryStore(self.root, self.auto)
+
+    def auto_snapshot(
+        self, paths: str | os.PathLike | list[str | os.PathLike] | None = None, *, trigger: str
+    ):
+        """Take automatic snapshots of the changed tracked files at or below ``paths`` (the
+        library when None) when the settings take them for ``trigger`` (``scan`` or
+        ``save``), then apply the retention rule (:func:`~solidseas.pdm.autosnap.take`)."""
+        from .autosnap import take
+
+        if isinstance(paths, (str, os.PathLike)):
+            paths = [paths]
+        return take(self, paths, trigger=trigger)
+
+    def prune(self, *, apply: bool = False, rule=None, plan=None, now=None):
+        """``pdm prune``: the automatic snapshots the retention rule removes, a dry run
+        unless ``apply`` (:func:`~solidseas.pdm.autosnap.prune`)."""
+        from .autosnap import prune
+
+        return prune(self, apply=apply, rule=rule, plan=plan, now=now)
+
+    def auto_snapshots_info(self) -> dict[str, Any]:
+        """The automatic snapshots' setting, how many there are, of how many files, and the
+        bytes their own copies take (:func:`~solidseas.pdm.autosnap.info`)."""
+        from .autosnap import info
+
+        return info(self)
+
+    def set_auto_snapshots(self, rule: AutoSnapshots) -> Vault:
+        """Change ``vault.json``'s ``auto_snapshots`` to ``rule`` and nothing else: every
+        other field, those this version does not know included, is written back as it was.
+        The file is written through a temporary name and a rename, never through a link."""
+        if not isinstance(rule, AutoSnapshots):
+            raise InvalidArgumentError("rule is an AutoSnapshots", detail={"parameter": "auto_snapshots"})
+        path = _settings_path(self.root)
+        self.store._check_root()
+        _refuse_link(path, "the vault's settings file")
+        with open_readonly(path, within=self.root) as fh:
+            data = fh.read(2 << 20)
+        Settings.loads(data)  # the file as it is must hold up
+        obj = json.loads(data.decode("utf-8-sig"))
+        obj["auto_snapshots"] = rule.to_json()
+        out = (json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        new = Settings.loads(out)
+        tmp = os.path.join(self.folder, f".tmp-{secrets.token_hex(8)}")
+        fd = os.open(tmp, _NEW_FILE, 0o644)
+        try:
+            with os.fdopen(fd, "wb") as fh_out:
+                fh_out.write(out)
+                fh_out.flush()
+                os.fsync(fh_out.fileno())
+            os.replace(tmp, path)
+        finally:
+            if os.path.lexists(tmp):
+                os.remove(tmp)
+        snapstore.sync_folder(self.folder)
+        self.settings = new
+        return self
 
     def check(
         self,
@@ -1672,7 +1752,7 @@ class Vault:
             raise InvalidArgumentError("source is vault or git", detail={"parameter": "source"})
         if source == "git":
             return versions.timeline(full, source="git")
-        return versions.timeline(full, source="snapshots", store=self.store)
+        return versions.timeline(full, source="snapshots", store=self.history_store())
 
     def _version_checkins(self, rel: str) -> dict[str, tuple[Checkin | None, list[Checkin]]]:
         """For each version of the file, keyed by its id: the check-in that stored it (the
@@ -1711,6 +1791,7 @@ class Vault:
                 row = _log_row(v.data(), "working" if v.kind == "working" else "vault")
                 if v.kind == "snapshot":
                     row.update(_version_notes(row["subject"], *by_snapshot.get(v.id, (None, []))))
+                    row["automatic"] = v.snapshot.auto if v.snapshot is not None else None
                 entries.append(row)
         git = None
         repo = gitrepo.find_repository(full)
@@ -1764,6 +1845,7 @@ class Vault:
                 notes = _version_notes(vdata["subject"], *self._version_checkins(rel).get(v.id, (None, [])))
             else:
                 notes = {"note": vdata["subject"], "stored_by": None, "labels": [], "checkins": []}
+            notes["automatic"] = v.snapshot.auto if v.kind == "snapshot" and v.snapshot is not None else None
             with Side(data, os.path.basename(full)) as side:
                 summary = side.summary
                 return {
@@ -1805,7 +1887,13 @@ class Vault:
                 full, older, newer, source="git", measure=measure, max_seconds=max_seconds
             )
         return versions.compare(
-            full, older, newer, source="snapshots", store=self.store, measure=measure, max_seconds=max_seconds
+            full,
+            older,
+            newer,
+            source="snapshots",
+            store=self.history_store(),
+            measure=measure,
+            max_seconds=max_seconds,
         )
 
     # ------------------------------------------------------------------ restore
@@ -1956,6 +2044,7 @@ def _log_row(v: dict[str, Any], source: str) -> dict[str, Any]:
         "sha256": v["sha256"],
         "available": v["available"],
         "note": v["subject"],
+        "automatic": None,
         "stored_by": None,
         "labels": [],
         "checkins": [],
