@@ -841,10 +841,11 @@ class MainWindow(QMainWindow):
             self._widen_projects()
 
     def _widen_projects(self) -> None:
-        """Give the Projects view room for its names: the left pane grows to fit the
-        longest name listed (at least about 40 characters, two fifths of the window at
-        most), taken from the details panel first, then the list. It never shrinks here:
-        a width the user dragged wider stays."""
+        """Give the Projects view room for its names: the left pane grows to fit all but
+        the longest few names listed (:meth:`.pdmprojects.ProjectsPane.wanted_width`; at
+        least about 40 characters, two fifths of the window at most), taken from the
+        details panel first, then the list. It never shrinks here: a width the user
+        dragged wider stays."""
         sizes = self.split.sizes()
         if len(sizes) != 3 or not sum(sizes):
             return

@@ -1074,6 +1074,31 @@ def test_the_projects_view_widens_to_its_longest_name(app, window, tmp_path):
 
 
 @needs_qt
+def test_one_very_long_project_name_does_not_set_the_pane_width(app, window, tmp_path):
+    w = window
+    w.resize(1400, w.height())
+    cad = library(tmp_path)
+    for n in range(30):
+        (cad / "Jobs" / f"Job {n:04d}").mkdir()
+    long = "A customer with a very long name - its contact - a job with a long title too"
+    (cad / "Jobs" / long).mkdir()
+    _open(app, w, cad)
+    w.set_pane("projects")
+    _wait(app, lambda: w.projects.loaded and len(w.projects.rows) == 32)
+    app.processEvents()
+    from PySide6.QtGui import QFont, QFontMetrics
+
+    font = QFont(w.projects.list.font())
+    font.setBold(True)
+    fm = QFontMetrics(font)
+    assert w.projects.wanted_width() < fm.horizontalAdvance(long)  # it ends in an ellipsis
+    assert w.projects.wanted_width() > fm.horizontalAdvance("Job 0000")
+    items = [w.projects.list.item(i) for i in range(w.projects.list.count())]
+    tips = {item.text(): item.toolTip() for item in items}
+    assert long in tips[long]  # and shows in full in its tooltip
+
+
+@needs_qt
 def test_the_projects_view_outside_a_library_says_so(app, window, tmp_path):
     w = window
     cad = library(tmp_path, make=False)

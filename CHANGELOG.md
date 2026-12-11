@@ -15,6 +15,7 @@ while the project takes shape.
 
 ### Changed
 
+- The Projects view widens to fit nearly all project names, not the longest one, so one very long name no longer squeezes the details panel. The few longer names end in "..." and show in full when you point at them.
 - The viewer starts the worker processes that read a folder's SOLIDWORKS documents just after its window opens, without making the window wait for them, so the first folder you open shows its first thumbnails sooner. On a test folder of 950 documents the first thumbnail came 0.15 to 0.35 s after the listing started instead of 0.6 to 0.7 s.
 - The History tab shows each version's preview image beside it in the list. Previews are read for the versions in view, a few at a time, and filled in as you scroll, so a file with hundreds of versions lists at once; choosing a version whose preview is already shown shows it larger at once. Choosing another version no longer waits for the comparison of the one chosen before.
 - Editing a drawing is quicker on a crowded sheet. Each edit lays the sheet out again, and on a plate with 200 hole locations removing one dimension took 0.38 s and now takes 0.23 s, because placing a leader now looks only at the kinds of line and text it has to keep clear of. Every drawing comes out exactly as before.

@@ -332,8 +332,9 @@ section (such as Projects or Customers), when it was last worked on and, when
 there are any, how many of its files have changes not checked in. "Last worked
 on" is the newest change to one of the project's CAD files. A check-in does not
 count, so checking in the whole library does not make every project look recent.
-The project you have open is highlighted, and the pane widens to fit the names
-when you switch to it.
+The project you have open is highlighted, and the pane widens to fit nearly all
+the names when you switch to it. The few longest names end in "..." and show in
+full when you point at them.
 
 Projects in archive sections are left out unless you tick **Show archived**; a
 search always looks in them too, and shows them greyed.
