@@ -133,6 +133,11 @@ REASONS = {
     "max_brep_seconds": "the time limit on tessellating parts' bodies was reached",
 }
 NO_MESH_NOR_BODIES = "its document stores neither a display mesh nor B-rep bodies"
+# Why an instance is left out on purpose (DisplayGeometry.left_out), not for want of a mesh.
+LEFT_OUT_REASONS = {
+    "hidden": "it is hidden in the assembly",
+    "left_out": "the caller left it out",
+}
 
 
 def _matrix(placement: Placement) -> tuple[float, ...]:
@@ -259,16 +264,41 @@ class ExpandedSubassembly:
 
 
 @dataclass(frozen=True)
+class ComponentInfo:
+    """What :func:`display_geometry` tells its ``leave_out`` of an instance before it
+    reads anything of it: its ``id`` from the top, its ``name`` in the tree with its
+    number (``bracket-2``) and without (``component``, as the tree stores it), the
+    ``file_name`` of its document as the tree stores it, its ``doc_type`` (``part``,
+    ``assembly`` or None), the ``configuration`` it uses, its ``placement`` in the top
+    assembly's frame (None when unreadable) and ``box``, the box its assembly stores
+    for its model in its own coordinates (as :attr:`SkippedInstance.box`). Provisional."""
+
+    id: str
+    name: str
+    component: str | None
+    file_name: str | None
+    doc_type: str | None
+    configuration: str | None
+    placement: Placement | None
+    box: Box | None
+
+
+@dataclass(frozen=True)
 class DisplayGeometry:
     """One assembly configuration, ready to draw. ``counts`` has ``instances`` (the
     component tree's, with the instances of the sub-assemblies expanded from their
     own files), ``parts`` (part instances, drawn or not, and each sub-assembly that
     could not be expanded counted once), ``placed``, ``suppressed``, ``hidden``,
-    ``skipped``, ``meshes``, ``triangles_read`` (over the meshes),
+    ``skipped``, ``left_out`` (instances ``leave_out`` named, a sub-assembly counted
+    once), ``meshes``, ``triangles_read`` (over the meshes),
     ``triangles_drawn`` (over the instances), ``files_opened``, ``bytes_read``
     (display data decoded), ``meshes_tessellated`` (meshes the ``brep`` source made)
     and ``brep_seconds`` (the time it took, a float, the one count that is not a
-    whole number); ``placed + skipped + suppressed + hidden == parts``.
+    whole number); ``placed + skipped + suppressed + hidden + left_out == parts``.
+    ``left_out`` lists what is not drawn on purpose, each a :class:`SkippedInstance`
+    with its placement and stored box: the hidden instances (reason ``hidden``; the
+    highest one hidden, not each part under it) and those ``leave_out`` named (reason
+    ``left_out``, the message its words).
     ``truncated`` names each limit that stopped something. ``files`` are the
     component tree's files, by the file keys the instances name (the files of a
     sub-assembly expanded from its own file are keyed ``<its key>/<the key in its
@@ -295,6 +325,7 @@ class DisplayGeometry:
     resolution: Any = None
     file_failures: dict[str, str] = field(default_factory=dict)
     expanded: tuple[ExpandedSubassembly, ...] = ()
+    left_out: tuple[SkippedInstance, ...] = ()
     # Each mesh's own box, measured once however many instances share the mesh.
     _mesh_boxes: dict[str, Box] = field(default_factory=dict, init=False, repr=False, compare=False)
 
@@ -805,12 +836,16 @@ class _Builder:
         limits,
         brep=None,
         resolve_expanded=False,
+        include_hidden=False,
+        leave_out=None,
     ) -> None:
         self.doc = doc
         self.tree = tree
         self.roots = roots
         self.resolve_options = resolve_options
         self.resolve_expanded = resolve_expanded
+        self.include_hidden = include_hidden
+        self.leave_out = leave_out
         # (id, file key, configuration, tree, placement, shared) of each sub-assembly expanded
         self.expansions: list[tuple] = []
         self.sources = sources
@@ -834,6 +869,7 @@ class _Builder:
                 "suppressed",
                 "hidden",
                 "skipped",
+                "left_out",
                 "meshes",
                 "triangles_read",
                 "triangles_drawn",
@@ -876,6 +912,7 @@ class _Builder:
             self.truncated.append("max_instances" if tree.node_count >= self.max_instances else "max_depth")
         placed: list[PlacedInstance] = []
         skipped: list[SkippedInstance] = []
+        left_out: list[SkippedInstance] = []
         top = self.top
         stack = [
             _Item(
@@ -897,7 +934,16 @@ class _Builder:
                 it = stack.pop()
                 node, ctx = it.node, it.ctx
                 sup = it.sup or node.suppressed
-                hid = it.hid or node.hidden
+                hid = (it.hid or node.hidden) and not self.include_hidden
+                if not sup and not hid and self.leave_out is not None:
+                    gone = self._leave_out(it)
+                    if gone is not None:  # not read, nor anything under it
+                        left_out.append(gone)
+                        self.counts["parts"] += 1
+                        self.counts["left_out"] += 1
+                        continue
+                if not sup and hid and not it.hid:  # the highest hidden instance, once
+                    left_out.append(self._left(it, "hidden", LEFT_OUT_REASONS["hidden"]))
                 if node.children:
                     self._push(stack, it, ctx, node.children, sup, hid)
                     continue
@@ -980,7 +1026,41 @@ class _Builder:
                 ExpandedSubassembly(ident, key, cfg, sub, place, shared.resolution)
                 for ident, key, cfg, sub, place, shared in self.expansions
             ),
+            left_out=tuple(left_out),
         )
+
+    def _left(self, it: _Item, reason: str, message: str, box: Box | None = None) -> SkippedInstance:
+        node, ctx = it.node, it.ctx
+        return SkippedInstance(
+            ctx.id_prefix + node.id,
+            node.name,
+            ctx.key(node.file),
+            reason,
+            message,
+            None,
+            it.place,
+            box if box is not None else self._box(ctx, node),
+        )
+
+    def _leave_out(self, it: _Item) -> SkippedInstance | None:
+        """Ask ``leave_out`` about ``it``: None to go on, else the record of it left out."""
+        node, ctx = it.node, it.ctx
+        f = ctx.tree.files.get(node.file) if node.file is not None else None
+        box = self._box(ctx, node)
+        info = ComponentInfo(
+            ctx.id_prefix + node.id,
+            node.name,
+            node.component,
+            f.file_name if f is not None else None,
+            node.doc_type,
+            node.configuration,
+            it.place,
+            box,
+        )
+        why = self.leave_out(info)
+        if why is None:
+            return None
+        return self._left(it, "left_out", str(why) or LEFT_OUT_REASONS["left_out"], box)
 
     def _push(self, stack: list, it: _Item, ctx: _Ctx, children, sup: bool, hid: bool) -> None:
         """Put ``children`` (of ``it``'s node, from ``ctx``'s tree) on the stack. The top
@@ -1859,6 +1939,8 @@ def display_geometry(
     keep_welded: bool = False,
     brep_cache=None,
     resolve_expanded: bool = False,
+    include_hidden: bool = False,
+    leave_out: Callable[[ComponentInfo], str | None] | None = None,
 ) -> DisplayGeometry | None:
     """The display geometry of one configuration of the assembly ``doc``, or None for a
     part or a drawing. Provisional (``docs/API.md`` section 3.14).
@@ -1911,6 +1993,17 @@ def display_geometry(
     every one when it is expanded, even where no file of it is read for a mesh, so a
     component list can say where each of its files is; its identity reads count as
     files opened, as every resolution's do.
+
+    Hidden instances are not drawn, as SOLIDWORKS does not draw them: each part under one
+    counts in ``hidden``, and the highest one hidden is listed in ``left_out``. With
+    ``include_hidden`` (provisional) they are drawn as any other. ``leave_out``
+    (provisional) is called with a :class:`ComponentInfo` for every instance that would
+    be drawn, a sub-assembly before anything in it, and returns None to go on or a few
+    words saying why not: the instance, and for a sub-assembly everything in it, is then
+    neither read nor drawn, counts once in ``left_out`` and is listed in ``left_out``
+    with reason ``left_out`` and those words, its placement and its stored box. A
+    sub-assembly left out this way opens no file, so a caller can draw its stored box
+    in its place for the cost of reading the assembly's own tree.
     """
     if brep_cache is not None:
         from .tesscache import TessellationCache
@@ -1919,6 +2012,8 @@ def display_geometry(
             raise InvalidArgumentError(
                 "brep_cache is a solidseas.tesscache.TessellationCache", detail={"parameter": "brep_cache"}
             )
+    if leave_out is not None and not callable(leave_out):
+        raise InvalidArgumentError("leave_out is a function or None", detail={"parameter": "leave_out"})
     if doc.doc_type != "assembly":
         return None
     order = tuple(sources) if not isinstance(sources, str) else (sources,)
@@ -1953,6 +2048,8 @@ def display_geometry(
         limits=limits,
         brep=brep,
         resolve_expanded=bool(resolve_expanded),
+        include_hidden=bool(include_hidden),
+        leave_out=leave_out,
     )
     return builder.run()
 
@@ -1964,9 +2061,11 @@ __all__ = [
     "DEFAULT_MAX_INSTANCES",
     "DEFAULT_MAX_TRIANGLES",
     "DEFAULT_MAX_TRIANGLES_DRAWN",
+    "LEFT_OUT_REASONS",
     "REASONS",
     "SOURCES",
     "Box",
+    "ComponentInfo",
     "DisplayGeometry",
     "ExpandedSubassembly",
     "MeshSource",

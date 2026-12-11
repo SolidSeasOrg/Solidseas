@@ -217,6 +217,7 @@ def test_one_mesh_serves_every_instance_of_a_file():
         "suppressed": 1,
         "hidden": 0,
         "skipped": 0,
+        "left_out": 0,
         "meshes": 6,
         "triangles_read": 72,
         "triangles_drawn": 144,

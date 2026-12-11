@@ -1543,6 +1543,8 @@ def display_geometry(
     keep_welded=False,                # brep meshes also carry their shared-vertex triangles
     brep_cache=None,                  # a TessellationCache: parts' tessellations kept between calls
     resolve_expanded=False,           # resolve the files of every sub-assembly expanded from its own file
+    include_hidden=False,             # draw hidden instances too
+    leave_out=None,                   # a function naming instances to leave out unread (below)
 ) -> DisplayGeometry | None
 ```
 
@@ -1553,7 +1555,23 @@ or a drawing gives None.
   it (3.8). An instance is drawn when it is a part (or a sub-assembly whose
   components cannot be listed, which is then skipped with a reason), neither it
   nor a parent is suppressed, and neither it nor a parent is hidden as 3.9
-  reads `hidden`. Suppressed and hidden instances are counted, not listed.
+  reads `hidden`. Suppressed instances are counted, not listed; hidden ones
+  are counted, and the highest hidden instance of each branch is listed in
+  `left_out` (below). With `include_hidden=True` hidden instances are drawn as
+  any other.
+- **Instances left out on purpose** (provisional). `leave_out`, a function, is
+  asked about each instance that is neither suppressed nor hidden, parents
+  first, before anything of it is read: it gets a `ComponentInfo` (`id`,
+  `name` with its number and `component` without, the `file_name` the tree
+  stores, `doc_type` `part`, `assembly` or None, `configuration`, `placement`
+  in the top frame and `box`, its model's stored `swBoundingBox` as
+  `SkippedInstance.box` reads it) and returns None to read it, or a sentence
+  saying why not. An instance it names is neither read nor expanded, nor
+  anything under it, and goes in `left_out` as a `SkippedInstance` with reason
+  `left_out` and that sentence as its message, its placement and stored box
+  filled in. The drawings use it for components excluded by name and for
+  sub-assemblies drawn as a box (`docs/drawings/assemblies.md`).
+  `geometry.LEFT_OUT_REASONS` has the sentences of `hidden` and `left_out`.
 - **Sub-assemblies the tree does not list.** The top assembly's tree normally
   describes every level. A sub-assembly whose components it does not list
   (`children_state` `described` with no children) is expanded from the
@@ -1788,11 +1806,12 @@ or a drawing gives None.
   the stream, and the decoding stops at `max_triangles`. `counts` has
   `instances` (the tree's, and those of the sub-assemblies expanded from their
   own files), `parts` (part instances, and each sub-assembly that could not be
-  expanded counted once), `placed`, `suppressed`, `hidden`, `skipped`,
+  expanded or was left out counted once), `placed`, `suppressed`, `hidden`,
+  `skipped`, `left_out`,
   `meshes`, `triangles_read`, `triangles_drawn` (each instance's triangles),
   `files_opened`, `bytes_read`, `meshes_tessellated` (meshes the brep source
   made) and `brep_seconds` (a float: the time it took); `placed + skipped +
-  suppressed + hidden` always equals `parts`. `max_brep_seconds` bounds the
+  suppressed + hidden + left_out` always equals `parts`. `max_brep_seconds` bounds the
   brep source's time over the whole call: when it is spent, the parts left
   are skipped as `max_brep_seconds`, and a part's read of its bodies stops
   (above).
