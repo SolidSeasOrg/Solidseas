@@ -82,8 +82,9 @@ _LABELS = {
 # (U+0081, U+008D, U+008F, U+0090, U+009D); Python's codec refuses them. UTF-8 for "с"
 # (Cyrillic es) ends in 0x81, so a UTF-8 name read as cp1252 holds them often.
 _CP1252_HOLES = {0x81, 0x8D, 0x8F, 0x90, 0x9D}
-# Punctuation outside ASCII that names written in Cyrillic or Latin text use.
-_EXTRA = frozenset("№«»–—°")
+# Punctuation outside ASCII that names written in Cyrillic or Latin text use: the numero
+# sign, guillemets, the en and em dash and the degree sign.
+_EXTRA = frozenset("\u2116\u00ab\u00bb\u2013\u2014\u00b0")
 _WINDOWS_FORBIDDEN = frozenset('<>:"/\\|?*')
 _WORD = re.compile(r"[^\W\d_]+")
 STATUSES = ("recovered", "unrecoverable")
@@ -130,7 +131,7 @@ def _allowed(ch: str) -> bool:
 
 def plausible(text: str) -> bool:
     """Whether ``text`` reads as a name: letters (of the Basic Multilingual Plane), ASCII
-    digits, spaces, ASCII punctuation a Windows name may hold and ``№ « » – — °``, every
+    digits, spaces, ASCII punctuation a Windows name may hold and :data:`_EXTRA`, every
     word (a run of letters) of one script, and no ``«`` right after a letter or ``»`` right
     before one."""
     if not text or not all(_allowed(c) for c in text):

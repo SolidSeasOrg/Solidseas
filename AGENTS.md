@@ -150,12 +150,18 @@ Extend the test's allowlists only after reviewing what a regeneration added.
   document.
 - The PDM (`solidseas.pdm`, `docs/PDM.md` section 7) writes only in a library
   the user made with `pdm init`, and there only its own `.solidseas` folder, the
-  file a restore the user asks for puts back, and the library copies (`library
-  add`, `library use`, `library update`, `check --fix`). Each write goes through
-  a temporary name and a rename, never through a link, and never over a file
-  that was not stored as a version first. A copy never replaces a file SolidSeas
-  did not make for that purpose, and nothing edits the paths stored inside a
-  SOLIDWORKS document.
+  file a restore the user asks for puts back, the library copies (`library
+  add`, `library use`, `library update`, `check --fix`), the renames of `pdm
+  rename --apply` and the plan `pdm names --write-plan` writes as a new file.
+  Each write goes through a temporary name and a rename, never through a link,
+  and never over a file that was not stored as a version first. A copy never
+  replaces a file SolidSeas did not make for that purpose. SolidSeas never edits
+  the paths stored inside a SOLIDWORKS document itself: `pdm repath --apply` and
+  `pdm rename --apply` (`docs/PDM.md` section 10) have the user's own SOLIDWORKS
+  change them through the CAD Bridge's `replace_reference`, only for a closed
+  document no SOLIDWORKS has open, after storing it as a version; SolidSeas'
+  reader checks the result and the vault puts the document back when it is not
+  what was asked for.
 - The viewer's Open 3MF and STL Files As They Are setting is off by default.
   Turned on by the user, 3D Print hands a 3MF or STL file the slicer takes to
   the slicer itself, unexported: SolidSeas writes nothing, but the slicer then
