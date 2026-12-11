@@ -47,10 +47,14 @@ def _clip(tri_uv, u_line: float) -> list[tuple[float, float]]:
     generator on the seam or through a boundary sample is found once and never
     counted twice (the bug the prototype hit on o11), merged."""
     intervals = []
+    # each triangle with the span of its u: a line outside it crosses none of its edges
+    spans = [(min(t[0][0], t[1][0], t[2][0]), max(t[0][0], t[1][0], t[2][0]), t) for t in tri_uv]
     for shift in (-TWO_PI, 0.0, TWO_PI):
         for nudge in (-NUDGE, NUDGE):
             uu = u_line + shift + nudge
-            for tri in tri_uv:
+            for lo_u, hi_u, tri in spans:
+                if uu < lo_u or uu > hi_u:
+                    continue
                 hits = []
                 for (u0, v0), (u1, v1) in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
                     if u0 != u1 and min(u0, u1) <= uu <= max(u0, u1):

@@ -24,13 +24,24 @@ first; an entry larger than the bound is not kept, nor a document larger than
 entry what came out, and nothing in between is touched. Entries are shared by every
 call that takes them, so a caller never changes a mesh it was given. One cache may be
 used from several threads.
+
+A drawing tessellates each part body on its own, with the detail its views need
+(:func:`solidseas.drawing.facegraph.from_bodies`), so it keeps one entry a body
+(:class:`CachedBody`): the source stage tells the cache which document and
+configuration each body it read came from (:meth:`TessellationCache.note_bodies`), and
+the model stage keys the body by them, the body's name and the settings
+(:meth:`TessellationCache.body_key`). Drawings made inside :func:`using` take their
+parts from that cache and keep them in it; :mod:`solidseas.tessdisk` keeps the entries
+on disk too, from one run to the next.
 """
 
+import contextlib
+import contextvars
 import hashlib
 import threading
 import weakref
 from collections import OrderedDict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -97,6 +108,33 @@ class CachedTessellation:
         for a in (m.positions, m.normals, m.triangles, *(self.welded or ())):
             n += len(a) * a.itemsize
         return n
+
+
+@dataclass(frozen=True)
+class CachedBody:
+    """A part body's tessellation as a drawing makes it (``detail=True``): the whole
+    :class:`solidseas.tessellate.Tessellation`, which the model stage builds the body's
+    faces and edges from."""
+
+    tessellation: Any
+
+    @property
+    def nbytes(self) -> int:
+        """Roughly what the entry holds in memory."""
+        return tessellation_nbytes(self.tessellation)
+
+
+def tessellation_nbytes(t) -> int:
+    """Roughly the bytes a :class:`~solidseas.tessellate.Tessellation` holds: its mesh, its
+    detail and its shared vertices (about 140 bytes each, as Python tuples)."""
+    m = t.mesh
+    n = ENTRY_BYTES + FACE_BYTES * len(m.faces)
+    for a in (m.positions, m.normals, m.triangles, t._triangles):
+        n += len(a) * a.itemsize
+    n += 140 * len(t._points)
+    if t.detail is not None:
+        n += t.detail.nbytes() + 200 * len(t.detail.edges)
+    return n
 
 
 def settings_key(
@@ -180,6 +218,9 @@ class TessellationCache:
         # Each open document's digest, read once however many configurations of it are
         # asked for, and forgotten with the document.
         self._digests: weakref.WeakKeyDictionary[Any, str | None] = weakref.WeakKeyDictionary()
+        # Each body read for a drawing (by its transmit): its document's digest, the
+        # configuration and its name, forgotten with the body.
+        self._bodies: weakref.WeakKeyDictionary[Any, tuple] = weakref.WeakKeyDictionary()
         self.hits = self.misses = self.kept = self.dropped = self.refused = 0
 
     def __len__(self) -> int:
@@ -223,22 +264,67 @@ class TessellationCache:
             pass
         return (digest, name, settings)
 
-    def get(self, key: tuple | None, *, whole: bool = False) -> CachedTessellation | None:
-        """The entry under ``key``, now the most recently used; None when there is none,
-        and with ``whole`` when the entry is a plain tessellation's (``warnings`` None),
-        which the ``brep`` source of display geometry makes again."""
+    def note_bodies(self, doc, configuration: str | None, bodies: Iterable[Any]) -> None:
+        """Remember that ``bodies`` (``ParasolidBody`` objects) were read from ``doc`` in
+        ``configuration``, so :meth:`body_key` can key each of them by what its document
+        holds. Nothing is remembered for a document the cache cannot key, and nothing
+        raises for what the document holds."""
+        k = self.key(doc, configuration, ())
+        if k is None:
+            return
+        digest, name, _settings = k
+        with self._lock:
+            for body in bodies:
+                transmit, body_name = getattr(body, "transmit", None), getattr(body, "name", None)
+                if transmit is None or not isinstance(body_name, str):
+                    continue
+                try:
+                    self._bodies[transmit] = (digest, name, body_name)
+                except TypeError:  # a transmit that cannot be referred to weakly: not keyed
+                    pass
+
+    def body_key(self, body, settings: tuple) -> tuple | None:
+        """The key of ``body`` (a ``ParasolidBody``) tessellated on its own with
+        ``settings`` (:func:`settings_key`): ``("body", document digest, configuration,
+        the body's name, settings)``, or None when :meth:`note_bodies` was not told where
+        the body came from."""
+        transmit = getattr(body, "transmit", None)
+        if transmit is None:
+            return None
+        with self._lock:
+            try:
+                found = self._bodies.get(transmit)
+            except TypeError:
+                return None
+        if found is None:
+            return None
+        return ("body", *found, settings)
+
+    def _find(self, key: tuple, whole: bool) -> Any:
+        """The entry under ``key`` in memory, now the most recently used, uncounted; None
+        as :meth:`get` says. The caller holds the lock."""
+        entry = self._entries.get(key)
+        if entry is None or (whole and getattr(entry, "warnings", None) is None):
+            return None
+        self._entries.move_to_end(key)
+        return entry
+
+    def get(self, key: tuple | None, *, whole: bool = False) -> Any:
+        """The entry under ``key`` (a :class:`CachedTessellation`, or a
+        :class:`CachedBody` under a :meth:`body_key`), now the most recently used; None
+        when there is none, and with ``whole`` when the entry is a plain tessellation's
+        (``warnings`` None), which the ``brep`` source of display geometry makes again."""
         if key is None:
             return None
         with self._lock:
-            entry = self._entries.get(key)
-            if entry is None or (whole and entry.warnings is None):
+            entry = self._find(key, whole)
+            if entry is None:
                 self.misses += 1
                 return None
-            self._entries.move_to_end(key)
             self.hits += 1
             return entry
 
-    def put(self, key: tuple | None, entry: CachedTessellation) -> bool:
+    def put(self, key: tuple | None, entry: Any) -> bool:
         """Keep ``entry`` under ``key``, letting the least recently used entries go for
         room; False (and nothing kept) when it alone is larger than the bound."""
         if key is None:
@@ -274,6 +360,7 @@ class TessellationCache:
             self._sizes.clear()
             self._bytes = 0
             self._digests = weakref.WeakKeyDictionary()
+            self._bodies = weakref.WeakKeyDictionary()
 
     def stats(self) -> dict[str, int]:
         """The counts and the size, for a report."""
@@ -290,14 +377,46 @@ class TessellationCache:
             }
 
 
+# The cache drawings made in this context use (:func:`using`); None: none.
+_ACTIVE: contextvars.ContextVar[TessellationCache | None] = contextvars.ContextVar(
+    "tessellation_cache", default=None
+)
+
+
+@contextlib.contextmanager
+def using(cache: TessellationCache | None) -> Iterator[TessellationCache | None]:
+    """Make drawings inside this block take their parts' tessellations from ``cache`` and
+    keep those they make in it (None: no cache, as outside any block). Several drawings
+    made in one block share what each kept, so a part used by several assemblies is
+    tessellated once."""
+    if cache is not None and not isinstance(cache, TessellationCache):
+        raise InvalidArgumentError(
+            "cache is a solidseas.tesscache.TessellationCache", detail={"parameter": "cache"}
+        )
+    token = _ACTIVE.set(cache)
+    try:
+        yield cache
+    finally:
+        _ACTIVE.reset(token)
+
+
+def active() -> TessellationCache | None:
+    """The cache of the innermost :func:`using` block, or None."""
+    return _ACTIVE.get()
+
+
 __all__ = [
     "DEFAULT_MAX_BYTES",
     "DEFAULT_SETTINGS",
     "KEPT_REASONS",
     "MAX_DIGEST_BYTES",
+    "CachedBody",
     "CachedTessellation",
     "TessellationCache",
+    "active",
     "document_digest",
     "keepable",
     "settings_key",
+    "tessellation_nbytes",
+    "using",
 ]

@@ -43,6 +43,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ..errors import InvalidArgumentError, SolidSeasError, UnsupportedOperationError
+from ..tesscache import active as active_cache
 from . import keys, numbers
 from .limits import DEFAULT_LIMITS, DrawingLimits
 from .types import BomLine, DrawingOptions, check_patterns
@@ -275,6 +276,9 @@ def _read_part(
                     else f"its part stores no solid body for configuration {cfg_name!r}"
                 )
                 return out
+            cache = active_cache()  # the model stage keys each body by its document
+            if cache is not None:
+                cache.note_bodies(part, cfg_name, out.bodies)
             signatures: list[str] = []
             for b in out.bodies:
                 topo = Topology(b.transmit)

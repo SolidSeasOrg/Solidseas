@@ -1737,6 +1737,30 @@ or a drawing gives None.
   shared: a caller does not change a mesh it was given. `None`, the default,
   keeps nothing; anything else that is not a `TessellationCache` raises
   `InvalidArgumentError`.
+- **Tessellations kept on disk** (provisional).
+  `solidseas.tessdisk.DiskTessellationCache(folder=None, max_disk_bytes=1 << 30,
+  max_bytes=256 << 20)` is a `TessellationCache` that also keeps each entry in
+  `folder` (default: `tessellations` in SolidSeas' cache folder,
+  `solidseas.catalog.store.cache_dir()`), so another process finds it: give it
+  as `brep_cache` and the next run's call reads the part from there instead of
+  tessellating it. A file is named by the SHA-256 of the entry's key and the
+  SolidSeas version, holds a versioned header with a SHA-256 of what follows,
+  a JSON header and typed arrays, and is checked whole before an entry is built
+  from it (lengths and every index against the file's size and each other;
+  nothing is unpickled). One that fails is deleted and counted in `bad`; one of
+  a newer format is left alone. Writes go through a temporary name and a
+  rename. The folder keeps within `max_disk_bytes`, letting the least recently
+  used files go; an entry larger than that stays in memory alone. A folder
+  that is a link, or that another account owns or may change, is not used
+  (`problem` says why), and the cache keeps working in memory. `stats()` adds
+  `disk_hits`, `written`, `bad`, `evicted` and `errors`.
+- **Drawings and the cache.** `solidseas.tesscache.using(cache)` is a context
+  manager: every drawing made inside it (`pipeline.run`, `make_drawing`) takes
+  its part bodies' tessellations from `cache`, a `TessellationCache` or a
+  `DiskTessellationCache`, and keeps those it makes there, keyed by the part's
+  document digest, the configuration, the body and the tessellation settings.
+  A drawing made with a cache is the drawing made without one. `using(None)`
+  turns a cache off inside an outer block.
 - **One mesh per source.** `meshes` maps a key to a `MeshSource` (`kind`, a
   source name and an open set like every enum here, `file`, `stream`, `path`,
   `nested`, `configuration`, `mesh`, `warnings`; for `subassembly`, `path` and
@@ -6839,7 +6863,7 @@ it.
 | `catalog [FOLDER]` | `--catalog NAME`, `--db FILE` or `--in-project` | `catalog` (provisional) |
 | `catalogs` | | `catalog_list` (provisional) |
 | `clear-index [FOLDER]` | `--all`, `--catalog NAME`, `--db FILE` or `--in-project` | `catalog_cleared` (provisional) |
-| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`, the limits of `--limits FILE`, `--max-bodies`, `--max-instances` and `--max-seconds` among them (`new` on an assembly also takes `--balloon-each PATTERN`, repeatable, `--balloon-style each\|leaders` and `--item-numbers FILE`, `docs/drawings/assemblies.md`); `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
+| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`, the limits of `--limits FILE`, `--max-bodies`, `--max-instances` and `--max-seconds` among them (`new` on an assembly also takes `--balloon-each PATTERN`, repeatable, `--balloon-style each\|leaders` and `--item-numbers FILE`, `docs/drawings/assemblies.md`; `new` keeps parts' tessellations in the tessellation cache in the user's cache folder, which `--no-cache` turns off for the run, `docs/DRAWINGS.md` 8.12); `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |

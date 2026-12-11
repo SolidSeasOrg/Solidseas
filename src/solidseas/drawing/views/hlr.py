@@ -15,6 +15,14 @@ For a view direction ``d`` (from the part toward the viewer):
    rim is still found, and a steep triangle beside an edge cannot hide the points
    its chord passes behind (a sphere's rim seen along its axis).
 
+Each cell keeps its triangles nearest the viewer first, each with its box in the view
+plane and the depth no point of it lies in front of. A query stops at the first
+triangle that lies wholly behind the point, since none after it can be in front, and
+steps over a triangle whose box misses the point. Both bounds are widened past the
+rounding of the barycentric test, so a query answers exactly as testing every
+triangle of its cell would; a triangle too thin for that bound to hold, and a point
+outside the grid, are tested the plain way.
+
 Coordinates out of here are the view plane's (right, up), in metres, before the
 sheet's scale and placement.
 """
@@ -22,6 +30,7 @@ sheet's scale and placement.
 from __future__ import annotations
 
 import math
+import weakref
 from collections.abc import Sequence
 
 from ..facegraph import BrepModel
@@ -32,6 +41,16 @@ STEP_FRACTION = 1 / 400  # of the diagonal, between visibility samples
 BISECT = 12
 OWN_CHORDS = 3.0
 OTHER_FRACTION = 1e-7
+# The bounds a query is cut short by (see the module docstring). ``_ROUNDING`` is four
+# times the unit roundoff of a double; a triangle is culled by its box and depth only
+# when the barycentric test's rounding on it stays under ``_THIN`` of a weight, and the
+# box and depth are then widened by ``_WIDEN`` of the triangle's own extent and
+# ``_ABSOLUTE`` of the largest coordinate, far more than that rounding can move them.
+_ROUNDING = 4.5e-16
+_THIN = 1e-7
+_WIDEN = 1e-5
+_ABSOLUTE = 1e-12
+_ALWAYS = (math.inf, -math.inf, math.inf, -math.inf, math.inf)
 
 
 def dot(a, b) -> float:
@@ -77,40 +96,93 @@ class Occluder:
         n = max(1, int(math.sqrt(max(1, len(self.tris)) / 3.0)))
         self.n = n
         self.cw, self.ch = w / n * (1 + 1e-9), h / n * (1 + 1e-9)
-        self.grid: dict[tuple[int, int], list[int]] = {}
-        for k, (_ti, pa, pb, pc, _a2, _f) in enumerate(self.tris):
-            i0, i1 = self._cell(min(pa[0], pb[0], pc[0]), 0), self._cell(max(pa[0], pb[0], pc[0]), 0)
-            j0, j1 = self._cell(min(pa[1], pb[1], pc[1]), 1), self._cell(max(pa[1], pb[1], pc[1]), 1)
-            for i in range(i0, i1 + 1):
-                for j in range(j0, j1 + 1):
-                    self.grid.setdefault((i, j), []).append(k)
         self.tri_face = model.tri_face
         self.own_tol = OWN_CHORDS * model.chord
         self.other_tol = OTHER_FRACTION * model.diagonal
         self.queries = 0
         self.budget = budget
+        self._bin()
 
     def _cell(self, v: float, axis: int) -> int:
         if axis == 0:
             return min(self.n - 1, max(0, int((v - self.x0) / self.cw)))
         return min(self.n - 1, max(0, int((v - self.y0) / self.ch)))
 
+    def _bin(self) -> None:
+        """Bin the triangles: each cell (``i * n + j``) lists the triangles whose box
+        meets it as ``(depth bound, x0, x1, y0, y1, k)``, the bound furthest in front
+        first. No point of triangle ``k`` that the barycentric test takes lies outside
+        the box or in front of the bound by more than that test's rounding (see the
+        module docstring)."""
+        n, x0, y0, cw, ch = self.n, self.x0, self.y0, self.cw, self.ch
+        ends = (x0, x0 + n * cw, y0, y0 + n * ch)
+        big = max((abs(v) for p in self.p2 for v in p), default=0.0)
+        big = max(big, *(abs(v) for v in ends))
+        pad = _ABSOLUTE * big
+        last = n - 1
+        entries = []
+        for k, (_ti, pa, pb, pc, a2, _f) in enumerate(self.tris):
+            lo_x, hi_x = min(pa[0], pb[0], pc[0]), max(pa[0], pb[0], pc[0])
+            lo_y, hi_y = min(pa[1], pb[1], pc[1]), max(pa[1], pb[1], pc[1])
+            lo_z, hi_z = min(pa[2], pb[2], pc[2]), max(pa[2], pb[2], pc[2])
+            # how far rounding can move a barycentric weight of a point in a cell the
+            # triangle meets: that point is within a cell's width of the box
+            dx, dy = hi_x - lo_x + cw, hi_y - lo_y + ch
+            moved = _ROUNDING * (2.0 * big * (dx + dy) + 4.0 * dx * dy) / abs(a2)
+            front = hi_z + _WIDEN * (hi_z - lo_z) + pad
+            if moved <= _THIN and math.isfinite(front):
+                wx, wy = _WIDEN * (hi_x - lo_x) + pad, _WIDEN * (hi_y - lo_y) + pad
+                entry = (front, lo_x - wx, hi_x + wx, lo_y - wy, hi_y + wy, k)
+            else:
+                entry = (*_ALWAYS, k)  # too thin for the bounds (or not finite): always tested
+            # the cells as _cell finds them; a corner is never left of or below the grid
+            i0, i1 = int((lo_x - x0) / cw), int((hi_x - x0) / cw)
+            j0, j1 = int((lo_y - y0) / ch), int((hi_y - y0) / ch)
+            if i0 < 0 or j0 < 0 or i1 > last or j1 > last:
+                i0, i1 = min(last, max(0, i0)), min(last, max(0, i1))
+                j0, j1 = min(last, max(0, j0)), min(last, max(0, j1))
+            entries.append((entry, i0, i1, j0, j1))
+        entries.sort(key=lambda e: e[0][0], reverse=True)
+        grid: list[list] = [[] for _ in range(n * n)]
+        for entry, i0, i1, j0, j1 in entries:
+            for i in range(i0, i1 + 1):
+                row = i * n
+                for j in range(row + j0, row + j1 + 1):
+                    grid[j].append(entry)
+        self._cells = grid
+
     def hidden(self, x: float, y: float, depth: float, own: frozenset[int]) -> bool:
+        """Whether a triangle whose box meets the point's cell covers the point and lies
+        in front of it by more than the tolerance of its face (an own face's, or any
+        other's)."""
         self.queries += 1
         if self.budget is not None and self.queries > self.budget:
             raise OverflowError("visibility queries")
-        for k in self.grid.get((self._cell(x, 0), self._cell(y, 1)), ()):
-            ti, pa, pb, pc, a2, facing = self.tris[k]
+        u, v = (x - self.x0) / self.cw, (y - self.y0) / self.ch
+        n = self.n
+        culled = 0.0 <= u < n and 0.0 <= v < n
+        if culled:
+            cell = self._cells[int(u) * n + int(v)]
+        else:  # outside the grid, taken to the nearest cell, where the bounds do not hold
+            cell = self._cells[self._cell(x, 0) * n + self._cell(y, 1)]
+        tris, tri_face, own_tol, other_tol = self.tris, self.tri_face, self.own_tol, self.other_tol
+        for front, x0, x1, y0, y1, k in cell:
+            if culled:
+                if front <= depth:
+                    return False  # this triangle and every one after it lie behind the point
+                if x < x0 or x > x1 or y < y0 or y > y1:
+                    continue
+            ti, pa, pb, pc, a2, facing = tris[k]
             w0 = ((pb[0] - x) * (pc[1] - y) - (pb[1] - y) * (pc[0] - x)) / a2
             w1 = ((pc[0] - x) * (pa[1] - y) - (pc[1] - y) * (pa[0] - x)) / a2
             w2 = 1.0 - w0 - w1
             if w0 < -1e-12 or w1 < -1e-12 or w2 < -1e-12:
                 continue
             ahead = w0 * pa[2] + w1 * pb[2] + w2 * pc[2] - depth
-            if self.tri_face[ti] in own:
-                if ahead * facing > self.own_tol:
+            if tri_face[ti] in own:
+                if ahead * facing > own_tol:
                     return True
-            elif ahead > self.other_tol:
+            elif ahead > other_tol:
                 return True
         return False
 
@@ -200,14 +272,30 @@ def circle_snap(curve):
     return snap
 
 
+# The last model's vertex_faces, kept while the model lives: every view of a drawing
+# asks for the same model's.
+_LAST_VERTEX_FACES: tuple = (None, None)
+
+
 def vertex_faces(model: BrepModel) -> dict[tuple[int, int, int], frozenset[int]]:
-    """The faces with a mesh vertex at each point, rounded to 1e-9 m (C4)."""
+    """The faces with a mesh vertex at each point, rounded to 1e-9 m (C4). The model is
+    frozen, so the last one asked for is answered again without working it out: the
+    mapping is shared, and no caller changes it."""
+    global _LAST_VERTEX_FACES
+    ref, found = _LAST_VERTEX_FACES
+    if ref is not None and ref() is model:
+        return found
     out: dict[tuple[int, int, int], set[int]] = {}
     for f in model.faces:
         for v in range(f.vertices[0], f.vertices[1]):
             p = model.points[v]
             out.setdefault((round(p[0] * 1e9), round(p[1] * 1e9), round(p[2] * 1e9)), set()).add(f.index)
-    return {k: frozenset(v) for k, v in out.items()}
+    found = {k: frozenset(v) for k, v in out.items()}
+    try:
+        _LAST_VERTEX_FACES = (weakref.ref(model), found)
+    except TypeError:  # an object that cannot be referred to weakly: not kept
+        pass
+    return found
 
 
 def own_faces_of_edge(edge, at_vertex) -> frozenset[int]:

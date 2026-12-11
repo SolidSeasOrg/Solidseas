@@ -158,8 +158,7 @@ about 480 flat faces, each edge a line on the sheet, where a box has 6.
 ## The model
 
 `facegraph.from_bodies` takes placed bodies: each part body is tessellated once,
-at the chord of the whole assembly (its quality's share of the assembly's
-diagonal, from the parts' boxes placed), and `facegraph.place` moves the model
+at the chord of the whole assembly, and `facegraph.place` moves the model
 for every instance: points, normals, every surface and curve, boxes and
 vertices, with the face and edge signatures and the axis groups worked out again
 in the assembly's frame. A mirrored placement keeps each face's outward normal,
@@ -167,6 +166,14 @@ reverses the triangles' winding and turns each circle's and ellipse's normal
 round, so (u, v) and curve parameters still name the same points. The merged
 model's body `k` is placed body `k`, which the views' runs carry, so a visible
 edge on the sheet is known to belong to its instance.
+
+The assembly's chord is its quality's share of its diagonal (from the parts'
+boxes placed), taken down to the nearest of 1 mm halved any number of times
+(`facegraph.assembly_chord`; never below the tessellator's least chord). It is
+never coarser than the assembly's own share and at most twice as fine, and
+assemblies of about the same size get the same chord, so a screw or printed
+part they share is tessellated once and taken from the tessellation cache for
+the others (`docs/DRAWINGS.md` 8.12).
 
 ## Options, features and views
 
