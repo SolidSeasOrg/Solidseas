@@ -6697,7 +6697,7 @@ it.
 | `catalog [FOLDER]` | `--catalog NAME`, `--db FILE` or `--in-project` | `catalog` (provisional) |
 | `catalogs` | | `catalog_list` (provisional) |
 | `clear-index [FOLDER]` | `--all`, `--catalog NAME`, `--db FILE` or `--in-project` | `catalog_cleared` (provisional) |
-| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`; `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
+| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md` (`new` on an assembly also takes `--balloon-each PATTERN`, repeatable, `--balloon-style each\|leaders` and `--item-numbers FILE`, `docs/drawings/assemblies.md`); `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |

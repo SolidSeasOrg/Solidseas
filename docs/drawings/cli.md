@@ -58,13 +58,17 @@ those of the table in 14:
 | `--isometric-sheet` | the isometric on a sheet of its own after the first, with an assembly's balloons (`view_sheets`, `docs/DRAWINGS.md` 11.7); the summary counts the sheets |
 | `--title`, `--number`, `--part-number`, `--revision`, `--material`, `--finish`, `--drawn-by` | title fields typed by the user (origin `typed`; a material or finish in the Settings' list takes its callout, origin `list`); `--drawn-by` signs DRAWN with today's date, as the wizard's page 2 does. Fields not given come from the part's properties (origin `part`) |
 | `--confirm-threads FILE` | the user's answers for thread candidates (below) |
+| `--balloon-each PATTERN` | an assembly's parts list lines to balloon on every instance, such as `9*A*` or `*SHCS*`: shell-style, case ignored, on the line's file name, part number, description or item number; repeat it for more ([assemblies.md](assemblies.md)). Default: Drawing Settings' |
+| `--balloon-style each\|leaders` | those lines' balloons: one on each instance (`each`), or one in each view with the quantity (`8X`) and a leader to each instance (`leaders`). Default: Drawing Settings', `each` unless changed |
+| `--item-numbers FILE` | a CSV lookup of the company's item numbers (columns File Name or Part Number, Item Number, and optionally Description) for an assembly's parts list; a bad file is refused naming its row. Default: the file Drawing Settings name |
 | `--settings FILE` | Drawing Settings to use instead of the user's |
 | `--out DIR` | the folder to write in; it must exist |
 | `--pdf`, `--dxf` | also write the PRELIMINARY exports |
 | `--allow-source-dir` | allow `--out` to be the part's folder or below it |
 
 A bad value is a usage error (`invalid_argument`, exit 2) naming the option, and
-nothing is written.
+nothing is written. `--balloon-each`, `--balloon-style` and `--item-numbers` are
+for an assembly; on a part they are refused the same way.
 
 **Where files go (12.5, 12.6).** `--out` is checked as the 3D Print file's folder
 is (`document.folder_problem`: no link or junction on the way, no cloud
