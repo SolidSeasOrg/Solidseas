@@ -155,7 +155,9 @@ Extend the test's allowlists only after reviewing what a regeneration added.
   a temporary name and a rename, never through a link, and never over a file
   that was not stored as a version first. A copy never replaces a file SolidSeas
   did not make for that purpose, and nothing edits the paths stored inside a
-  SOLIDWORKS document.
+  SOLIDWORKS document. Its one removal is of automatic snapshots, off by default,
+  by their retention rule (`docs/PDM.md` 3.1): never anything in the vault's
+  store, a file's newest version, or a copy a kept snapshot names.
 - The viewer's Open 3MF and STL Files As They Are setting is off by default.
   Turned on by the user, 3D Print hands a 3MF or STL file the slicer takes to
   the slicer itself, unexported: SolidSeas writes nothing, but the slicer then

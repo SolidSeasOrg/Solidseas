@@ -124,6 +124,45 @@ line every few seconds saying how many files it has stored so far. If it is stop
 part way, or the computer goes off, run it again: it carries on with the files it had
 not stored, and nothing it stored is lost or left half-written.
 
+## Automatic snapshots
+
+A library can keep a copy of each file that changed without you checking it in: at
+each catalog scan, at each save SolidSeas Desktop notices of the file it shows, or
+both. They use disk space in the library's `.solidseas` folder, so the library takes
+none until you turn them on:
+
+```bash
+solidseas pdm auto-snapshots D:\CAD --on
+solidseas pdm auto-snapshots D:\CAD --when save --keep 20 --keep-days 30 --max-size 10240
+solidseas pdm auto-snapshots D:\CAD
+```
+
+The first command turns them on with the defaults: taken at a scan and at a save, the
+10 newest of each file kept, and every one from the last 14 days, within 5,120 MB. The
+second changes when they are taken and the rule; the third shows the setting, how many
+there are and the space they take. `--off` stops taking them and keeps the ones there.
+
+A file is taken only when it differs from both its newest version and its newest
+automatic snapshot, so a scan of an unchanged library writes nothing. An automatic
+snapshot is not a check-in: `status` still lists the file as changed, and you check it
+in as before. `log` lists automatic snapshots among the versions, marked as taken at a
+catalog scan or when a save was noticed, and `show`, `diff` and `restore` take them
+like any version. Their numbers can move down when older ones are removed; their ids
+never change.
+
+The rule removes automatic snapshots only. A version you checked in, one a scan or a
+restore stored, one with a revision or state, and the newest version of each file are
+always kept. To see what the rule would remove now, and the space that frees:
+
+```bash
+solidseas pdm prune D:\CAD
+solidseas pdm prune D:\CAD --apply
+```
+
+Without `--apply` nothing changes. The rule also runs each time automatic snapshots
+are taken. In SolidSeas Desktop, PDM > Automatic Snapshots has the same setting and a
+Prune Now button.
+
 ## A file's history
 
 ```bash
@@ -311,8 +350,9 @@ box, and a click opens the project. See [Projects](viewer.md#projects).
 SolidSeas Desktop has a PDM menu while the opened folder lies in a library: Check
 In (with the note, revision and state, after listing what changed), Changes,
 Check Project, Library of Common Parts, Restore Version, which puts back the
-version chosen on the History tab, and Deleted Files, which lists the files deleted
-from the chosen folder that have versions and puts one back. The History tab lists a library file's
+version chosen on the History tab, Deleted Files, which lists the files deleted
+from the chosen folder that have versions and puts one back, and Automatic
+Snapshots, the setting above. The History tab lists a library file's
 versions, each with the note of the check-in that stored it and its newest revision
 and state; the tip on a version lists every label with its time. Outside a library the menu offers Make This
 Folder a Library, which does what `pdm init` does.
@@ -327,8 +367,10 @@ Library on its right-click menu. See [The PDM menu](viewer.md#the-pdm-menu).
 
 ## What SolidSeas writes
 
-Only the library's own `.solidseas` folder, the file a restore puts back, and the
-copies that `library add`, `library use`, `library update` and `check --fix` make.
+Only the library's own `.solidseas` folder (with the automatic snapshots, when you
+turn them on), the file a restore puts back, and the copies that `library add`,
+`library use`, `library update` and `check --fix` make. The only thing SolidSeas ever
+removes is an automatic snapshot its rule no longer keeps.
 Each file is written under a temporary name and then renamed, never through a link.
 A copy never replaces a file, except that `library update` replaces a copy it made
 itself, after keeping it as a version. SolidSeas never changes the paths stored
