@@ -22,6 +22,9 @@ PDM menu, between Tools and Settings, offers:
   versions of (``Vault.deleted``), whether a check-in recorded them as gone or not. Its
   Restore reads the chosen file's history as the History tab does and puts its newest
   version back through the same confirmation and restore, making a deleted folder again.
+* **Automatic Snapshots...**: whether the library keeps a copy of each changed file at
+  each catalog scan or noticed save, the rule that removes old ones, and Prune Now
+  (:mod:`.autosnap`, which also notices the saves).
 
 Outside a library the menu holds only **Make This Folder a Library...**, which says
 what it creates and asks before calling ``pdm.init`` on the opened folder. The file
@@ -71,7 +74,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import pdmlibrary
+from . import autosnap, pdmlibrary
 from .reading import time_text
 from .wording import error_message, plural, tip
 from .workers import Job
@@ -809,6 +812,8 @@ class PdmController(QObject):
         self.act_restore = action(RESTORE_TEXT, RESTORE_TIP, self.restore_version)
         self.act_deleted = action(DELETED_TEXT, DELETED_TIP, self.show_deleted)
         self.act_make = action(MAKE_TEXT, MAKE_TIP, self.make_library)
+        self.auto = autosnap.AutoSnapshots(self)  # the automatic snapshots' setting and noticed saves
+        self.act_auto = action(autosnap.SETTINGS_TEXT, autosnap.SETTINGS_TIP, self.auto.open_dialog)
         menu = QMenu(MENU_TEXT, window)
         menu.setToolTipsVisible(True)
         for a in (self.act_checkin, self.act_changes, self.act_check, self.act_library):
@@ -817,6 +822,8 @@ class PdmController(QObject):
         menu.addAction(self.act_restore)
         menu.addAction(self.act_deleted)
         menu.addAction(self.act_make)
+        menu.addSeparator()
+        menu.addAction(self.act_auto)
         menu.aboutToShow.connect(self.update_actions)
         window.menuBar().insertMenu(window.settings_menu.menuAction(), menu)
         self.menu = menu
@@ -848,6 +855,7 @@ class PdmController(QObject):
             self.item_files = result.get("items") if ok else None
             self.answered = True
             self.update_actions()
+            self.auto.document_shown(self.auto.watcher.shown)  # the library's setting is known now
             self.looked_up.emit(result)
 
         self._look(lookup_work(folder, None), done)
@@ -879,6 +887,12 @@ class PdmController(QObject):
             self.looked_up.emit(result)
 
         self._look(lookup_work(None, folder), done)
+
+    def document_shown(self, path: str | None) -> None:
+        """The details panel shows the file at ``path`` (None: none, or a component stored
+        inside its assembly): its saves are noticed when the library takes automatic
+        snapshots at a save (:mod:`.autosnap`)."""
+        self.auto.document_shown(path)
 
     def project_known(self, folder: str) -> bool:
         """Whether the lookup has said which project holds ``folder``."""
@@ -939,6 +953,7 @@ class PdmController(QObject):
             self.act_library,
             self.act_restore,
             self.act_deleted,
+            self.act_auto,
         ):
             a.setVisible(inside)
         self.act_make.setVisible(not inside and self.answered)  # only once the lookup says so
@@ -1711,6 +1726,7 @@ class PdmController(QObject):
         window waits for :attr:`pool`; a lookup still running is left to end on its own."""
         self.stopped = True
         self._lookup_generation += 1  # a lookup that still answers changes nothing
+        self.auto.stop()
         for job in list(self._lookup_jobs):
             job.cancel()
         self.pool.clear()

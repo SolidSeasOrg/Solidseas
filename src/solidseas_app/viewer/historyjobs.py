@@ -36,13 +36,14 @@ SIDES = (16, 1024)  # the preview sizes a worker draws, in pixels a side
 
 def history_options(kind: str, library: str | None = None, project: str | None = None) -> dict[str, Any]:
     """The :mod:`solidseas.versions` options that read the history a version of ``kind``
-    belongs to: a library's vault store, a project's store, the user's store, or Git."""
+    belongs to: a library's versions with its automatic snapshots, a project's store,
+    the user's store, or Git."""
     if kind == "vault":
         if not library:
             raise InvalidArgumentError("a library version names its library", detail={"parameter": "library"})
-        from solidseas.pdm import VaultStore
+        from solidseas.pdm import HistoryStore
 
-        return {"source": "snapshots", "store": VaultStore(library)}
+        return {"source": "snapshots", "store": HistoryStore(library)}
     if kind == "snapshot":
         return {"source": "snapshots", "project": project} if project else {"source": "snapshots"}
     if kind == "commit":
