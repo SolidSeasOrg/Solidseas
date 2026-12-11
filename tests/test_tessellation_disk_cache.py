@@ -362,7 +362,9 @@ def test_runs_writing_at_once_leave_only_whole_entries(tmp_path):
                             problems.append("an entry no run wrote")
         except Exception as exc:  # noqa: BLE001 - reported below
             problems.append(repr(exc))
-        if cache.errors or cache.bad:
+        # Windows refuses to rename over a file another run has open: that write is
+        # counted in errors and left to the next run, never a damaged entry
+        if cache.bad or (cache.errors and os.name != "nt"):
             problems.append(cache.stats())
 
     threads = [threading.Thread(target=run, args=(n,)) for n in range(4)]
