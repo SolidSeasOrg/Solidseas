@@ -58,6 +58,7 @@ from ..bomtable import spec_from_json
 from ..errors import DrawingInvalidError, InvalidArgumentError, OutputRefusedError, SldLimitError
 from . import display, numbers, standards, types
 from . import settings as settings_mod
+from .itemnumbers import ItemNumbers
 from .limits import DEFAULT_LIMITS, DrawingLimits
 from .types import (
     Datum,
@@ -143,6 +144,9 @@ OPTION_KEYS = (
     "parts_list",
     "detail",
     "balloons",
+    "balloon_each",
+    "balloon_style",
+    "item_numbers",
     "mode",
     "view_sheets",
 )
@@ -383,6 +387,12 @@ def _options_out(o: DrawingOptions, settings: Any) -> dict:
         out["detail"] = o.detail
     if o.balloons:  # likewise: balloons the user moved, {item: [dx, dy]}
         out["balloons"] = {item: [dx, dy] for item, dx, dy in o.balloons}
+    if o.balloon_each is not None:  # likewise: the lines ballooned on every instance, and how
+        out["balloon_each"] = list(o.balloon_each)
+    if o.balloon_style is not None:
+        out["balloon_style"] = o.balloon_style
+    if o.item_numbers is not None:  # likewise: the item numbers lookup, {heading, rows}
+        out["item_numbers"] = o.item_numbers.to_json()
     if o.mode != "expert":  # likewise: how an Express drawing was started
         out["mode"] = o.mode
     if o.view_sheets:  # likewise: the views put on a sheet after the first, {view: sheet}
@@ -1108,6 +1118,16 @@ class _Reader:
                 self.problem(
                     "options.balloons", "it is not an object of item: [dx, dy]", "they are placed again"
                 )
+        if "balloon_each" in raw:
+            b = raw["balloon_each"]
+            found["balloon_each"] = None if b is None else seq(b)
+        if "balloon_style" in raw:
+            found["balloon_style"] = raw["balloon_style"]
+        if raw.get("item_numbers") is not None:
+            try:
+                found["item_numbers"] = ItemNumbers.from_json(raw["item_numbers"])
+            except InvalidArgumentError as exc:
+                self.problem("options.item_numbers", exc, "the parts list has no item numbers")
         if raw.get("parts_list") is not None:
             try:
                 found["parts_list"] = types.parts_list_text(spec_from_json(raw["parts_list"]))

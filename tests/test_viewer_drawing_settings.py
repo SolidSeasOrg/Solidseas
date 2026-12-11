@@ -46,6 +46,7 @@ PAGE_TITLES = [
     "Materials and Finishes",
     "Default Views",
     "Dimensioning",
+    "Assemblies",
     "Files",
     "Email",
     "Limits",

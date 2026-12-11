@@ -1386,9 +1386,10 @@ class DrawingEditor(QMainWindow):
         self.move_by(owner, dx, dy)
 
     def move_balloon_by(self, item: str, dx: float, dy: float) -> None:
-        """Item ``item``'s balloon dropped ``(dx, dy)`` sheet millimetres (y up) from where
-        it was drawn: ``edit.move_balloon``, its leader following, worked out from the
-        drawing the step starts from."""
+        """The balloon ``item`` names (its item, or ``ITEM@INSTANCE`` for one of an item's
+        several) dropped ``(dx, dy)`` sheet millimetres (y up) from where it was drawn:
+        ``edit.move_balloon``, its leader following, worked out from the drawing the step
+        starts from."""
         if not self.editable:
             self._say(READ_ONLY if self.drawing.status == release.RELEASED else VIEW_ONLY)
             self._show(self.drawing)
@@ -1397,7 +1398,7 @@ class DrawingEditor(QMainWindow):
         def offset(drawing: Any) -> list:
             sheet = drawing.sheet
             drawn = next(
-                (a for a in getattr(sheet, "annotations", ()) if isinstance(a, D.Balloon) and a.item == item),
+                (a for a in getattr(sheet, "annotations", ()) if isinstance(a, D.Balloon) and a.name == item),
                 None,
             )
             if drawn is None or not drawn.leader:

@@ -32,6 +32,7 @@ from .. import display as D
 from .. import standards
 from ..limits import DEFAULT_LIMITS
 from ..plan import Planned
+from ..plan.assembly import balloon_key
 from ..plan.gdt import frame_item
 from ..plan.notes import upper
 from ..plan.values import dim_text
@@ -93,6 +94,29 @@ class LayoutResult:
 def _score(costs: list[float]) -> tuple[int, float]:
     """How a pass of leader items went: how many found no clear place, then how badly."""
     return sum(1 for c in costs if c > 0.0), sum(costs)
+
+
+def _on_circle(a, centre, r: float) -> tuple[float, float]:
+    """Where the line from ``a`` to ``centre`` meets the circle of radius ``r`` round it."""
+    dx, dy = centre[0] - a[0], centre[1] - a[1]
+    n = math.hypot(dx, dy) or 1.0
+    return (centre[0] - dx / n * r, centre[1] - dy / n * r)
+
+
+def _halves(group: list) -> list[list]:
+    """A balloon's leaders (name, point) split in two across the way they spread most,
+    each half with its first point first, the balloon's own in the half that holds it."""
+    xs = [a[0] for _n, a in group]
+    ys = [a[1] for _n, a in group]
+    k = 0 if max(xs) - min(xs) >= max(ys) - min(ys) else 1
+    order = sorted(range(len(group)), key=lambda i: (group[i][1][k], i))
+    half = len(order) // 2
+    parts = [[group[i] for i in order[:half]], [group[i] for i in order[half:]]]
+    for part in parts:
+        if group[0] in part:
+            part.remove(group[0])
+            part.insert(0, group[0])
+    return parts
 
 
 def _natural(text: str) -> tuple:
@@ -676,13 +700,14 @@ class _Run:
 
     def paint_balloons(self) -> None:
         """An assembly's item balloons, in item order (:mod:`.partslist`); one the user
-        moved where they put it (the drawing's ``balloons`` option)."""
-        h = self.h
-        moved = {item: (dx, dy) for item, dx, dy in self.options.balloons}
+        moved where they put it (the drawing's ``balloons`` option, by the balloon's
+        name: its item, or ``ITEM@INSTANCE`` for a line's further balloons). A balloon
+        with a leader to each of several instances goes where every leader is clear
+        (:func:`.partslist.place_group`), its instances split in two where none is."""
+        moved = {name: (dx, dy) for name, dx, dy in self.options.balloons}
         placed: dict[str, list] = {}  # the balloons drawn in each view, for stacking
         for b in sorted(self.plan.balloons, key=lambda b: (_natural(b.item), b.view)):
-            owner = f"balloon-{b.item}"
-            self.steps.add(owner, "balloon")
+            name = b.key or b.item
             spot = None
             for view, _inst, at in ((b.view, b.instance, b.at), *b.others):
                 s = self.arr.slots.get(view)
@@ -690,6 +715,8 @@ class _Run:
                     spot = (view, s, at)
                     break
             if spot is None:
+                owner = f"balloon-{name}"
+                self.steps.add(owner, "balloon")
                 self._unplaced(
                     owner,
                     f"the balloon of item {b.item}, whose views are not on the sheet",
@@ -697,45 +724,98 @@ class _Run:
                 )
                 continue
             view, s, at = spot
-            anchor = s.sheet(at)
-            r = PL.radius(b.item, h)
-            if b.item in moved:  # where the user put it, its leader following
-                centre, end, clear = PL.moved_balloon(
-                    self.index, self.frame.area, anchor, moved[b.item], r, owner, (HARD, VIEW, DIMLINE)
+            group = [(name, s.sheet(at))]
+            group += [(balloon_key(b.item, own), s.sheet(q)) for v, own, q in b.leaders if v == view]
+            self._balloon(b.item, b.view, view, s, group, moved, placed)
+
+    def _balloon(self, item: str, label: str, view: str, s, group: list, moved: dict, placed: dict) -> None:
+        """Item ``item``'s balloon in ``view`` (slot ``s``) with a leader to each point of
+        ``group``, (name, sheet point) with the balloon's own first; ``label`` is the view
+        the plan put it in, which its annotation names."""
+        h = self.h
+        r = PL.radius(item, h)
+        blockers = (HARD, VIEW, DIMLINE)
+        name, anchor = group[0]
+        owner = f"balloon-{name}"
+        self.steps.add(owner, "balloon")
+        anchors = [a for _n, a in group]
+        ends: list = []
+        side = 1
+        if name in moved:  # where the user put it, its leaders following
+            centre, end, clear = PL.moved_balloon(
+                self.index, self.frame.area, anchor, moved[name], r, owner, blockers
+            )
+            ends = [end]
+            if len(group) > 1:
+                side = PL.quantity_side(centre, anchors)
+                q = PL.quantity_box(centre, r, h, PL.quantity_text(len(group)), side)
+                clear = clear and q.inside(self.frame.area) and not self.index.hits(q, blockers, pad=0.5)
+                for a in anchors[1:]:
+                    e = PL.leader_end(a, centre, r)
+                    if e is None or self.index.crosses(a, e, kinds=(HARD, DIMLINE), ignore=owner):
+                        clear = False
+                    ends.append(e if e is not None else _on_circle(a, centre, r))
+            if not clear:
+                self._unplaced(
+                    owner,
+                    f"the balloon of item {item}, where it was moved,",
+                    self.measure and {"step": "balloon", "moved": 1, "room_mm": self._room(view)},
                 )
-                if not clear:
+        elif len(group) > 1:
+            text = PL.quantity_text(len(group))
+            got = PL.place_group(
+                self.index, self.frame.area, s.box, anchors, r, h, text, ANGLES, owner, blockers
+            )
+            if got is None:  # no place has every leader clear: each half has a balloon of its own
+                for half in _halves(group):
+                    self._balloon(item, label, view, s, half, moved, placed)
+                return
+            centre, ends, side = got
+        else:
+            centre, end, clear = PL.place_balloon(
+                self.index, self.frame.area, s.box, anchor, r, ANGLES, owner, blockers
+            )
+            ends = [end]
+            if not clear:  # stacked on a balloon of a part beside it, when one has room
+                stacked = None
+                for partner in placed.get(view, ()):
+                    stacked = PL.stacked_balloon(
+                        self.index, self.frame.area, partner, anchor, r, owner, blockers
+                    )
+                    if stacked is not None:
+                        break
+                if stacked is not None:
+                    centre, ends = stacked, [None]
+                else:
                     self._unplaced(
                         owner,
-                        f"the balloon of item {b.item}, where it was moved,",
-                        self.measure and {"step": "balloon", "moved": 1, "room_mm": self._room(view)},
+                        f"the balloon of item {item}",
+                        self.measure and {"step": "balloon", "room_mm": self._room(view)},
                     )
-            else:
-                centre, end, clear = PL.place_balloon(
-                    self.index, self.frame.area, s.box, anchor, r, ANGLES, owner, (HARD, VIEW, DIMLINE)
-                )
-                if not clear:  # stacked on a balloon of a part beside it, when one has room
-                    stacked = None
-                    for partner in placed.get(view, ()):
-                        stacked = PL.stacked_balloon(
-                            self.index, self.frame.area, partner, anchor, r, owner, (HARD, VIEW, DIMLINE)
-                        )
-                        if stacked is not None:
-                            break
-                    if stacked is not None:
-                        centre, end = stacked, None
-                    else:
-                        self._unplaced(
-                            owner,
-                            f"the balloon of item {b.item}",
-                            self.measure and {"step": "balloon", "room_mm": self._room(view)},
-                        )
-            made = PL.paint_balloon(self.pen, b.item, centre, end, anchor, r, h, b.view, owner)
-            self.annotations.append(made)
-            placed.setdefault(view, []).append(made)
-            self.index.add(HARD, Box(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r), owner)
-            if end is not None:
-                self.index.add_segment(DIMLINE, anchor, end, owner)
-                self.leaders.append((owner, anchor, end))
+        more = tuple(zip(anchors[1:], ends[1:], strict=True))
+        made = PL.paint_balloon(
+            self.pen,
+            item,
+            centre,
+            ends[0],
+            anchor,
+            r,
+            h,
+            label,
+            owner,
+            key="" if name == item else name,
+            more=more,
+            side=side,
+        )
+        self.annotations.append(made)
+        placed.setdefault(view, []).append(made)
+        self.index.add(HARD, Box(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r), owner)
+        if more:
+            self.index.add(HARD, PL.quantity_box(centre, r, h, PL.quantity_text(len(group)), side), owner)
+        for a, e in ((anchor, ends[0]), *more):
+            if e is not None:
+                self.index.add_segment(DIMLINE, a, e, owner)
+                self.leaders.append((owner, a, e))
 
     # ------------------------------------------------------------------ bands
 
@@ -1874,7 +1954,11 @@ def on_sheet(planned: Planned, views: set[str], *, first: bool) -> Planned:
         views=tuple(s for s in plan.views if s.id in views),
         dimensions=tuple(d for d in plan.dimensions if d.view in views),
         balloons=tuple(
-            replace(b, others=tuple(o for o in b.others if o[0] in views))
+            replace(
+                b,
+                others=tuple(o for o in b.others if o[0] in views),
+                leaders=tuple(o for o in b.leaders if o[0] in views),
+            )
             for b in plan.balloons
             if b.view in views
         ),

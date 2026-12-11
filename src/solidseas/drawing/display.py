@@ -409,13 +409,24 @@ class PartsList:
 @dataclass(frozen=True)
 class Balloon:
     """An item balloon: the item it names, its circle, and its leader from the point
-    it ends on to the circle."""
+    it ends on to the circle. One of several balloons of a line ballooned on every
+    instance has the ``key`` it is moved by (``ITEM@INSTANCE``; empty for the line's
+    first, moved by its item), and one with a leader to each of several instances
+    holds the others as ``more``, each (the point it ends on, its end on the circle),
+    with the quantity it points at beside it."""
 
     item: str
     centre: Point
     radius: float
     leader: tuple[Point, ...]
     view: str = ""
+    key: str = ""
+    more: tuple[tuple[Point, Point], ...] = ()
+
+    @property
+    def name(self) -> str:
+        """What the balloon is moved by and its items are owned by (``balloon-NAME``)."""
+        return self.key or self.item
 
 
 ANNOTATIONS = (
@@ -572,8 +583,9 @@ _NOT_LENGTH = frozenset(
 _COUNTS = frozenset({"degree", "columns", "rows", "precision", "cap", "join", "number", "body"})
 # Fields at the end of an item that its compact form leaves out while they hold their
 # default, so that an item written before the field existed reads the same and is
-# written the same: a one-sheet drawing's sheet has no ``continuation``.
-_OPTIONAL_TAIL: dict[type, tuple[str, ...]] = {Sheet: ("continuation",)}
+# written the same: a one-sheet drawing's sheet has no ``continuation``, and the balloon of
+# a line ballooned once no ``key`` or ``more``.
+_OPTIONAL_TAIL: dict[type, tuple[str, ...]] = {Sheet: ("continuation",), Balloon: ("key", "more")}
 SCHEMA = "solidseas.drawing-sheet/1"
 MAX_DEPTH = 32
 MAX_SHEETS = 64  # the sheets one compact form holds, the first included
