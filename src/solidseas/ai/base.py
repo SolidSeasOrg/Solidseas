@@ -35,6 +35,7 @@ gives it. Providers are built only by :mod:`solidseas.ai.factory`.
 from __future__ import annotations
 
 import abc
+import ipaddress
 import threading
 import time
 from collections.abc import Callable
@@ -58,9 +59,54 @@ T = TypeVar("T")
 
 def host_is_local(host: str, pol: Policy) -> bool:
     """Whether ``host`` counts as local under ``pol``: ``localhost``, a loopback address, or
-    exactly one of ``AllowedProviderHosts``."""
+    exactly one of ``AllowedProviderHosts``. The scheme is not looked at here:
+    :func:`local_refusal` also asks for https to a name any machine can answer for."""
     normal = normalize_host(host)
     return normal is not None and (is_loopback_host(normal) or normal in pol.allowed_hosts)
+
+
+def answered_by_any_machine(host: str) -> bool:
+    """Whether ``host`` is a name that other machines on the network segment can answer
+    for: a single-label name (no dot, such as a bare machine name), which Windows also
+    looks up over LLMNR and NetBIOS, or a name in ``.local``, looked up over multicast DNS.
+    An IP address and ``localhost`` are not (finding 37 of ``docs/SECURITY_REVIEW.md``)."""
+    normal = normalize_host(host)
+    if normal is None or is_loopback_host(normal):
+        return False
+    try:
+        ipaddress.ip_address(normal)
+        return False
+    except ValueError:
+        pass
+    return "." not in normal or normal.endswith(".local")
+
+
+def https_name_message(host: str) -> str:
+    """The refusal for plain http to a listed name any machine can answer for, saying what
+    to change."""
+    return (
+        f"Set by your administrator: {host} is a name other computers on the network can answer "
+        "for, so the Ollama server there may be reached only over https://. Change the address to "
+        "start with https://, or ask your administrator to list the server's IP address or its full "
+        "DNS name in AllowedProviderHosts instead."
+    )
+
+
+def local_refusal(scheme: str, host: str, pol: Policy) -> str | None:
+    """Why ``LocalProviderOnly`` in ``pol`` refuses a model server at ``scheme://host``, or
+    None when it allows it (or the policy is off): it must be ``localhost`` or a loopback
+    address, or exactly one of ``AllowedProviderHosts``; a listed name that any machine on
+    the network can answer for (:func:`answered_by_any_machine`) only over https, since
+    over http nothing proves the server is the one meant. A listed IP address and a listed
+    full name keep plain http."""
+    if not pol.local_only:
+        return None
+    if not host_is_local(host, pol):
+        return LOCAL_ONLY_MESSAGE
+    normal = normalize_host(host) or host
+    if (scheme or "").lower() != "https" and answered_by_any_machine(normal):
+        return https_name_message(normal)
+    return None
 
 
 @dataclass(frozen=True)
@@ -182,17 +228,22 @@ class ModelProvider(abc.ABC):
         that supports the tasks."""
         raise NotImplementedError
 
+    def _policy_refusal(self, pol: Policy) -> str | None:
+        """Why ``pol`` refuses this provider, judged from the provider itself, or None when
+        it allows it: under ``LocalProviderOnly`` only one that runs on this machine (an
+        HTTP provider also checks its address and scheme, :func:`local_refusal`)."""
+        return None if not pol.local_only or self.local else LOCAL_ONLY_MESSAGE
+
     def _allowed_by(self, pol: Policy) -> bool:
-        """Whether ``pol`` allows this provider, judged from the provider itself: under
-        ``LocalProviderOnly`` only one that runs on this machine (an HTTP provider also
-        checks its address)."""
-        return not pol.local_only or self.local
+        """Whether ``pol`` allows this provider (:meth:`_policy_refusal`)."""
+        return self._policy_refusal(pol) is None
 
     def _check_policy(self) -> None:
         """The machine policy, read now: the provider's own check, which holds however the
         provider was built, then the factory's guard. Raises :class:`PolicyRefusedError`."""
-        if not self._allowed_by(policy.current()):
-            raise PolicyRefusedError(LOCAL_ONLY_MESSAGE)
+        reason = self._policy_refusal(policy.current())
+        if reason is not None:
+            raise PolicyRefusedError(reason)
         if self._guard is not None:
             self._guard()
 
@@ -255,5 +306,8 @@ __all__ = [
     "HealthResult",
     "ModelProvider",
     "TaskResult",
+    "answered_by_any_machine",
     "host_is_local",
+    "https_name_message",
+    "local_refusal",
 ]

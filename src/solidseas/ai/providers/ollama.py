@@ -30,6 +30,14 @@ def endpoint_host(url: str) -> str:
     return host.lower().rstrip(".")
 
 
+def endpoint_scheme(url: str) -> str:
+    """The scheme of an Ollama base URL, lower case ("" when there is none)."""
+    try:
+        return urllib.parse.urlsplit(url).scheme.lower()
+    except ValueError:
+        return ""
+
+
 def _user_message(prompt: Prompt) -> dict[str, Any]:
     """The user turn, with each picture in the message's ``images`` (a model that cannot
     see ignores them)."""

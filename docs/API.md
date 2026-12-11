@@ -4730,7 +4730,8 @@ locked, error)`; `locked` is true when the key exists or could not be read.
 Off Windows there is no policy. It is enforced in two places only:
 `get_provider` refuses any provider but an Ollama whose host is `localhost`, a
 loopback address or exactly one of `AllowedProviderHosts` under
-`LocalProviderOnly`, and `start_run` refuses under `DisableAutomaticMode`.
+`LocalProviderOnly` (a listed name with no dot, or one in `.local`, only over
+`https://`, `solidseas.ai.base.local_refusal`), and `start_run` refuses under `DisableAutomaticMode`.
 The library only reads the key; the desktop app's
 `SolidSeasViewer.exe --set-policy`, run as administrator, is what writes it
 (`docs/ASSISTANT.md`, "Machine policy").
