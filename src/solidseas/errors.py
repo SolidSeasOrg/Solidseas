@@ -233,6 +233,13 @@ class BusyError(SolidSeasError):
     code = "busy"
 
 
+class FeatureDisabledError(SolidSeasError):
+    """What was asked for needs something switched off or missing on this computer, such as
+    the CAD Bridge for ``pdm repath --apply`` (``detail["rule"]`` says which: ``cad_bridge``)."""
+
+    code = "feature_disabled"
+
+
 # --------------------------------------------------------------------------- the service
 class BindRefusedError(SolidSeasError):
     """``solidseas serve`` refused an address: anything but loopback needs ``--allow-remote``
@@ -547,6 +554,7 @@ __all__ = [
     "DrawingInvalidError",
     "DrawingReleasedError",
     "DrawingTooComplexError",
+    "FeatureDisabledError",
     "FileTooLargeError",
     "FormatNotSupportedError",
     "IdentityKeyError",
