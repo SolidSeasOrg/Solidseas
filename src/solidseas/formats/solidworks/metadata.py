@@ -825,6 +825,14 @@ def parse_sw_tree(root) -> dict[str, Any]:
             r["hidden"], r["hidden_source"] = state == "No", "display_state"
         else:
             r["hidden"], r["hidden_source"] = r["hidden_flag"] and not r["suppressed"], "flag"
+    # A configuration of a model an instance in the tree uses is a sub-assembly's, not
+    # the document's own: it must not lend its id to, or be chosen for, the document's
+    # configuration of the same name (kept apart in other_configs).
+    used = {r["model_ref"] for r in res["refs"]}
+    own = [c for c in res["configs"] if c["model_ref"] not in used]
+    if own and len(own) < len(res["configs"]):
+        res["other_configs"] = [c for c in res["configs"] if c["model_ref"] in used]
+        res["configs"] = own
     return res
 
 
