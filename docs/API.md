@@ -1560,16 +1560,17 @@ or a drawing gives None.
   `left_out` (below). With `include_hidden=True` hidden instances are drawn as
   any other.
 - **Instances left out on purpose** (provisional). `leave_out`, a function, is
-  asked about each instance that is neither suppressed nor hidden, parents
-  first, before anything of it is read: it gets a `ComponentInfo` (`id`,
-  `name` with its number and `component` without, the `file_name` the tree
-  stores, `doc_type` `part`, `assembly` or None, `configuration`, `placement`
-  in the top frame and `box`, its model's stored `swBoundingBox` as
-  `SkippedInstance.box` reads it) and returns None to read it, or a sentence
-  saying why not. An instance it names is neither read nor expanded, nor
-  anything under it, and goes in `left_out` as a `SkippedInstance` with reason
-  `left_out` and that sentence as its message, its placement and stored box
-  filled in. The drawings use it for components excluded by name and for
+  asked about each instance that is not suppressed, parents first, before
+  anything of it is read: it gets a `ComponentInfo` (`id`, `name` with its
+  number and `component` without, the `file_name` the tree stores, `doc_type`
+  `part`, `assembly` or None, `configuration`, `placement` in the top frame,
+  `box`, its model's stored `swBoundingBox` as `SkippedInstance.box` reads it,
+  and `hidden`, true for a hidden instance or one inside a hidden one) and
+  returns None to read it, or a sentence saying why not. An instance it names
+  is neither read nor expanded, nor anything under it, and goes in `left_out`
+  as a `SkippedInstance` with reason `left_out` and that sentence as its
+  message, its placement and stored box filled in; a hidden one it names
+  counts in `left_out`, not in `hidden`. The drawings use it for components excluded by name and for
   sub-assemblies drawn as a box (`docs/drawings/assemblies.md`).
   `geometry.LEFT_OUT_REASONS` has the sentences of `hidden` and `left_out`.
 - **Sub-assemblies the tree does not list.** The top assembly's tree normally

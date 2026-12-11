@@ -81,7 +81,7 @@ and every edit read the assembly again with the same choice.
 |---|---|---|---|
 | `exclude` | `--exclude PATTERN`, repeatable | Assemblies > Excluded components | leaves out each component a pattern names, with everything inside it |
 | `simplify` | `--simplify PATTERN`, repeatable | Assemblies > Simplified sub-assemblies | draws each sub-assembly a pattern names as one box |
-| `show_hidden` | `--show-hidden` | | draws the components and bodies the model hides |
+| `show_hidden` | `--show-hidden` | | draws and balloons the components and bodies the model hides |
 
 `drawing new` uses Drawing Settings' patterns first and then those of the
 command line, each once. The viewer's wizard uses Drawing Settings' patterns,
@@ -99,13 +99,16 @@ not in the parts list, and nothing under it is read. Each one is named in the
 warnings with its reason: `RADIO REF-1 is not drawn: it is excluded by the
 pattern '*REF*'`.
 
-**Hidden.** By default the drawing leaves out what the model's display hides,
-the same way: a hidden component (with everything inside it), named once as
-`INSTANCE is not drawn: it is hidden in the assembly`, and a part's hidden
-bodies (`INSTANCE: 1 body is hidden in its part and not drawn`; a part all of
-whose solid bodies are hidden is left out). SOLIDWORKS still counts a hidden
-component in its own BOM table; the drawing's parts list does not. With
-`show_hidden` both are drawn and listed. What is read as hidden:
+**Hidden.** By default the drawing does not draw what the model's display hides:
+a hidden component (with everything inside it), named once in the warnings as
+`INSTANCE is not drawn: it is hidden in the assembly`, and a part's hidden bodies
+(`INSTANCE: 1 body is hidden in its part and not drawn`; a part all of whose solid
+bodies are hidden is not drawn, `every solid body of its part is hidden`). Hidden
+is not excluded: SOLIDWORKS' BOM counts a hidden component, and so does the
+drawing's parts list. Its line stays, with no balloon, and is named in the note
+`ITEM 3 NOT SHOWN` (below). With `show_hidden` hidden components and bodies are
+drawn and ballooned. A component an `exclude` pattern names is left out even
+when it is hidden. What is read as hidden:
 
 - a part at the top of the assembly: the configuration's first display state,
   else its hidden flag; any other instance, sub-assemblies and everything inside

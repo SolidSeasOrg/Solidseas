@@ -270,8 +270,9 @@ class ComponentInfo:
     number (``bracket-2``) and without (``component``, as the tree stores it), the
     ``file_name`` of its document as the tree stores it, its ``doc_type`` (``part``,
     ``assembly`` or None), the ``configuration`` it uses, its ``placement`` in the top
-    assembly's frame (None when unreadable) and ``box``, the box its assembly stores
-    for its model in its own coordinates (as :attr:`SkippedInstance.box`). Provisional."""
+    assembly's frame (None when unreadable), ``box``, the box its assembly stores
+    for its model in its own coordinates (as :attr:`SkippedInstance.box`), and
+    ``hidden``, whether it or an instance above it is hidden. Provisional."""
 
     id: str
     name: str
@@ -281,6 +282,7 @@ class ComponentInfo:
     configuration: str | None
     placement: Placement | None
     box: Box | None
+    hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -935,8 +937,8 @@ class _Builder:
                 node, ctx = it.node, it.ctx
                 sup = it.sup or node.suppressed
                 hid = (it.hid or node.hidden) and not self.include_hidden
-                if not sup and not hid and self.leave_out is not None:
-                    gone = self._leave_out(it)
+                if not sup and self.leave_out is not None:
+                    gone = self._leave_out(it, hid)
                     if gone is not None:  # not read, nor anything under it
                         left_out.append(gone)
                         self.counts["parts"] += 1
@@ -1042,8 +1044,9 @@ class _Builder:
             box if box is not None else self._box(ctx, node),
         )
 
-    def _leave_out(self, it: _Item) -> SkippedInstance | None:
-        """Ask ``leave_out`` about ``it``: None to go on, else the record of it left out."""
+    def _leave_out(self, it: _Item, hidden: bool) -> SkippedInstance | None:
+        """Ask ``leave_out`` about ``it`` (``hidden`` when it is not drawn for being
+        hidden): None to go on, else the record of it left out."""
         node, ctx = it.node, it.ctx
         f = ctx.tree.files.get(node.file) if node.file is not None else None
         box = self._box(ctx, node)
@@ -1056,6 +1059,7 @@ class _Builder:
             node.configuration,
             it.place,
             box,
+            hidden,
         )
         why = self.leave_out(info)
         if why is None:
@@ -1997,11 +2001,12 @@ def display_geometry(
     Hidden instances are not drawn, as SOLIDWORKS does not draw them: each part under one
     counts in ``hidden``, and the highest one hidden is listed in ``left_out``. With
     ``include_hidden`` (provisional) they are drawn as any other. ``leave_out``
-    (provisional) is called with a :class:`ComponentInfo` for every instance that would
-    be drawn, a sub-assembly before anything in it, and returns None to go on or a few
-    words saying why not: the instance, and for a sub-assembly everything in it, is then
-    neither read nor drawn, counts once in ``left_out`` and is listed in ``left_out``
-    with reason ``left_out`` and those words, its placement and its stored box. A
+    (provisional) is called with a :class:`ComponentInfo` for every instance that is not
+    suppressed, a sub-assembly before anything in it, hidden ones too with ``hidden``
+    set, and returns None to go on or a few words saying why not: the instance, and for
+    a sub-assembly everything in it, is then neither read nor drawn, counts once in
+    ``left_out`` (not in ``hidden``) and is listed in ``left_out`` with reason
+    ``left_out`` and those words, its placement and its stored box. A
     sub-assembly left out this way opens no file, so a caller can draw its stored box
     in its place for the cost of reading the assembly's own tree.
     """

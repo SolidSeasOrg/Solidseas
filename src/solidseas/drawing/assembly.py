@@ -25,11 +25,11 @@ the warnings; when none can be drawn the assembly is refused with
 ``not_implemented``, rule ``no_instances``. An instance excluded from the bill of
 materials is drawn and gets no balloon.
 
-What the model hides is left out unless ``show_hidden`` says to draw it; the
-components ``exclude`` names are left out unread, and each sub-assembly ``simplify``
-names is drawn as one box (:mod:`.shown`). None of these is drawn, ballooned or
-listed as it was: the parts list loses their lines and is numbered again, and a box
-keeps its sub-assembly's line.
+What the model hides is not drawn unless ``show_hidden`` says to draw it, and keeps
+its parts list line, as SOLIDWORKS' BOM counts it. The components ``exclude`` names
+are left out unread, and the parts list loses their lines and is numbered again.
+Each sub-assembly ``simplify`` names is drawn as one box that keeps its line
+(:mod:`.shown`).
 """
 
 from __future__ import annotations
@@ -313,7 +313,7 @@ class _Choice:
         self.boxed: dict[str, Any] = {}  # simplified from the box the assembly stores: id -> info
         self.measured: dict[str, Any] = {}  # simplified, no box stored: from its parts' meshes
         self.boxes: dict[str, tuple[Any, str]] = {}  # id -> (box in its own axes, how it was found)
-        self.gone: set[str] = set()  # left out on purpose: excluded or hidden
+        self.gone: set[str] = set()  # excluded, so not in the parts list either
 
     @property
     def active(self) -> bool:
@@ -325,8 +325,8 @@ class _Choice:
         hit = shown.matching(self.exclude, c) if self.exclude else None
         if hit is not None:
             return f"it is excluded by the pattern {hit!r}"
-        if c.doc_type != "assembly" or not self.simplify or shown.inside(c.id, self.measured):
-            return None
+        if c.hidden or c.doc_type != "assembly" or not self.simplify or shown.inside(c.id, self.measured):
+            return None  # a hidden sub-assembly is not drawn, as a box or otherwise
         hit = shown.matching(self.simplify, c)
         if hit is None:
             return None
@@ -338,13 +338,16 @@ class _Choice:
 
     def read(self, g: Any, left_out: list[tuple[str, str]]) -> None:
         """After the assembly's instances are read: what was left out on purpose, and
-        the box of each simplified sub-assembly its assembly stores none of."""
+        the box of each simplified sub-assembly its assembly stores none of. A hidden
+        instance is not drawn but keeps its parts list line, as SOLIDWORKS counts it;
+        an excluded one loses it."""
         from . import shown
 
         for s in g.left_out:
             if s.id in self.boxed:
                 continue
-            self.gone.add(s.id)
+            if s.reason != "hidden":
+                self.gone.add(s.id)
             if not shown.inside(s.id, self.measured):  # one inside a box is not named
                 left_out.append((s.id, s.message))
         for ident, c in self.boxed.items():

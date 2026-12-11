@@ -25,6 +25,7 @@ from solidseas.drawing import assembly, document, facegraph, merge, pipeline, sh
 from solidseas.drawing import display as D
 from solidseas.drawing import settings as S
 from solidseas.drawing import types as T
+from solidseas.drawing.plan.assembly import not_shown_items
 from solidseas.drawing.source import open_source
 from solidseas.errors import InvalidArgumentError, UnsupportedOperationError
 from solidseas.formats.solidworks import open_document
@@ -185,12 +186,13 @@ def test_an_instance_left_out_is_not_read_nor_anything_under_it(top):
     asked = []
 
     def leave_out(c):
-        asked.append(c.id)
+        asked.append((c.id, c.hidden))
         return "a reference component" if c.id == SUB else None
 
     with open_document(top) as doc:
         g = geo.display_geometry(doc, leave_out=leave_out, allow_outside_roots=False)
-    assert asked == [SUB, REF], "nothing under the sub-assembly is asked about, nor the hidden part"
+    # nothing under the sub-assembly is asked about; the hidden part is, saying it is hidden
+    assert sorted(asked) == sorted([(SUB, False), (REF, False), (HIDDEN, True)])
     assert {(s.id, s.reason, s.message) for s in g.left_out} == {
         (SUB, "left_out", "a reference component"),
         (HIDDEN, "hidden", geo.LEFT_OUT_REASONS["hidden"]),
@@ -213,26 +215,49 @@ def test_a_hidden_instance_is_drawn_when_asked(top):
 
 
 # --------------------------------------------------------------------------- the drawing's source
-def test_the_drawing_leaves_out_hidden_components_by_default(top):
+def test_a_hidden_component_is_not_drawn_by_default_and_keeps_its_line(top):
+    """SOLIDWORKS' BOM counts a hidden component, and whoever kits the parts still picks
+    it: it keeps its parts list line, only its drawing waits for --show-hidden."""
     s = open_source(top)
     ids = [i.id for i in s.assembly.instances]
     assert ids == [*INNER, REF] and HIDDEN not in ids
     assert (HIDDEN, "it is hidden in the assembly") in s.assembly.left_out
-    assert [p for _i, p, _q in _bom(s)] == ["o15_sub_asm", "o02_boxA"], "no line for the hidden o07"
-    assert [i for i, _p, _q in _bom(s)] == ["1", "2"]
+    assert _bom(s) == [("1", "o15_sub_asm", 1), ("2", "o02_boxA", 1), ("3", "o07_boxB_h31", 1)]
+    assert {i.item for i in s.assembly.instances} == {"1", "2"}, "no instance drawn for item 3"
     assert f"{HIDDEN} is not drawn: it is hidden in the assembly" in s.warnings
     every = open_source(top, show_hidden=True)
-    assert HIDDEN in [i.id for i in every.assembly.instances]
-    assert [p for _i, p, _q in _bom(every)] == ["o15_sub_asm", "o02_boxA", "o07_boxB_h31"]
+    assert HIDDEN in [i.id for i in every.assembly.instances] and every.assembly.left_out == ()
+    assert _bom(every) == _bom(s)
     assert every.geometry_digest != s.geometry_digest
+
+
+def test_a_hidden_component_is_listed_as_not_shown_until_it_is_drawn(top):
+    run = pipeline.run(str(top), settings=_settings(), fields=FIELDS)
+    plan = run.plan[0]
+    assert [line.item for line in plan.bom] == ["1", "2", "3"]
+    assert "3" not in {b.item for b in plan.balloons}
+    notes = [n.text for _k, n in run.drawing.notes] + [getattr(n, "text", "") for n in plan.notes]
+    assert any(not_shown_items(t) == {"3"} for t in notes), notes
+    shown_run = pipeline.run(
+        str(top), settings=_settings(), fields=FIELDS, options=T.DrawingOptions(show_hidden=True)
+    )
+    assert "3" in {b.item for b in shown_run.plan[0].balloons}
+    assert not any(not_shown_items(n.text) for _k, n in shown_run.drawing.notes)
 
 
 def test_an_excluded_component_is_not_drawn_nor_listed(top):
     s = open_source(top, exclude=("*ref*",))
     assert [i.id for i in s.assembly.instances] == list(INNER)
     assert (REF, "it is excluded by the pattern '*ref*'") in s.assembly.left_out
-    assert _bom(s) == [("1", "o15_sub_asm", 1)]
+    assert _bom(s) == [("1", "o15_sub_asm", 1), ("2", "o07_boxB_h31", 1)], "numbered again; o07 is hidden"
     assert len(s.bodies) == 2
+
+
+def test_an_excluded_component_is_not_listed_even_when_hidden(top):
+    s = open_source(top, exclude=("o07*",))
+    assert (HIDDEN, "it is excluded by the pattern 'o07*'") in s.assembly.left_out
+    assert (HIDDEN, "it is hidden in the assembly") not in s.assembly.left_out
+    assert [p for _i, p, _q in _bom(s)] == ["o15_sub_asm", "o02_boxA"]
 
 
 def test_a_pattern_on_a_file_name_reaches_inside_sub_assemblies(top):
@@ -272,7 +297,7 @@ def test_a_simplified_sub_assembly_is_one_box_from_its_stored_box(top, stored_bo
     assert a.simplified == ((SUB, assembly.STORED_BOX),)
     (box,) = [b for b in a.bodies if b.instance == SUB]
     assert box.name == f"{SUB}/box" and box.body.body_type == "solid"
-    assert _bom(s) == [("1", "o15_sub_asm", 1), ("2", "o02_boxA", 1)]
+    assert _bom(s) == [("1", "o15_sub_asm", 1), ("2", "o02_boxA", 1), ("3", "o07_boxB_h31", 1)]
     inst = a.instances[1]
     assert (inst.item, inst.part, inst.name) == ("1", O15, SUB) and len(inst.bodies) == 1
     assert f"{SUB} is drawn as one box: {assembly.STORED_BOX}" in s.warnings
@@ -304,7 +329,9 @@ def test_a_parts_only_bom_lists_the_simplified_sub_assembly_and_not_its_parts(to
     s = open_source(top, simplify=("o15*",))
     parts = s.assembly.bom_of("parts")
     files = sorted((r.file_name, r.quantity) for r in parts.rows)
-    assert files == [(O02, 1), (O15, 1)], "o02 once (RADIO REF), o15 as one line, no o07 from inside it"
+    # o02 once (RADIO REF), o07 once (the hidden one, counted as SOLIDWORKS counts it, not
+    # the one inside o15), o15 as one line
+    assert files == [(O02, 1), (O07, 1), (O15, 1)]
     indented = s.assembly.bom_of("indented")
     assert all(not i.startswith(SUB + "/") for r in indented.rows for i in r.instances)
 
@@ -344,7 +371,9 @@ def test_drawing_settings_hold_the_patterns():
         {**SCHEMA, "assemblies": {"exclude": ["*REF*", "*SKETCH*"], "simplify": ["PUMP*"]}}
     )
     assert (
-        problems == [] and s.assemblies.exclude == ("*REF*", "*SKETCH*") and s.assemblies.simplify == ("PUMP*",)
+        problems == []
+        and s.assemblies.exclude == ("*REF*", "*SKETCH*")
+        and s.assemblies.simplify == ("PUMP*",)
     )
     assert S.from_dict(S.to_dict(s))[0] == s
     bad, problems = S.from_dict({**SCHEMA, "assemblies": {"exclude": ["", "*REF*"]}})
@@ -371,7 +400,7 @@ def test_the_wizards_probe_reads_the_assembly_as_its_drawing_will(top):
     assert [b["name"] for b in whole["bodies"]] == [*INNER, REF]
     shown_only = probe(exclude=["*REF*"], simplify=["o15*"])["result"]
     assert [b["name"] for b in shown_only["bodies"]] == [SUB]
-    assert shown_only["assembly"]["items"] == 1
+    assert shown_only["assembly"]["items"] == 2, "o15, and the hidden o07's line"
     refused = probe(exclude="*REF*")
     assert refused["ok"] is False and refused["error"]["detail"]["parameter"] == "exclude"
 
