@@ -722,10 +722,15 @@ vector:
    normal is square to `d` (8.6).
 2. **Occluder:** every triangle projected onto the view plane and binned in a
    uniform grid of about three triangles a cell; edge-on triangles dropped.
+   Each cell lists its triangles nearest the viewer first, each with its box
+   in the view plane and the depth no point of it lies in front of.
 3. **Visibility:** points along each curve every 1/400 of the part's diagonal
    in the view plane. A point is hidden when a triangle covers it in front by
    more than a tolerance. Each change of visibility is bisected 12 times (to
-   1/1.6 million of the diagonal).
+   1/1.6 million of the diagonal). A point's test stops at the first triangle
+   of its cell lying wholly behind it and steps over a triangle whose box
+   misses it; both bounds are widened past the rounding of the covering test,
+   so the answer is the one testing every triangle of the cell gives.
 4. **The own-face test.** A point on an edge lies on its own faces'
    triangles, so a naive ray hits them. Each curve carries the set of faces
    whose tessellation passes through it (for an edge, its two faces and every
