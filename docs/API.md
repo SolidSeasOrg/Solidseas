@@ -441,7 +441,7 @@ its bases, so existing `except` clauses catch exactly what they caught before.
 | `FormatNotSupportedError` | `SolidSeasError` | `format_not_supported`: a 3D format SolidSeas knows but cannot read (`detail["rule"]` `no_reader`), one it reads only through an extension that is not added or not on (`needs_extension`, 3.20.10), content of a format the call leaves out of its `formats` (`format_not_enabled`, 3.20.1), or a feature of one file that stops it being read (3.20); `detail["value"]` names the format or the feature; provisional |
 | `UnsupportedOperationError` | `SolidSeasError`, `NotImplementedError` | `not_implemented`: an operation for SOLIDWORKS documents asked of another 3D file (`detail["rule"]` `model_file`, `detail["value"]` its format id, 3.20), or a design that needs what a part written without SOLIDWORKS cannot hold yet (`detail["rule"]` `native_write`, `detail["value"]` how many items, 7.1); provisional |
 | `DrawingInvalidError` | `InvalidArgumentError` | `drawing_invalid`: a `.ssdrw` refused whole (not a SolidSeas drawing, not strict JSON, a newer schema, outside the bounds); `detail["rule"]` is `drawing_invalid` and `detail["value"]` names the check; `solidseas.drawing.document.DrawingFileError` derives from it (3.24); provisional |
-| `DrawingTooComplexError` | `SldLimitError` | `drawing_too_complex`: a part or drawing past a bound of `DrawingLimits`, `detail["limit"]` naming it (3.24); provisional |
+| `DrawingTooComplexError` | `SldLimitError` | `drawing_too_complex`: a part or drawing past a bound of `DrawingLimits`, `detail["limit"]` naming it and `detail["remedy"]` what to do (3.24); provisional |
 | `ModelNotFoundError` | `InvalidArgumentError` | `model_not_found`: a drawing's model is not where the drawing says, or only changed files were found (`detail["rule"]` `model_not_found`, 3.24); provisional |
 | `DrawingReleasedError` | `InvalidArgumentError` | `drawing_released`: a RELEASED drawing refused a change until a revision is started (`detail["rule"]` `drawing_released`, 3.24); provisional |
 | `VersionNotFoundError` | `SolidSeasError`, `LookupError` | `version_not_found`: a version name that names none of the file's versions, or a comparison of a file with fewer than two (`detail["parameter"]` names the argument, 3.26); provisional |
@@ -4826,10 +4826,20 @@ to `E`), `scale` (`auto` or `(sheet, model)` such as `(1, 2)`), `arrangement`
 
 **`DrawingLimits`** holds every bound of `docs/DRAWINGS.md` 17.1 (faces 50,000,
 edges 150,000, triangles 400,000, 150 s in all, and the rest). A caller may
-lower any bound, never raise one past its ceiling. A part over the face, edge
+lower any bound, never raise one past its ceiling (`limits.ceiling(name)`).
+`limits.limits_from(values, base=None)` gives `base` (the defaults) with the
+bounds a mapping of names to numbers sets, refusing an unknown name
+(`invalid_argument`, rule `unknown_limit`); `limits.with_seconds(limits, total)`
+sets `seconds_total` and gives each stage still at its default seconds the same
+share of it. `pipeline.run` and `make_drawing` keep to their `limits`, by
+default those the `settings` given set in their `limits` group
+(`settings.drawing_limits(settings)`), and so does every stage: a stage given
+in `stages` gets them as `limits` when it takes that keyword. `regenerate`
+keeps by default to the limits of the drawing's settings snapshot, and every
+edit of a drawing to those of the run that made it. A part over the face, edge
 or body bound is refused from a topology walk before it is tessellated, with
-`DrawingTooComplexError` (code `drawing_too_complex`) and `detail["limit"]`
-naming the bound.
+`DrawingTooComplexError` (code `drawing_too_complex`), `detail["limit"]`
+naming the bound and `detail["remedy"]` saying what raises it.
 
 **Settings** (`solidseas.drawing.settings`): `load_settings(path=None)` returns
 `(DrawingSettings, problems)`. The file is `Drawing.json` under
@@ -5608,7 +5618,10 @@ The codes are in section 3.5.
   from a worker pool that had no worker free before the deadline carries the
   rule `no_free_worker` with the code's own message.
 - `detail` holds only structured, safe facts, under these keys: `stream`,
-  `parameter`, `rule`, `component_index`, `limit`, `value`, `usage`.
+  `parameter`, `rule`, `component_index`, `limit`, `value`, `usage`, `remedy`.
+  `remedy` comes with a drawing bound reached (`drawing_too_complex`, 3.24): the
+  Drawing Settings field or command line option that raises it and its ceiling,
+  or for a sheet or file too large, how to make the drawing smaller.
 - `reader_message` is the exception's own text. It can contain an absolute
   path, so the REST service always sends null; the CLI and Python fill it.
 - `retryable` is true where waiting can help.
@@ -5665,7 +5678,8 @@ The four drawing codes (`docs/DRAWINGS.md` 14, provisional) come only from the
 library and the command line (`solidseas drawing`, `docs/drawings/cli.md`); the
 service has no drawing route yet. `drawing_invalid`: a `.ssdrw` that is not a
 SolidSeas drawing this version reads. `drawing_too_complex`: a part or drawing
-past a bound of `DrawingLimits` (`detail.limit` names it). `model_not_found`:
+past a bound of `DrawingLimits` (`detail.limit` names it, and `detail.remedy`
+says what raises it or makes the drawing smaller). `model_not_found`:
 the drawing's model is not where the drawing says, or only files changed since
 the drawing was made were found. `drawing_released`: a RELEASED drawing refuses
 a change until a revision is started; exit 3, as a refusal.
@@ -6697,7 +6711,7 @@ it.
 | `catalog [FOLDER]` | `--catalog NAME`, `--db FILE` or `--in-project` | `catalog` (provisional) |
 | `catalogs` | | `catalog_list` (provisional) |
 | `clear-index [FOLDER]` | `--all`, `--catalog NAME`, `--db FILE` or `--in-project` | `catalog_cleared` (provisional) |
-| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`; `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
+| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`, the limits of `--limits FILE`, `--max-bodies`, `--max-instances` and `--max-seconds` among them; `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |

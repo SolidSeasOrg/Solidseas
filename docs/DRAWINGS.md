@@ -635,7 +635,7 @@ decoded further. On Linux the CLI accepts a logo in that form only.
 | Dimensioning | per manufacturing type: scheme (baseline, ordinate); the ordinate switch (six tracks, 25 % of the view); hole callouts; thread suggestions; chamfer style (`leg X angle` or two legs) |
 | Files | where drawings are saved (next to the part by default, or a folder the user chooses); the name pattern (`{number} {revision}`); whether Save keeps the preliminary PDF and DXF current (default on; the user allowed Save to replace the drawing's own files in Q14, section 12.6) |
 | Email | method (Automatic, Webmail, Just show me the file; section 15.5); the webmail compose URL (default Gmail's); whether the subject is pre-filled (default on) |
-| Limits | the drawing child's memory limit (3 GB by default, at most half the PC's memory); the face count above which Draft quality is used (2,000) |
+| Limits | each bound of 17.1 that can be raised, up to its ceiling: bodies, instances, faces, edges, triangles, visibility queries, requirements, dimensions, views, sheets, each stage's seconds and the seconds in all, and the drawing child's memory limit (3 GB by default, at most half the PC's memory); the face count above which Draft quality is used (2,000) |
 
 A material matches when the model's material name, case-folded and with spaces
 collapsed, equals one of an entry's model names; the first match wins. An
@@ -2139,28 +2139,70 @@ copy of the sheet format is asked each time (Q13).
 
 ### 17.1 `DrawingLimits`
 
-| Bound | Default | Basis |
-|---|---|---|
-| bodies | 64 | an assembly's part counts once however many instances use it |
-| instances | 1,000 (at most 10,000) | an assembly's part instances read |
-| faces | 50,000 | corpus maximum 34,863, 99th percentile 6,114 |
-| edges | 150,000 | corpus maximum 78,706 |
-| triangles (Normal; Draft coarsens to stay under) | 400,000 | about 4.7 KB a triangle in the prototype |
-| child memory | 3 GB, at most half the PC's memory | |
-| visibility queries a view | 2,000,000 | measured maximum 50,438 on the sample; re-measure in core 1 |
-| seconds | source 30, tessellation 30, features 20, views 90 in all, plan 20, layout 20; 150 in total | worst measured before the fixes: 185.6 s for a 19,064-face part |
-| model extent | 1 µm to 100 m | |
-| requirements; generated dimensions | 5,000; 2,000 | |
-| views a sheet; sheets | 12; 16 (at most 64) | the corpus drawings have at most 6 views and one sheet; more sheets hold an isometric put on its own and a long parts list (11.7) |
-| title field; note; any string | 256; 2,000; 4,096 characters | |
-| settings file; drawing file; its sheet; unknown members | 256 KiB; 16 MiB; 12 MiB; 1 MiB | |
-| logo stored | 512 KiB, 1,200 px a side | |
-| output file | 64 MiB | |
-| JSON nesting | 32 | |
+| Bound (its name) | Default | Ceiling | Basis |
+|---|---|---|---|
+| `bodies` | 64 | 1,024 | an assembly's part counts once however many instances use it |
+| `instances` | 1,000 | 10,000 | an assembly's part instances read |
+| `faces` | 50,000 | 200,000 | corpus maximum 34,863, 99th percentile 6,114 |
+| `edges` | 150,000 | 600,000 | corpus maximum 78,706 |
+| `triangles` (Normal; Draft coarsens to stay under) | 400,000 | 5,000,000 | about 4.7 KB a triangle in the prototype |
+| `child_memory_mb` | 3,072 (3 GB) | 65,536, and at most half the PC's memory | |
+| `visibility_queries` a view | 2,000,000 | 20,000,000 | measured maximum 50,438 on the sample; re-measure in core 1 |
+| `seconds_source`, `seconds_tessellation`, `seconds_features`, `seconds_views` (all views), `seconds_plan`, `seconds_layout` | 30, 30, 20, 90, 20, 20 | 600 each, 1,800 for views | worst measured before the fixes: 185.6 s for a 19,064-face part |
+| `seconds_total` | 150 | 3,600 | |
+| `requirements`; `dimensions` (generated) | 5,000; 2,000 | 50,000; 20,000 | |
+| `views` a sheet; `sheets` | 12; 16 | 24; 64 | the corpus drawings have at most 6 views and one sheet; more sheets hold an isometric put on its own and a long parts list (11.7) |
+| model extent | 1 µm to 100 m | fixed | |
+| title field; note; any string | 256; 2,000; 4,096 characters | fixed | |
+| settings file; drawing file; its sheet; unknown members | 256 KiB; 16 MiB; 12 MiB; 1 MiB | fixed | |
+| logo stored | 512 KiB, 1,200 px a side | fixed | |
+| output file | 64 MiB | fixed | |
+| JSON nesting | 32 | fixed | |
 
 A part over the face, edge or triangle bound is refused before tessellating,
 from a topology walk's counts, with `drawing_too_complex`; the wizard says so
 on page 1.
+
+**Raising a bound.** Every bound with a ceiling above its default can be raised
+up to that ceiling, or lowered, for the drawings made on one computer or for one
+run:
+
+- Drawing Settings > Limits holds each of them, under the names above
+  (`limits.bodies`, `limits.seconds_total` and so on in `Drawing.json`). The
+  viewer's drawing process keeps to them from its next request after they are
+  saved; a new child memory limit starts a new process.
+- `solidseas drawing new`, `update`, `check`, `export` and `show` take
+  `--limits FILE`, a JSON object of bound names to numbers such as
+  `{"bodies": 512, "seconds_total": 900}` (at most 16 KiB), and the switches
+  `--max-bodies N`, `--max-instances N` and `--max-seconds N`. A switch wins
+  over the file, and the file over Drawing Settings. A name that is not a bound
+  is refused (`invalid_argument`, rule `unknown_limit`, the names as its
+  `value`), as is a number above its ceiling.
+- `--max-seconds N` sets `seconds_total`, and gives each stage whose seconds are
+  still at their default the same share of N as of the default 150 s (the
+  default times N / 150, at most the stage's ceiling): `--max-seconds 600`
+  gives the views 360 s and the model 120 s. A stage's seconds set in Drawing
+  Settings or the file are kept as set.
+- In the library, `pipeline.run` and `make_drawing` keep to their `limits`, by
+  default those of the `settings` given (`settings.drawing_limits`);
+  `regenerate` by default to those of the drawing's own settings snapshot. Every
+  stage and every helper it calls gets the run's limits, and the edits of the
+  drawing made keep to them (`edit.relayout`, and every edit through it).
+- A signature does not cover the bounds Drawing Settings now hold beyond
+  `child_memory_mb` and `draft_faces`, so raising one leaves a drawing's
+  signatures current.
+
+**What a refusal says.** A bound passed is `drawing_too_complex` (an
+`SldLimitError`) with `detail.limit` and `detail.value`, and, for a bound that
+can be raised, `detail.remedy`: the setting and switch that raise it and its
+ceiling, also at the end of the message, such as `the model stage took 41.2 s,
+longer than the 30 s a drawing allows; raise seconds_tessellation (at most
+600 s) in Drawing Settings > Limits or with --max-seconds or --limits`. A bound
+already at its ceiling says so. The drawing file's own bounds cannot be raised,
+since a larger file would be refused when read: a laid-out sheet or a drawing
+over them names what makes the drawing smaller instead, another sheet size
+(`--sheet`), fewer views (`--views`), the simplified detail level
+(`--detail simplified`) or components left out (`--exclude`).
 
 ### 17.2 What hostile input meets
 

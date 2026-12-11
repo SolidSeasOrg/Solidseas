@@ -7660,6 +7660,10 @@
           "usage": {
             "description": "The usage text (the command line only).",
             "type": "string"
+          },
+          "remedy": {
+            "description": "What to do about a drawing bound reached: the setting or option that raises it, and its ceiling, or how to make the drawing smaller.",
+            "type": "string"
           }
         }
       },

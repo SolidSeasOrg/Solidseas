@@ -51,7 +51,10 @@ def test_a_part_over_the_bounds_is_refused_with_its_counts():
     assert small.refuse(faces=99) is None
     assert "101 faces" in small.refuse(faces=101)
     err = small.exceeded("faces", "too many")
-    assert isinstance(err, SldLimitError) and err.detail == {"limit": "faces", "value": 100}
+    assert isinstance(err, SldLimitError)
+    remedy = "raise faces (at most 200,000) in Drawing Settings > Limits or with --limits"
+    assert err.detail == {"limit": "faces", "value": 100, "remedy": remedy}
+    assert str(err) == f"too many; {remedy}"
 
 
 # --------------------------------------------------------------------------- contracts

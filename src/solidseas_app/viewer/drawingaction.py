@@ -265,16 +265,15 @@ def _worker_class() -> Any:
 
 
 def _limits(settings: Any) -> Any:
-    """The drawing process's bounds: the defaults, held to Drawing Settings' child memory."""
-    from solidseas.drawing.limits import DEFAULT_LIMITS, DrawingLimits
-    from solidseas.errors import InvalidArgumentError
+    """The drawing process's bounds: the defaults with every bound Drawing Settings'
+    limits raise or lower (the child's memory, bodies, faces, seconds and the rest)."""
+    from solidseas.drawing.limits import DEFAULT_LIMITS
+    from solidseas.drawing.settings import drawing_limits
+    from solidseas.errors import InvalidArgumentError, SldLimitError
 
-    mb = getattr(getattr(settings, "limits", None), "child_memory_mb", None)
-    if not isinstance(mb, int) or isinstance(mb, bool) or mb == DEFAULT_LIMITS.child_memory_mb:
-        return DEFAULT_LIMITS
     try:
-        return DrawingLimits(child_memory_mb=mb)
-    except (InvalidArgumentError, TypeError, ValueError):
+        return drawing_limits(settings)
+    except (InvalidArgumentError, SldLimitError, TypeError, ValueError):
         return DEFAULT_LIMITS
 
 
@@ -855,10 +854,15 @@ class DrawingController(QObject):
     # -- the drawing process ----------------------------------------------------------------
     def ensure_worker(self, settings: Any = None) -> Any:
         """The window's drawing process, made on first use (its child starts with the
-        first request), bounded by Drawing Settings' child memory."""
+        first request), bounded by Drawing Settings' limits; given ``settings``, a process
+        already made keeps to their limits from its next request."""
         if self.worker is None:
             factory = self.make_worker or _worker_class()
             self.worker = factory(_limits(settings))
+        elif settings is not None and callable(getattr(self.worker, "set_limits", None)):
+            limits = _limits(settings)
+            if limits != getattr(self.worker, "limits", None):
+                self.worker.set_limits(limits)
         # An assembly's parts are looked for in the folder the window has open at each
         # request, as 3D Print looks, and outside it only as the window's settings allow.
         self.worker.folder = lambda: getattr(self.window, "folder", None) or None

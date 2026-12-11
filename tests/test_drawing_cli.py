@@ -796,7 +796,9 @@ def test_the_error_classes_keep_the_classes_raised_before():
         assert getattr(solidseas, cls.__name__) is cls and cls.__name__ in solidseas.__all__
         assert model.ERROR_CODES[cls.code].cli_exit == cli.exit_code(cls.code)
     err = DrawingLimits(faces=10).exceeded("faces", "too many faces")
-    assert type(err) is DrawingTooComplexError and err.detail == {"limit": "faces", "value": 10}
+    assert type(err) is DrawingTooComplexError
+    assert err.detail["limit"] == "faces" and err.detail["value"] == 10
+    assert model.error_info(err)["detail"]["remedy"] == err.detail["remedy"]
     assert model.error_info(err)["code"] == "drawing_too_complex"
     assert cli.exit_code("drawing_released") == cli.EXIT_REFUSED
     assert {cli.exit_code(c) for c in ("drawing_invalid", "drawing_too_complex", "model_not_found")} == {1}

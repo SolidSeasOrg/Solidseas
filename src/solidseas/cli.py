@@ -2525,6 +2525,8 @@ def cmd_catalog(args: argparse.Namespace) -> int:
 DRAWING_EXTENSION = ".ssdrw"
 THREAD_ANSWERS_BYTES = 64 * 1024  # a --confirm-threads file
 THREAD_ANSWERS_MAX = 1000  # answers in it
+LIMITS_FILE_BYTES = 16 * 1024  # a --limits file
+LIMIT_SWITCHES = (("max_bodies", "bodies", "--max-bodies"), ("max_instances", "instances", "--max-instances"))
 TITLE_FLAGS = (
     ("title", "title"),
     ("number", "number"),
@@ -2635,6 +2637,51 @@ def _thread_answers(path: str) -> dict[str, tuple[str | None, float | None]]:
     return out
 
 
+def _drawing_limits(args: argparse.Namespace, settings) -> Any:
+    """The limits a drawing command keeps to (``docs/DRAWINGS.md`` 17.1): Drawing
+    Settings' limits, then those of a ``--limits FILE`` (a JSON object from limit names
+    to numbers), then ``--max-bodies``, ``--max-instances`` and ``--max-seconds``, which
+    also gives each stage still at its default seconds the same share of the total."""
+    from .drawing import limits as limits_mod
+    from .drawing import settings as settings_mod
+
+    limits = settings_mod.drawing_limits(settings)
+    path = getattr(args, "limits", None)
+    if path is not None:
+        with open(path, "rb") as fh:
+            raw = fh.read(LIMITS_FILE_BYTES + 1)
+        if len(raw) > LIMITS_FILE_BYTES:
+            raise InvalidArgumentError(
+                f"--limits: the file is larger than {LIMITS_FILE_BYTES // 1024} KiB",
+                detail={"parameter": "limits"},
+            )
+        data = model.loads(raw, parameter="limits")
+        if not isinstance(data, dict):
+            raise InvalidArgumentError(
+                '--limits: the file must hold one JSON object of limits such as {"bodies": 512}',
+                detail={"parameter": "limits"},
+            )
+        limits = limits_mod.limits_from(data, limits, parameter="--limits")
+    for attr, name, flag in LIMIT_SWITCHES:
+        value = getattr(args, attr, None)
+        if value is not None:
+            limits = limits_mod.limits_from({name: value}, limits, parameter=flag)
+    seconds = getattr(args, "max_seconds", None)
+    if seconds is not None:
+        try:
+            limits = limits_mod.with_seconds(limits, seconds)
+        except InvalidArgumentError as exc:
+            raise InvalidArgumentError(f"--max-seconds: {exc}", detail=exc.detail) from None
+    return limits
+
+
+def _own_limits(args: argparse.Namespace) -> Any:
+    """The limits of a command on a drawing file: those of your own Drawing Settings, then
+    its ``--limits`` file and switches (:func:`_drawing_limits`)."""
+    settings, _problems, _where, _found = _drawing_settings(None)
+    return _drawing_limits(args, settings)
+
+
 def _live_thread_candidates(features) -> dict[str, tuple[str, ...]]:
     """{feature id: the threads its diameter is the tap drill of} for the holes and hole
     patterns of a run's ``FeatureSet`` (the holes a pattern holds answer through it)."""
@@ -2718,16 +2765,19 @@ class _Made:
     warnings: list[str]
 
 
-def _make(part: str, options, settings, fields: dict[str, str], *, answers=None, refuse_guess: bool) -> _Made:
+def _make(
+    part: str, options, settings, fields: dict[str, str], *, answers=None, refuse_guess: bool, limits=None
+) -> _Made:
     """A drawing of ``part`` in memory: the source read first (its unit checked: a guessed
     unit is refused with ``refuse_guess``, else said in a warning), then the stages of
-    ``solidseas.drawing.pipeline.run``. Thread answers are given to the planner and kept
-    on the features."""
+    ``solidseas.drawing.pipeline.run``, every one within ``limits`` (by default those
+    of ``settings``). Thread answers are given to the planner and kept on the features."""
     from .drawing import pipeline
-    from .drawing.limits import DEFAULT_LIMITS
+    from .drawing import settings as settings_mod
     from .drawing.source import open_source
 
     t0 = time.perf_counter()
+    limits = settings_mod.drawing_limits(settings) if limits is None else limits
     units = None if options.units == "part" else options.units
     src = open_source(
         part,
@@ -2735,7 +2785,7 @@ def _make(part: str, options, settings, fields: dict[str, str], *, answers=None,
         bodies=options.bodies,
         units=units,
         title_names=_title_names(settings),
-        limits=DEFAULT_LIMITS,
+        limits=limits,
     )
     read = time.perf_counter() - t0
     warnings: list[str] = []
@@ -2749,7 +2799,7 @@ def _make(part: str, options, settings, fields: dict[str, str], *, answers=None,
             )
         warnings.append(f"the part states no unit of length; {guess} was guessed from its sizes")
     stages: dict[str, Any] = {"source": lambda *_a, **_k: src}
-    run = pipeline.run(part, options=options, fields=fields, settings=settings, stages=stages)
+    run = pipeline.run(part, options=options, fields=fields, settings=settings, limits=limits, stages=stages)
     seconds = [(name, read if name == "source" else took) for name, took in run.seconds]
     drawing = run.drawing
     if answers:
@@ -2783,16 +2833,17 @@ def _drawing_checks(drawing, run: Any = None) -> tuple[Any, ...]:
     return tuple(run_checks(drawing))
 
 
-def _read_drawing(path: str):
-    """A ``.ssdrw`` read as the library reads one (``document.read``); a path that is not
-    a ``.ssdrw`` is a usage error."""
+def _read_drawing(path: str, limits=None):
+    """A ``.ssdrw`` read as the library reads one (``document.read``), within ``limits``
+    (the defaults when None); a path that is not a ``.ssdrw`` is a usage error."""
     from .drawing import document
+    from .drawing.limits import DEFAULT_LIMITS
 
     if not path.lower().endswith(DRAWING_EXTENSION):
         raise InvalidArgumentError(
             f"a drawing is a {DRAWING_EXTENSION} file: {path}", detail={"parameter": "drawing"}
         )
-    return document.read(path)
+    return document.read(path, limits=DEFAULT_LIMITS if limits is None else limits)
 
 
 def _out_folder(out: str, sources: Iterable[str], allow_source_dir: bool) -> str:
@@ -3004,9 +3055,10 @@ def _drawing_new(args: argparse.Namespace) -> int:
     if getattr(args, "detail", None) is None:
         args.detail = settings.defaults.detail
     options = _drawing_options(args)
+    limits = _drawing_limits(args, settings)
     answers = _thread_answers(args.confirm_threads) if args.confirm_threads else None
     fields = {key: getattr(args, key) for key, _flag in TITLE_FLAGS if getattr(args, key) is not None}
-    made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
+    made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True, limits=limits)
     drawing = made.drawing
     t1 = time.perf_counter()
     checks = _drawing_checks(drawing, made.run)
@@ -3016,7 +3068,7 @@ def _drawing_new(args: argparse.Namespace) -> int:
     target = document.save_target(drawing, os.path.join(out, document.drawing_file_name(drawing)))
     path = _guarded(target, [args.path], args.allow_source_dir)
     drawing = locate.with_model_path(drawing, args.path, path)
-    saved = document.save(drawing, path, replaces=target.replaces)
+    saved = document.save(drawing, path, replaces=target.replaces, limits=limits)
     drawing = saved.drawing
     files.insert(
         0,
@@ -3041,7 +3093,7 @@ def _drawing_new(args: argparse.Namespace) -> int:
 
 def _drawing_export(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
-    loaded = _read_drawing(args.path)
+    loaded = _read_drawing(args.path, _own_limits(args))
     drawing = loaded.drawing
     if drawing.sheet is None:
         raise DrawingInvalidError(
@@ -3067,11 +3119,12 @@ def _drawing_update(args: argparse.Namespace) -> int:
     from .drawing import document, locate, release
 
     t0 = time.perf_counter()
-    loaded = _read_drawing(args.path)
+    limits = _own_limits(args)
+    loaded = _read_drawing(args.path, limits)
     drawing = loaded.drawing
     release.require_editable(drawing, "it must start a revision before Update from Model")
     try:
-        merged, report = dwg.regenerate(drawing, args.model, drawing_path=loaded.path)
+        merged, report = dwg.regenerate(drawing, args.model, drawing_path=loaded.path, limits=limits)
     except ModelNotFoundError as exc:  # a changed file is offered, never taken: --model takes it
         words = f"{exc}; name the model with --model to update from it"
         raise ModelNotFoundError(words, detail=exc.detail) from None
@@ -3088,7 +3141,7 @@ def _drawing_update(args: argparse.Namespace) -> int:
         path = check_output_file(target.path, [], allow_source_dir=True, force=target.replaces is not None)
         if args.model is not None:
             merged = locate.with_model_path(merged, args.model, path)
-        saved = document.save(merged, path, replaces=target.replaces)
+        saved = document.save(merged, path, replaces=target.replaces, limits=limits)
         merged = saved.drawing
         files.append(
             model.drawing_file_data(
@@ -3126,8 +3179,10 @@ def _drawing_check(args: argparse.Namespace) -> int:
     from .drawing.types import DrawingOptions
 
     t0 = time.perf_counter()
+    settings, problems, _where, _found = _drawing_settings(args.settings)
+    limits = _drawing_limits(args, settings)
     if args.path.lower().endswith(DRAWING_EXTENSION):
-        loaded = _read_drawing(args.path)
+        loaded = _read_drawing(args.path, limits)
         drawing = loaded.drawing
         t1 = time.perf_counter()
         checks = _drawing_checks(drawing)
@@ -3148,8 +3203,7 @@ def _drawing_check(args: argparse.Namespace) -> int:
         raise InvalidArgumentError(
             "--model verifies a drawing's model; check a .ssdrw with it", detail={"parameter": "model"}
         )
-    settings, problems, _where, _found = _drawing_settings(args.settings)
-    made = _make(args.path, DrawingOptions(), settings, {}, refuse_guess=False)
+    made = _make(args.path, DrawingOptions(), settings, {}, refuse_guess=False, limits=limits)
     t1 = time.perf_counter()
     checks = _drawing_checks(made.drawing, made.run)
     seconds = [*made.seconds, ("checks", time.perf_counter() - t1)]
@@ -3166,7 +3220,7 @@ def _drawing_check(args: argparse.Namespace) -> int:
 
 
 def _drawing_show(args: argparse.Namespace) -> int:
-    loaded = _read_drawing(args.path)
+    loaded = _read_drawing(args.path, _own_limits(args))
     drawing = loaded.drawing
     data = model.build_drawing_result(
         "show",
@@ -4883,6 +4937,37 @@ def build_parser() -> argparse.ArgumentParser:
             help="read Drawing Settings from FILE instead of your own (never written)",
         )
 
+    def limits_flags(ap: argparse.ArgumentParser) -> None:
+        ap.add_argument(
+            "--limits",
+            metavar="FILE",
+            default=None,
+            help='a JSON object of drawing limits such as {"bodies": 512, "seconds_total": 900}, over '
+            "Drawing Settings' (each at most its ceiling)",
+        )
+        ap.add_argument(
+            "--max-bodies",
+            type=int,
+            metavar="N",
+            default=None,
+            help="the most bodies (default 64, at most 1024)",
+        )
+        ap.add_argument(
+            "--max-instances",
+            type=int,
+            metavar="N",
+            default=None,
+            help="the most component instances of an assembly (default 1000, at most 10000)",
+        )
+        ap.add_argument(
+            "--max-seconds",
+            type=float,
+            metavar="N",
+            default=None,
+            help="the most seconds for the drawing (default 150, at most 3600); each stage still at its "
+            "default gets the same share",
+        )
+
     ap = action("new", "make a PRELIMINARY drawing of a part: always the .ssdrw, the PDF and DXF on request")
     ap.add_argument(
         "path",
@@ -4941,6 +5026,7 @@ def build_parser() -> argparse.ArgumentParser:
         "the candidates)",
     )
     settings_flag(ap)
+    limits_flags(ap)
     ap.add_argument("--out", metavar="DIR", required=True, help="the folder to write in (it must exist)")
     ap.add_argument("--pdf", action="store_true", help="also write the PDF")
     ap.add_argument("--dxf", action="store_true", help="also write the DXF")
@@ -4955,6 +5041,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--allow-source-dir", action="store_true", help="allow --out to be the drawing's folder or below it"
     )
+    limits_flags(ap)
     ap = action("update", "update a drawing from its model, keeping your edits; refuses a released drawing")
     ap.add_argument(
         "path", metavar="DRAWING", help="a .ssdrw file, written over only if unchanged since read"
@@ -4963,6 +5050,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--model", metavar="PART", default=None, help="the model (default: found from the drawing)"
     )
     ap.add_argument("--dry-run", action="store_true", help="report what would change and write nothing")
+    limits_flags(ap)
     ap = action("check", "the checklist and thread candidates of a drawing, or of a part's drawing")
     ap.add_argument(
         "path",
@@ -4977,8 +5065,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="verify a model file against the drawing's MODEL reference",
     )
     settings_flag(ap)
+    limits_flags(ap)
     ap = action("show", "a drawing's summary, status, signatures and revisions")
     ap.add_argument("path", metavar="DRAWING", help="a .ssdrw file (never changed)")
+    limits_flags(ap)
     ap = action("settings", "the effective Drawing Settings and every value that fell back to its default")
     settings_flag(ap)
 

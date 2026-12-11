@@ -515,6 +515,11 @@ _DETAIL = {
     "limit": (None, "The limit reached: a number of bytes, or the name of a bound."),
     "value": (None, "The value at fault, such as a format id."),
     "usage": ("string", "The usage text (the command line only)."),
+    "remedy": (
+        "string",
+        "What to do about a drawing bound reached: the setting or option that raises it, and its "
+        "ceiling, or how to make the drawing smaller.",
+    ),
 }
 
 
