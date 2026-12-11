@@ -196,6 +196,7 @@ namespace SolidSeas.SwBridge
             handlers["import_file"] = ImportFile;
             RegisterNativeCheck(handlers);
             RegisterLive(handlers);
+            RegisterReferences(handlers);
         }
 
         public static object StartedPid()
