@@ -633,6 +633,7 @@ decoded further. On Linux the CLI accepts a logo in that form only.
 | Finishes | name, callout, manufacturing types, whether dimensions apply after it |
 | Default views | per manufacturing type: views ticked, isometric, hidden lines, tangent edges, front direction |
 | Dimensioning | per manufacturing type: scheme (baseline, ordinate); the ordinate switch (six tracks, 25 % of the view); hole callouts; thread suggestions; chamfer style (`leg X angle` or two legs) |
+| Assemblies | the parts list lines ballooned on every instance (patterns), their balloon style (a balloon on each instance, or one with a leader to each), and the item numbers file read into a new assembly drawing's parts list (`docs/drawings/assemblies.md`) |
 | Files | where drawings are saved (next to the part by default, or a folder the user chooses); the name pattern (`{number} {revision}`); whether Save keeps the preliminary PDF and DXF current (default on; the user allowed Save to replace the drawing's own files in Q14, section 12.6) |
 | Email | method (Automatic, Webmail, Just show me the file; section 15.5); the webmail compose URL (default Gmail's); whether the subject is pre-filled (default on) |
 | Limits | the drawing child's memory limit (3 GB by default, at most half the PC's memory); the face count above which Draft quality is used (2,000) |
@@ -1787,7 +1788,8 @@ Members:
 - `options`: frozen at the first save (section 6.8). The views put on a sheet of
   their own are `view_sheets`, `{"isometric": 2}`, written only when there are
   any (11.7); a SolidSeas from before them keeps the member unread and writes it
-  back.
+  back. An assembly's `balloon_each`, `balloon_style` and `item_numbers` are
+  written the same way, only when given (`docs/drawings/assemblies.md`).
 - `settings`: the snapshot.
 - `features`: id, descriptor and the user's decisions.
 - `dimensions`: key, id, origin, state, placement, overrides, tolerance, frame.
@@ -1980,8 +1982,8 @@ of lines.
 
 One dialog with pages: Company, People and Approvals, Standard and Units,
 Sheets, Title Block, Tolerances, Geometric Tolerances, Printing, Notes,
-Materials and Finishes, Default Views, Dimensioning, Files, Email (and
-SOLIDWORKS in stage 3). OK, Apply, Cancel, and Restore Defaults per page, as
+Materials and Finishes, Default Views, Dimensioning, Assemblies, Files, Email,
+Limits (and SOLIDWORKS in stage 3). OK, Apply, Cancel, and Restore Defaults per page, as
 Preferences has. Fallbacks are listed at the top. On first use (no company
 name, or no unit for unstated parts) New Drawing opens this dialog on the
 missing page. The Tolerances pages label the values "your company's
@@ -2151,6 +2153,7 @@ copy of the sheet format is asked each time (Q13).
 | seconds | source 30, tessellation 30, features 20, views 90 in all, plan 20, layout 20; 150 in total | worst measured before the fixes: 185.6 s for a 19,064-face part |
 | model extent | 1 µm to 100 m | |
 | requirements; generated dimensions | 5,000; 2,000 | |
+| balloons and leaders an assembly's lines ballooned on every instance add | 500 (at most 5,000) | past it a line keeps one balloon and the plan says so (`docs/drawings/assemblies.md`) |
 | views a sheet; sheets | 12; 16 (at most 64) | the corpus drawings have at most 6 views and one sheet; more sheets hold an isometric put on its own and a long parts list (11.7) |
 | title field; note; any string | 256; 2,000; 4,096 characters | |
 | settings file; drawing file; its sheet; unknown members | 256 KiB; 16 MiB; 12 MiB; 1 MiB | |

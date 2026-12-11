@@ -32,6 +32,7 @@ _BOUNDS: dict[str, tuple[float, float]] = {
     "extent_max_m": (100.0, 100.0),
     "requirements": (5000, 50_000),
     "dimensions": (2000, 20_000),
+    "balloons": (500, 5000),
     "views": (12, 24),
     "sheets": (16, 64),
     "title_chars": (256, 256),
@@ -72,6 +73,7 @@ class DrawingLimits:
     extent_max_m: float = 100.0
     requirements: int = 5000
     dimensions: int = 2000
+    balloons: int = 500  # the balloons and leaders balloon_each may give an assembly's drawing
     views: int = 12
     sheets: int = 16  # a drawing's sheets: the first, and those a long parts list goes on to
     title_chars: int = 256

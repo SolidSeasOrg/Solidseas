@@ -27,6 +27,13 @@ on a leader that ends in an arrowhead on the visible edge the plan chose. The
 balloon goes outside its view, on the side the edge is on where it can, its
 leader at 15 to 75 degrees as every leader is, clear of everything placed and
 crossing no other leader; the leader points at the circle's centre.
+
+**A balloon with a leader to each instance** (the ``leaders`` style of an item
+ballooned on every instance, :func:`place_group`) goes where every one of its leaders
+stands at 15 to 75 degrees and crosses nothing, the circle and the quantity beside it
+(``4X``, :func:`quantity_text`, on the side away from its leaders) clear, searched
+outward from the middle of its instances' points; layout splits the instances in two
+where no such place is clear, and gives a lone one a balloon of its own.
 """
 
 from __future__ import annotations
@@ -37,7 +44,7 @@ from dataclasses import dataclass
 from .. import display as D
 from ..numbers import plain_sum
 from .glyphs import THICK, THIN, Pen, text_width
-from .index import DIMLINE, HARD, Box, Index
+from .index import DIMLINE, HARD, Box, Index, _segment_hits_box
 from .titleblock import _cut
 
 COLUMNS = ("ITEM", "PART NO.", "DWG NO.", "DESCRIPTION", "QTY.")
@@ -280,7 +287,7 @@ def place_balloon(
             circle = Box(c[0] - r, c[1] - r, c[0] + r, c[1] + r)
             if first is None and circle.inside(area):
                 first = (c, end)
-            if not circle.inside(area) or index.hits(circle, blockers, pad=1.0):
+            if not circle.inside(area) or index.hits(circle, blockers, pad=1.0) or index.segment_hits(circle):
                 continue
             if index.crosses(anchor, end, kinds=(HARD, DIMLINE), ignore=owner):
                 continue
@@ -317,6 +324,7 @@ def moved_balloon(
     clear = (
         circle.inside(area)
         and not index.hits(circle, blockers, pad=1.0)
+        and not index.segment_hits(circle)
         and not index.crosses(anchor, end, kinds=(HARD, DIMLINE), ignore=owner)
     )
     return c, end, clear
@@ -345,26 +353,134 @@ def stacked_balloon(index: Index, area: Box, partner, anchor, r: float, owner: s
         c = (cx + v[0] * gap, cy + v[1] * gap)
         circle = Box(c[0] - r, c[1] - r, c[0] + r, c[1] + r)
         # its partner's square box overlaps the touching circle's: the partner is not in the way
-        clear = not index.hits(circle, blockers, pad=0.5, ignore=f"balloon-{partner.item}")
+        clear = not index.hits(circle, blockers, pad=0.5, ignore=f"balloon-{partner.name}")
         if circle.inside(area) and clear:
             return c
     return None
 
 
-def paint_balloon(pen: Pen, item: str, centre, end, anchor, r: float, h: float, view: str, owner: str):
+GROUP_REACH = (*REACH, 50.0, 65.0, 85.0)  # a balloon with several leaders may stand further out
+QUANTITY_GAP = 1.0  # millimetres between a balloon's circle and the quantity beside it
+
+
+def quantity_text(n: int) -> str:
+    """The quantity beside a balloon with ``n`` leaders, as ASME writes a count of places."""
+    return f"{n}X"
+
+
+def quantity_side(centre, anchors) -> int:
+    """The side of a balloon its quantity goes on: right (1) when its leaders come from
+    its left on the whole, else left (-1)."""
+    mean = plain_sum(a[0] for a in anchors) / max(1, len(anchors))
+    return 1 if mean <= centre[0] else -1
+
+
+def quantity_box(centre, r: float, h: float, text: str, side: int) -> Box:
+    """The box the quantity ``text`` covers beside a balloon, on ``side``."""
+    w = text_width(text, h)
+    x0 = centre[0] + r + QUANTITY_GAP if side > 0 else centre[0] - r - QUANTITY_GAP - w
+    y = centre[1] - h / 2
+    return Box(x0, y - 0.25 * h, x0 + w, y + h)
+
+
+def leader_end(anchor, centre, r: float):
+    """Where a leader from ``anchor`` to a balloon centred at ``centre`` meets its circle,
+    or None when the leader would stand outside 15 to 75 degrees or start inside it."""
+    dx, dy = centre[0] - anchor[0], centre[1] - anchor[1]
+    n = math.hypot(dx, dy)
+    if n <= r + 1e-9:
+        return None
+    a = math.degrees(math.atan2(abs(dy), abs(dx)))
+    if not 15.0 - 1e-6 <= a <= 75.0 + 1e-6:
+        return None
+    return (centre[0] - dx / n * r, centre[1] - dy / n * r)
+
+
+def place_group(
+    index: Index,
+    area: Box,
+    view: Box,
+    anchors,
+    r: float,
+    h: float,
+    text: str,
+    angles,
+    owner: str,
+    blockers=(HARD, DIMLINE),
+):
+    """Where a balloon with a leader to each of ``anchors`` goes (see the module notes):
+    its centre, each leader's end on its circle in the order of ``anchors``, and the side
+    its quantity ``text`` stands on; None when no place has every leader clear."""
+    mx = plain_sum(a[0] for a in anchors) / len(anchors)
+    my = plain_sum(a[1] for a in anchors) / len(anchors)
+    cx, cy = view.centre()
+    out = math.degrees(math.atan2(my - cy, mx - cx)) if (mx, my) != (cx, cy) else 45.0
+    grown = view.grow(CLEAR)
+    best = None
+    for ang in sorted(angles, key=lambda a: (_turn(a, out), a)):
+        u = (math.cos(math.radians(ang)), math.sin(math.radians(ang)))
+        t0 = _exit((mx, my), u, grown)
+        for reach in GROUP_REACH:
+            d = t0 + reach + r
+            c = (mx + u[0] * d, my + u[1] * d)
+            circle = Box(c[0] - r, c[1] - r, c[0] + r, c[1] + r)
+            # nor on a leader already drawn: this balloon's leaders fan out over the view
+            if not circle.inside(area) or index.hits(circle, blockers, pad=1.0) or index.segment_hits(circle):
+                continue
+            side = quantity_side(c, anchors)
+            q = quantity_box(c, r, h, text, side)
+            if not q.inside(area) or index.hits(q, blockers, pad=0.5) or index.segment_hits(q):
+                continue
+            ends = [leader_end(a, c, r) for a in anchors]
+            if any(e is None for e in ends) or any(
+                _segment_hits_box(a, e, q) or index.crosses(a, e, kinds=(HARD, DIMLINE), ignore=owner)
+                for a, e in zip(anchors, ends, strict=True)
+            ):
+                continue
+            length = plain_sum(math.dist(a, e) for a, e in zip(anchors, ends, strict=True))
+            cost = length + TURN * _turn(ang, out)
+            if best is None or cost < best[0]:
+                best = (cost, c, ends, side)
+            break  # a longer leader in this direction costs more
+    return None if best is None else best[1:]
+
+
+def paint_balloon(
+    pen: Pen,
+    item: str,
+    centre,
+    end,
+    anchor,
+    r: float,
+    h: float,
+    view: str,
+    owner: str,
+    *,
+    key: str = "",
+    more=(),
+    side: int = 1,
+):
     """A balloon, its leader and arrowhead; its annotation. With ``end`` None it is
     stacked on another (:func:`stacked_balloon`): no leader, and its annotation's leader
-    holds only the point on its part."""
+    holds only the point on its part. ``more`` holds further leaders, each (the point
+    it ends on, its end on the circle), and the quantity they and the first point at
+    stands beside the circle on ``side`` (:func:`quantity_box`); ``key`` names one of
+    several balloons of its item."""
     pen.circle(centre, r, width=THIN, layer="notes", owner=owner)
     pen.text(centre[0], centre[1] - h / 2, h, item, anchor="centre", layer="notes", owner=owner)
     if end is None:
-        return D.Balloon(item, centre, r, (anchor,), view)
-    d = (anchor[0] - end[0], anchor[1] - end[1])
-    n = math.hypot(*d) or 1.0
-    tail = (anchor[0] - d[0] / n * h, anchor[1] - d[1] / n * h)
-    pen.line(end, tail, width=THIN, layer="notes", owner=owner)
-    pen.arrow(anchor, d, h, layer="notes", owner=owner)
-    return D.Balloon(item, centre, r, (anchor, end), view)
+        return D.Balloon(item, centre, r, (anchor,), view, key)
+    for a, e in ((anchor, end), *more):
+        d = (a[0] - e[0], a[1] - e[1])
+        n = math.hypot(*d) or 1.0
+        tail = (a[0] - d[0] / n * h, a[1] - d[1] / n * h)
+        pen.line(e, tail, width=THIN, layer="notes", owner=owner)
+        pen.arrow(a, d, h, layer="notes", owner=owner)
+    if more:
+        text = quantity_text(len(more) + 1)
+        q = quantity_box(centre, r, h, text, side)
+        pen.text(q.x0, centre[1] - h / 2, h, text, layer="notes", owner=owner)
+    return D.Balloon(item, centre, r, (anchor, end), view, key, tuple((a, e) for a, e in more))
 
 
 __all__ = [
@@ -373,9 +489,14 @@ __all__ = [
     "cells",
     "continued",
     "height",
+    "leader_end",
     "paint_balloon",
     "parts_list",
     "place_balloon",
+    "place_group",
+    "quantity_box",
+    "quantity_side",
+    "quantity_text",
     "stacked_balloon",
     "radius",
     "row_height",

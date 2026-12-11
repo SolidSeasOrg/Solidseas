@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..errors import InvalidArgumentError
+from .itemnumbers import ItemNumbers
 
 Vec2 = tuple[float, float]
 Vec3 = tuple[float, float, float]
@@ -109,6 +110,13 @@ def parts_list_text(table_spec: Any) -> str:
 
 
 MAX_BALLOON_OFFSET = 2000.0  # paper millimetres, more than the largest sheet
+# How a parts list line chosen by ``balloon_each`` is ballooned: a balloon on each of its
+# instances, or one balloon in each view with the quantity it points at and a leader to
+# each instance there (docs/drawings/assemblies.md)
+BALLOON_STYLES = ("each", "leaders")
+MAX_BALLOON_PATTERNS = 64
+MAX_BALLOON_PATTERN = 256  # characters, a title field's
+MAX_BALLOON_KEY = 40 + 1 + 255  # an item, "@" and the instance its balloon points at
 
 
 def _check_view_sheets(entries: Any) -> None:
@@ -140,14 +148,34 @@ def _check_balloons(balloons: Any) -> None:
         if not (isinstance(entry, tuple) and len(entry) == 3):
             raise bad("each is (item, dx, dy)")
         item, dx, dy = entry
-        if not isinstance(item, str) or not item or len(item) > 40 or item in seen:
-            raise bad("each names one item once")
+        if not isinstance(item, str) or not item or len(item) > MAX_BALLOON_KEY or item in seen:
+            raise bad("each names one balloon once")
         seen.add(item)
         for v in (dx, dy):
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
                 raise bad("offsets are numbers")
             if abs(v) > MAX_BALLOON_OFFSET:
                 raise bad(f"offsets are at most {MAX_BALLOON_OFFSET:g} mm")
+
+
+def _check_balloon_each(patterns: Any, style: Any, item_numbers: Any) -> None:
+    if patterns is not None:
+        ok = isinstance(patterns, tuple) and len(patterns) <= MAX_BALLOON_PATTERNS
+        if not ok or not all(
+            isinstance(p, str) and p.strip() and len(p) <= MAX_BALLOON_PATTERN and p.isprintable()
+            for p in patterns
+        ):
+            raise InvalidArgumentError(
+                f"balloon_each: at most {MAX_BALLOON_PATTERNS} patterns, each text of 1 to "
+                f"{MAX_BALLOON_PATTERN} characters",
+                detail={"parameter": "balloon_each"},
+            )
+    if style is not None:
+        _choice(style, BALLOON_STYLES, "balloon_style")
+    if item_numbers is not None and not isinstance(item_numbers, ItemNumbers):
+        raise InvalidArgumentError(
+            "item_numbers must be ItemNumbers (drawing.itemnumbers)", detail={"parameter": "item_numbers"}
+        )
 
 
 @dataclass(frozen=True)
@@ -178,6 +206,14 @@ class DrawingOptions:
     # balloons the user moved: (item, dx, dy), each its circle's centre from the point its
     # leader ends on, paper millimetres, so it follows its part when the views move
     balloons: tuple[tuple[str, float, float], ...] = ()
+    # the parts list lines each of whose instances is ballooned: shell-style patterns, case
+    # ignored, on a line's file name, part number, description or item number; and how
+    # (BALLOON_STYLES). None takes Drawing Settings' (assemblies)
+    balloon_each: tuple[str, ...] | None = None
+    balloon_style: str | None = None
+    # the company's item numbers and descriptions for the parts list, read from a lookup
+    # file when the drawing was made (drawing.itemnumbers); None for none
+    item_numbers: ItemNumbers | None = None
     mode: str = "expert"
     # views the user put on a sheet after the first: (view name, sheet number), each name
     # from SHEET_VIEWS once and each sheet 2 or more; layout numbers those sheets from 2 in
@@ -189,6 +225,7 @@ class DrawingOptions:
         _choice(self.detail, DETAIL_LEVELS, "detail")
         _choice(self.mode, DRAWING_MODES, "mode")
         _check_balloons(self.balloons)
+        _check_balloon_each(self.balloon_each, self.balloon_style, self.item_numbers)
         _check_view_sheets(self.view_sheets)
         if self.parts_list is not None:
             parts_list_spec(self.parts_list)
@@ -905,6 +942,7 @@ class BomLine:
     own_file: bool = True
     properties: tuple[tuple[str, str], ...] = ()
     cells: tuple[str, ...] = ()  # the line's cells under Plan.bom_columns, when the drawing sets its own
+    item_number: str = ""  # the company's item number from the drawing's item_numbers lookup
 
 
 @dataclass(frozen=True)
@@ -914,13 +952,22 @@ class Balloon:
     that instance (a hidden one when the item is hidden behind other parts in every
     view), in view metres before scale as a view's runs are. ``others`` are
     the same for the other views that show the item, in order, for a layout that
-    leaves the view out (an isometric with no room)."""
+    leaves the view out (an isometric with no room).
+
+    A line ballooned on every instance (``DrawingOptions.balloon_each``) has several:
+    ``key`` tells them apart, empty for the line's first (named by its item) and
+    ``ITEM@INSTANCE`` for the others, the line's instance it points at. One that
+    points at several instances in its view (the ``leaders`` style) holds the others'
+    points in ``leaders``, as (view, the line's instance, point) for each view that
+    shows them."""
 
     item: str
     view: str
     instance: str
     at: Vec2
     others: tuple[tuple[str, str, Vec2], ...] = ()
+    key: str = ""
+    leaders: tuple[tuple[str, str, Vec2], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1069,6 +1116,7 @@ class Drawing:
 
 __all__ = [
     "ARRANGEMENTS",
+    "BALLOON_STYLES",
     "DETAIL_LEVELS",
     "DRAWING_MODES",
     "DIMENSION_KINDS",

@@ -543,6 +543,18 @@ class Defaults:
     detail: str = _f("full", _one_of("simplified", "complex", "full"))
 
 
+@dataclass(frozen=True)
+class Assemblies:
+    """What a new assembly drawing starts from (docs/drawings/assemblies.md): the parts
+    list lines whose every instance gets a balloon (shell-style patterns on a line's file
+    name, part number, description or item number, case ignored) and how they are
+    ballooned, and the lookup file a parts list takes its item numbers from."""
+
+    balloon_each: tuple[str, ...] = _f((), _list(_text(TITLE, empty=False), 64))
+    balloon_style: str = _f("each", _one_of("each", "leaders"))
+    item_numbers: str | None = _f(None, _optional(_text(STRING, empty=False)))  # a CSV file's path
+
+
 def _pattern(v: Any) -> str:
     text = _text(TITLE, empty=False)(v)
     tokens = _TOKEN.findall(text)
@@ -584,6 +596,7 @@ GROUPS: dict[str, type] = {
     "notes": Notes,
     "materials": Materials,
     "defaults": Defaults,
+    "assemblies": Assemblies,
     "files": Files,
     "email": Email,
     "limits": Limits,
@@ -606,6 +619,7 @@ class DrawingSettings:
     notes: Notes = field(default_factory=Notes)
     materials: Materials = field(default_factory=Materials)
     defaults: Defaults = field(default_factory=Defaults)
+    assemblies: Assemblies = field(default_factory=Assemblies)
     files: Files = field(default_factory=Files)
     email: Email = field(default_factory=Email)
     limits: Limits = field(default_factory=Limits)

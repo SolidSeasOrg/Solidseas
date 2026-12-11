@@ -19,6 +19,7 @@ of its own file (a sub-assembly's row of the Components tab included).
 | `drawing/layout/partslist.py` | the parts list and the balloons on the sheet |
 | `drawing/types.py` | `BomLine` and `Balloon`, and the plan's `bom` and `balloons` |
 | `drawing/display.py` | the sheet's `PartsList` and `Balloon` annotations (compact tags `parts` and `balloon`) |
+| `drawing/itemnumbers.py` | `read_item_numbers` and `ItemNumbers`: a company's item numbers and descriptions from a lookup file |
 
 ## What is read
 
@@ -135,7 +136,9 @@ hidden lines of a part hidden behind others (below).
   (hidden in the assembly, its file not found, no solid bodies) is named in one
   note, `ITEMS 3, 7 NOT SHOWN`, and the check `ASM.balloons` says it as
   information rather than as a warning; one drawn with no edge in any view stays a
-  warning.
+  warning;
+- the lines chosen to be ballooned on every instance, and the item numbers of a
+  lookup file, as the two sections below say.
 
 ## The layout
 
@@ -210,12 +213,131 @@ are as before), and Update from Model applies it to the BOM read again, keeping
 every edit whose part is still there and reporting the rest
 (`solidseas.bomtable`).
 
+## A balloon on every instance
+
+A parts list line has one balloon, which says what the part is; a fitter kitting
+hardware at a bench also wants to see where each screw, washer and nut goes. The
+lines named by `--balloon-each PATTERN` (repeat it for more), or by Drawing
+Settings' Assemblies page, are ballooned on every instance instead:
+
+```text
+solidseas drawing new frame.SLDASM --out DIR --detail simplified --isometric-sheet --pdf --units in --balloon-each "9*A*" --balloon-each "*SHCS*"
+```
+
+A pattern is shell-style (`*` any text, `?` one character, `[...]` one of those
+characters), case ignored, and chooses a line when it matches the line's file name
+without its folder, with or without the extension (`91290A250.SLDPRT` or
+`91290A250`), its part number, its description or its company item number (below).
+Lines no pattern chooses keep their one balloon. Each instance's balloon goes on
+an edge of that instance as a line's does, in the first view that shows it, so a
+screw seen only in the front is ballooned there; a sub-assembly's line is
+ballooned on each instance of the sub-assembly. An instance hidden behind others
+gets its hidden lines drawn, and its balloon on them, as a hidden part does.
+
+`--balloon-style` says how they are drawn:
+
+| Style | Drawn as |
+|---|---|
+| `each` (the default) | a balloon on each instance, each with its own leader |
+| `leaders` | one balloon for the instances in each view, with the quantity beside it (`8X`) and a leader to each instance |
+
+In the `leaders` style the balloon is placed where every one of its leaders stands
+at 15 to 75 degrees and crosses no text, other balloon or other leader, with the
+circle and the quantity clear of the views and of everything placed; the quantity
+stands beside the circle on the side away from the leaders. When no place has
+all of them clear, the instances are split in two across the way they spread
+most, each half with a balloon and quantity of its own, and so on down to a single
+instance, which gets a plain balloon. The quantity counts the leaders of that
+balloon, not the line's QTY.
+
+**Names.** The first balloon of a line is named by its item, as every balloon is
+(`3`); the others by the item and the instance they point at
+(`3@91290A250-2`), the instance by a hash of its id when the name would be longer
+than 296 characters. The editor's drag, `edit.move_balloon` and
+`edit.reset_balloon` take a balloon by its name, and the `balloons` option keeps
+moved balloons by name, so each is moved and put back on its own; a balloon with
+several leaders moves with all of them following.
+
+**The bound.** A drawing carries at most `DrawingLimits.balloons` (500, at most
+5,000) balloons and leaders. A chosen line that would pass it keeps its one
+balloon, and the plan's warnings say so: `item 3 (91290A250) has one balloon rather
+than one on each of its 900 instances: a drawing carries at most 500 balloons and
+leaders`.
+
+**Drawing Settings.** The Assemblies page holds the patterns (Balloon every
+instance of, separated by semicolons) and the style; a new assembly drawing
+takes them when the command or the wizard gives none, and `--balloon-each` or
+`--balloon-style` on the command line wins over them. The drawing's options hold
+`balloon_each` and `balloon_style` only when they were given
+(`edit.set_balloon_each` sets them on a drawing); the drawing's own snapshot of
+Drawing Settings answers otherwise, so it is laid out the same way every time.
+
+## Item numbers from a lookup file
+
+A company that stocks hardware under its own numbers can give the parts list a
+column of them with `--item-numbers FILE` (or the Assemblies page's Item numbers
+file in Drawing Settings). The file is CSV with a header row; its columns are
+found by their headings, case, spaces and a trailing full stop ignored, and other
+columns are left alone:
+
+| Column | Headings taken | Needed |
+|---|---|---|
+| file name | `File Name`, `File`, `Filename` | this or the part number |
+| part number | `Part Number`, `Part No.`, `PN`, `P/N` | this or the file name |
+| item number | `Item Number`, `Item No.`, `Item #`, `Item`, `Stock Number`, `Stock No.`, `SKU` | yes |
+| description | `Description`, `Desc` | no |
+
+```text
+File Name,Item Number,Description
+91290A250.SLDPRT,HW-1001,"SCREW, SOCKET HEAD CAP, M5 X 20"
+spacer_10,HW-1002,
+```
+
+A row matches a parts list line when its file name is the line's component's file
+name without the folder, case ignored, with or without the extension; or else when
+its part number is the line's, case ignored. The parts list then has a column of
+item numbers after PART NO., headed as the file heads the item number column, in
+capitals (`ITEM NUMBER`, `STOCK NO.`, `SKU`; `ITEM NO.` for a heading of `Item`, so
+it is not read as the list's own ITEM column, and `STOCK NO.` when the list has
+the file's heading already, as a list set in the BOM editor has ITEM NO.). A row's
+description takes the place of the model's in DESCRIPTION; an empty one keeps the
+model's, and so does a description typed over in the BOM editor. A line the file
+has no row for has an empty cell, and the plan's warnings name the items, the
+first 20.
+
+The file is read once, when the drawing is made, and kept in the drawing's options
+as `item_numbers` (its heading and rows), so the drawing reads the same on any PC
+and is laid out the same without the file; `edit.set_item_numbers` replaces it or
+takes it away. The command line and the viewer read the file Drawing Settings
+name; through the library, give it as
+`DrawingOptions(item_numbers=read_item_numbers(path))`
+(`solidseas.drawing.itemnumbers`). The file is untrusted input:
+
+- at most 2 MiB and 10,000 rows, each cell at most 256 characters (a title field's
+  length), and no control characters or line breaks in a cell;
+- read as UTF-8, with or without a byte order mark, else as Windows-1252, as Excel
+  writes it; a comma, semicolon or tab separates the columns, whichever the header
+  holds most of;
+- blank rows, and rows with neither an item number nor a description, are passed
+  over; two rows naming the same file or part number with a different item number
+  or description are refused.
+
+A file that breaks a rule is refused with `invalid_argument` naming the row and
+column, such as `item numbers: row 14, column 2: longer than 256 characters`, and
+nothing is written. A file named in Drawing Settings that cannot be read is said
+in the warnings, and the drawing is made without item numbers. A pattern of
+`--balloon-each` may name an item number (`HW-10*`).
+
 ## The file and the writers
 
 The drawing's `model.format` is `sldasm`. The sheet carries the `PartsList`
 annotation (its box, the headings and each line's cells) and a `Balloon` for
 each balloon (its item, circle and leader), with the compact tags `parts` and
-`balloon`; a SolidSeas from before them cannot read such a sheet. The PDF, the
+`balloon`; a SolidSeas from before them cannot read such a sheet. A balloon of an
+item ballooned on every instance also holds its name (`key`) and, in the `leaders`
+style, its further leaders (`more`, each the point on its part and its end on the
+circle); both are written only when there are any, so a drawing without them is
+written exactly as before. The PDF, the
 DXF and the screen draw the painted layer, so the parts list and balloons are
 lines, circles and text in each (the DXF on the `TITLE` and `NOTES` layers).
 
@@ -240,6 +362,9 @@ no view to carry a dimension. Its own:
 |---|---|---|
 | `ASM.parts` | the sheet has no parts list (the first sheet always carries its start) | error |
 | `ASM.balloons` | an item of the parts list, on any of its sheets, has no balloon (no view on the sheet shows an edge of it, visible or hidden); a balloon names no item of the list (an error) | warning |
+
+A balloon on every instance is checked as any other: its circle and leaders by the
+layout checks, and its item against the parts list.
 
 ## Editing and Update from Model
 
@@ -296,7 +421,9 @@ is null, since an assembly has no features to cover.
 
 ## Not yet
 
-- A balloon's own edits beyond moving it (a second leader, stacking by hand).
+- A balloon's own edits beyond moving it (a leader added or taken away by hand,
+  stacking by hand).
+- Item numbers in `solidseas bom`'s output; they are in the drawing's parts list only.
 - Exploded views, sections of assemblies.
 - Views on later sheets beyond the isometric: the projected views stay on the
   first sheet with the front.
