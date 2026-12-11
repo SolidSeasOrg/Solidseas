@@ -533,14 +533,21 @@ _DIM = _record(
 )
 
 
+_COMPONENT_PATTERNS = _list(_text(256, empty=False), 200)
+
+
 @dataclass(frozen=True)
 class Defaults:
     """Per manufacturing type: the default views and dimensioning; and the detail level
-    a new drawing starts from (simplified, complex or fully defined)."""
+    a new drawing starts from (simplified, complex or fully defined). For assemblies, the
+    name patterns of the components a new drawing leaves out (``exclude``, such as
+    ``*REF*``) and of the sub-assemblies it draws as one box each (``simplify``)."""
 
     views: dict = _f({t: _VIEW_DEFAULT for t in TYPES}, _mapping(TYPES, _VIEW))
     dimensioning: dict = _f({t: _DIM_DEFAULT for t in TYPES}, _mapping(TYPES, _DIM))
     detail: str = _f("full", _one_of("simplified", "complex", "full"))
+    exclude: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
+    simplify: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
 
 
 def _pattern(v: Any) -> str:

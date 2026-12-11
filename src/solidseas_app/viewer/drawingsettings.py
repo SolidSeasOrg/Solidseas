@@ -421,6 +421,22 @@ PAGES: tuple[Page, ...] = (
                     Column("front", "Front direction", "choice", _FRONTS),
                 ),
             ),
+            Field(
+                "defaults",
+                "exclude",
+                "Excluded components",
+                "lines",
+                tip="One name pattern a line, such as *REF*. An assembly drawing leaves out each component "
+                "whose name or file name matches: it is not drawn, ballooned or in the parts list.",
+            ),
+            Field(
+                "defaults",
+                "simplify",
+                "Simplified sub-assemblies",
+                "lines",
+                tip="One name pattern a line. An assembly drawing draws each matching sub-assembly as "
+                "its bounding box, with one balloon and one parts list line.",
+            ),
         ),
     ),
     Page(

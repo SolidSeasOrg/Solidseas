@@ -631,7 +631,7 @@ decoded further. On Linux the CLI accepts a logo in that form only.
 | Notes | per manufacturing type, an ordered list of note templates with tokens (`{material}`, `{finish}`, `{process}`, `{layer_height}`, `{model}`, `{model_rev}`, `{model_hash}`, `{fillet_radius}`, `{profile}`); the edge-break text; the default surface finish (125 µin, 3.2 µm) |
 | Materials | entries of: model names matched, callout, specification, density, manufacturing types, heat-treatable (asks for treatment and hardness) |
 | Finishes | name, callout, manufacturing types, whether dimensions apply after it |
-| Default views | per manufacturing type: views ticked, isometric, hidden lines, tangent edges, front direction |
+| Default views | per manufacturing type: views ticked, isometric, hidden lines, tangent edges, front direction; for assemblies, the name patterns of the components a drawing leaves out and of the sub-assemblies it draws as one box (`docs/drawings/assemblies.md`) |
 | Dimensioning | per manufacturing type: scheme (baseline, ordinate); the ordinate switch (six tracks, 25 % of the view); hole callouts; thread suggestions; chamfer style (`leg X angle` or two legs) |
 | Files | where drawings are saved (next to the part by default, or a folder the user chooses); the name pattern (`{number} {revision}`); whether Save keeps the preliminary PDF and DXF current (default on; the user allowed Save to replace the drawing's own files in Q14, section 12.6) |
 | Email | method (Automatic, Webmail, Just show me the file; section 15.5); the webmail compose URL (default Gmail's); whether the subject is pre-filled (default on) |

@@ -382,7 +382,7 @@ def options_from_json(value: Any) -> Any:
     if not isinstance(value, dict) or not set(value) <= names:
         raise InvalidArgumentError("options are DrawingOptions' fields", detail={"parameter": "options"})
     kw = dict(value)
-    for key in ("views", "scale", "bodies"):
+    for key in ("views", "scale", "bodies", "exclude", "simplify"):
         if isinstance(kw.get(key), list):
             kw[key] = tuple(kw[key])
     if "arrangement" in kw:
@@ -1038,6 +1038,7 @@ def _do_probe(request: dict) -> tuple[dict, list]:
     from solidseas import model
     from solidseas.drawing import facegraph
     from solidseas.drawing.source import SOLIDWORKS_ASSEMBLIES, SOLIDWORKS_PARTS, open_source
+    from solidseas.drawing.types import check_patterns
     from solidseas.errors import ConfigurationNotFoundError, UnsupportedOperationError
     from solidseas.formats.solidworks import open_document
 
@@ -1046,6 +1047,14 @@ def _do_probe(request: dict) -> tuple[dict, list]:
     configuration = request.get("configuration")
     if configuration is not None and (not isinstance(configuration, str) or len(configuration) > 1024):
         raise InvalidArgumentError("configuration must be a name", detail={"parameter": "configuration"})
+    shown: dict[str, Any] = {}  # an assembly's components left out and simplified, by pattern
+    for key in ("exclude", "simplify"):
+        value = request.get(key)
+        if value is not None:
+            if not isinstance(value, list):
+                raise InvalidArgumentError(f"{key} is a list of patterns", detail={"parameter": key})
+            if value:
+                shown[key] = check_patterns(tuple(value), key)
     out: dict[str, Any] = {"name": model.clean_text(os.path.basename(part)), "refused": None}
     try:
         if os.path.splitext(part)[1].lower() not in (*SOLIDWORKS_PARTS, *SOLIDWORKS_ASSEMBLIES):
@@ -1064,7 +1073,7 @@ def _do_probe(request: dict) -> tuple[dict, list]:
                     )
                 out["configurations"] = names
                 out["active_configuration"] = doc.active_configuration
-                src = open_source(doc, configuration=configuration, limits=limits)
+                src = open_source(doc, configuration=configuration, limits=limits, **shown)
             finally:
                 doc.close()
     except UnsupportedOperationError as exc:  # a drawing, another format, an assembly with nothing to draw
@@ -1689,10 +1698,23 @@ class DrawingWorker:
                 with self._lock:
                     self._token = None
 
-    def probe(self, part: Any, configuration: str | None = None) -> Probe:
+    def probe(
+        self,
+        part: Any,
+        configuration: str | None = None,
+        *,
+        exclude: tuple[str, ...] = (),
+        simplify: tuple[str, ...] = (),
+    ) -> Probe:
         """What wizard page 1 needs of ``part`` before anything is made (:class:`Probe`):
-        read from the part's file and the topology of its bodies, without tessellating."""
+        read from the part's file and the topology of its bodies, without tessellating.
+        An assembly is read leaving out what ``exclude`` names and with what ``simplify``
+        names as one box (``DrawingOptions``' fields of those names)."""
         request = {"op": "probe", "part": _part_path(part, "part"), "configuration": configuration}
+        if exclude:
+            request["exclude"] = list(exclude)
+        if simplify:
+            request["simplify"] = list(simplify)
         result, _frames, extra = self._request(request, ())
         return _probe_in(result, extra)
 

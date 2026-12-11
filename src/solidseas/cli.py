@@ -2571,6 +2571,22 @@ def _drawing_options(args: argparse.Namespace):
     )
 
 
+def _component_options(args: argparse.Namespace, settings, options):
+    """``options`` with what ``drawing new`` leaves out of an assembly and draws as one box:
+    Drawing Settings' patterns, then those of ``--exclude`` and ``--simplify``, each once;
+    and ``--show-hidden``."""
+
+    def merged(own: tuple[str, ...], given: list[str] | None) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*own, *(given or ()))))
+
+    return replace(
+        options,
+        exclude=merged(settings.defaults.exclude, getattr(args, "exclude", None)),
+        simplify=merged(settings.defaults.simplify, getattr(args, "simplify", None)),
+        show_hidden=bool(getattr(args, "show_hidden", False)),
+    )
+
+
 def _drawing_settings(path: str | None) -> tuple[Any, list[str], str, bool]:
     """(settings, the fallbacks, the file read, whether it was there): ``--settings FILE``,
     which must exist, or the user's Drawing.json, whose absence gives the defaults."""
@@ -2725,12 +2741,14 @@ def _make(part: str, options, settings, fields: dict[str, str], *, answers=None,
     on the features."""
     from .drawing import pipeline
     from .drawing.limits import DEFAULT_LIMITS
+    from .drawing.shown import choice as component_choice
     from .drawing.source import open_source
 
     t0 = time.perf_counter()
     units = None if options.units == "part" else options.units
     src = open_source(
         part,
+        **component_choice(options),
         configuration=options.configuration,
         bodies=options.bodies,
         units=units,
@@ -2875,6 +2893,7 @@ def _model_check(drawing, drawing_path: str, model_path: str) -> dict[str, Any]:
     (the exact file), its geometry digest when the file differs, and whether the
     reference the drawing stores (relative or stored path) names this file."""
     from .drawing import document, locate, merge
+    from .drawing.shown import choice as component_choice
     from .drawing.source import open_source
 
     if not os.path.isfile(model_path):
@@ -2885,7 +2904,9 @@ def _model_check(drawing, drawing_path: str, model_path: str) -> dict[str, Any]:
     geometry_ok = None
     assembly = ref.get("format") == "sldasm"  # its parts are files of their own, which its geometry covers
     if (assembly or not sha_ok) and ref.get("geometry"):
-        src = open_source(model_path, configuration=ref.get("configuration"))
+        src = open_source(
+            model_path, configuration=ref.get("configuration"), **component_choice(drawing.options)
+        )
         geometry_ok = src.geometry_digest == ref.get("geometry")
     parts_changed = assembly and sha_ok and geometry_ok is False
     sha_ok = sha_ok and not parts_changed
@@ -3004,6 +3025,7 @@ def _drawing_new(args: argparse.Namespace) -> int:
     if getattr(args, "detail", None) is None:
         args.detail = settings.defaults.detail
     options = _drawing_options(args)
+    options = _component_options(args, settings, options)
     answers = _thread_answers(args.confirm_threads) if args.confirm_threads else None
     fields = {key: getattr(args, key) for key, _flag in TITLE_FLAGS if getattr(args, key) is not None}
     made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
@@ -4927,6 +4949,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--isometric-sheet",
         action="store_true",
         help="draw the isometric on a sheet of its own after the first (with an assembly's balloons)",
+    )
+    ap.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="leave out of an assembly's drawing each component whose instance or file name matches "
+        "PATTERN, such as '*REF*' (case-insensitive, at any depth; repeat for more; added to Drawing "
+        "Settings' excluded components)",
+    )
+    ap.add_argument(
+        "--simplify",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="draw each sub-assembly whose instance or file name matches PATTERN as one box, its bounding "
+        "box, with one balloon and one parts list line (repeat for more; added to Drawing Settings' "
+        "simplified sub-assemblies)",
+    )
+    ap.add_argument(
+        "--show-hidden",
+        action="store_true",
+        help="draw the components and bodies the model hides (left out by default)",
     )
     for key, flag in TITLE_FLAGS:
         words = "drawn by (signs DRAWN with today's date)" if key == "drawn_by" else key.replace("_", " ")

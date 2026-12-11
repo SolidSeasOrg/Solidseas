@@ -56,6 +56,9 @@ those of the table in 14:
 | `--front auto\|+x\|-x\|+y\|-y\|+z\|-z`, `--turn 0..3` | the direction the front view looks from and its quarter turns (default: chosen, 8.2) |
 | `--sheet auto\|A..E`, `--scale auto\|N:M` | such as `B` and `1:2` |
 | `--isometric-sheet` | the isometric on a sheet of its own after the first, with an assembly's balloons (`view_sheets`, `docs/DRAWINGS.md` 11.7); the summary counts the sheets |
+| `--exclude PATTERN` | an assembly: leave out each component whose instance or file name matches the shell-style pattern (`*REF*`), ignoring case, at any depth, with everything inside it: not drawn, ballooned or listed. Repeatable; added to Drawing Settings' Excluded components ([assemblies.md](assemblies.md), Components left out and simplified) |
+| `--simplify PATTERN` | an assembly: draw each sub-assembly a pattern names as one box, its bounding box in its own axes, with one balloon and one parts list line. Repeatable; added to Drawing Settings' Simplified sub-assemblies |
+| `--show-hidden` | an assembly's hidden components and a part's hidden bodies are drawn (and listed); by default they are left out |
 | `--title`, `--number`, `--part-number`, `--revision`, `--material`, `--finish`, `--drawn-by` | title fields typed by the user (origin `typed`; a material or finish in the Settings' list takes its callout, origin `list`); `--drawn-by` signs DRAWN with today's date, as the wizard's page 2 does. Fields not given come from the part's properties (origin `part`) |
 | `--confirm-threads FILE` | the user's answers for thread candidates (below) |
 | `--settings FILE` | Drawing Settings to use instead of the user's |
