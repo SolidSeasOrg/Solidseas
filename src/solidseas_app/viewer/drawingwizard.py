@@ -1532,6 +1532,8 @@ class DrawingWizard(QWizard):
         self._waiting_words()
         self.part_page.completeChanged.emit()
         worker, part = self.worker, self.part
+        d = self.settings.assemblies  # an assembly is read as its drawing will be
+        shown = {k: v for k, v in (("exclude", d.exclude), ("simplify", d.simplify)) if v}
 
         def work(running: threading.Event, cancelled: Callable[[], bool]) -> dict:
             if cancelled():
@@ -1540,11 +1542,11 @@ class DrawingWizard(QWizard):
             running.set()
             try:
                 try:
-                    probe = worker.probe(part, configuration)
+                    probe = worker.probe(part, configuration, **shown)
                 except ConfigurationNotFoundError:
                     if configuration is None:
                         raise
-                    probe = worker.probe(part, None)
+                    probe = worker.probe(part, None, **shown)
                     note = f"the part has no configuration {configuration}; its active one is drawn"
             finally:
                 running.clear()
@@ -1627,6 +1629,8 @@ class DrawingWizard(QWizard):
             bodies=bodies,
             quality="draft" if faces > s.limits.draft_faces else "normal",
             configuration=probe.configuration,
+            exclude=s.assemblies.exclude if self.is_assembly else (),
+            simplify=s.assemblies.simplify if self.is_assembly else (),
         )
         fields = self.fields()
         return Request(self.part, options, tuple(sorted(fields.items())), s, self.edits())

@@ -44,6 +44,7 @@ from typing import Any
 from ..errors import InvalidArgumentError, UnsupportedOperationError
 from .assembly import assembly_options, is_assembly
 from .limits import DrawingLimits
+from .shown import choice as component_choice
 from .types import DrawingOptions, FeatureSet
 
 STAGES: tuple[tuple[str, str], ...] = (
@@ -216,6 +217,7 @@ def run(
     calls: dict[str, Callable[[], Any]] = {
         "source": lambda: stage("source")(
             part,
+            **component_choice(options),
             configuration=options.configuration,
             bodies=options.bodies,
             units=units,

@@ -14,6 +14,7 @@ of its own file (a sub-assembly's row of the Components tab included).
 | Module | Holds |
 |---|---|
 | `drawing/assembly.py` | `open_assembly`: what an assembly drawing is made from; `PlacedBody`, `AssemblyInstance`, `AssemblyContents`; `assembly_options`; `is_assembly` |
+| `drawing/shown.py` | the components left out and the sub-assemblies drawn as one box: name patterns, the box body, the bills of materials without them |
 | `drawing/facegraph.py` | `place`: a part's model where an instance puts it; `from_bodies` taking placed bodies; `placed_box` |
 | `drawing/plan/assembly.py` | the plan: views, title fields, the parts list's lines and the balloons |
 | `drawing/layout/partslist.py` | the parts list and the balloons on the sheet |
@@ -56,7 +57,8 @@ component or changing a part changes it.
 **What is left out**, with the reason in the warnings (`INSTANCE is not drawn:
 ...`), the first 20 by name: an instance `display_geometry` skips (its file not
 found, a cycle, a limit), one whose part stores no solid body for the
-configuration it uses (o16's o06 in OracleAlt), and one placed scaled or sheared.
+configuration it uses (o16's o06 in OracleAlt), one placed scaled or sheared, and
+what is excluded or hidden (below).
 A mirrored instance is drawn. When nothing can be drawn the assembly is refused
 with `not_implemented`, rule `no_instances`, naming the first three. An instance
 excluded from the bill of materials is drawn and gets no balloon.
@@ -67,6 +69,91 @@ none named is every instance.
 **Limits.** `DrawingLimits.instances` (1,000, at most 10,000) bounds the
 instances read. A part's bodies count once against `bodies`; their faces and
 edges count for every instance, since every instance is drawn.
+
+## Components left out and simplified
+
+Three options on `DrawingOptions` (and on `open_source` and `open_assembly`)
+say what of the assembly the drawing shows. They are kept in the `.ssdrw`
+options, written only when set, so Update from Model, `drawing check --model`
+and every edit read the assembly again with the same choice.
+
+| Option | Command line | Drawing Settings | Does |
+|---|---|---|---|
+| `exclude` | `--exclude PATTERN`, repeatable | Assemblies > Excluded components | leaves out each component a pattern names, with everything inside it |
+| `simplify` | `--simplify PATTERN`, repeatable | Assemblies > Simplified sub-assemblies | draws each sub-assembly a pattern names as one box |
+| `show_hidden` | `--show-hidden` | | draws and balloons the components and bodies the model hides |
+
+`drawing new` uses Drawing Settings' patterns first and then those of the
+command line, each once. The viewer's wizard uses Drawing Settings' patterns,
+for its reading of the assembly on page 1 as well.
+
+**Patterns** are shell-style (`*REF*`, `bracket-?`, `[AB]-*`) and ignore case.
+A pattern names an instance when it matches its name as the component tree shows
+it (`RADIO REF-1`), that name without the number (`RADIO REF`), its file's name
+(`radio ref.SLDPRT`) or that name without the extension, at any depth of the
+assembly. At most 200 patterns of each kind, each 1 to 256 characters with no
+control character.
+
+**Left out.** A component left out is not read, not drawn, not ballooned and
+not in the parts list, and nothing under it is read. Each one is named in the
+warnings with its reason: `RADIO REF-1 is not drawn: it is excluded by the
+pattern '*REF*'`.
+
+**Hidden.** By default the drawing does not draw what the model's display hides:
+a hidden component (with everything inside it), named once in the warnings as
+`INSTANCE is not drawn: it is hidden in the assembly`, and a part's hidden bodies
+(`INSTANCE: 1 body is hidden in its part and not drawn`; a part all of whose solid
+bodies are hidden is not drawn, `every solid body of its part is hidden`). Hidden
+is not excluded: SOLIDWORKS' BOM counts a hidden component, and so does the
+drawing's parts list. Its line stays, with no balloon, and is named in the note
+`ITEM 3 NOT SHOWN` (below). With `show_hidden` hidden components and bodies are
+drawn and ballooned. A component an `exclude` pattern names is left out even
+when it is hidden. What is read as hidden:
+
+- a part at the top of the assembly: the configuration's first display state,
+  else its hidden flag; any other instance, sub-assemblies and everything inside
+  them included: its own hidden flag (`swHidden`, `docs/FORMAT.md` 12.1, where
+  how far this matches SOLIDWORKS is still a hypothesis);
+- a body: the shown flag SOLIDWORKS keeps on it (`BODY_IN_LIGHTWEIGHT_PERM`,
+  `docs/FORMAT.md` 10.9).
+
+What the reader cannot tell is drawn: a body with no shown flag (most imported
+bodies have none), a display state other than the configuration's first, a
+component hidden only by the top assembly's display state while inside a
+sub-assembly, and a body hidden from the assembly (not in its part).
+
+**Simplified.** Each instance of a sub-assembly a `simplify` pattern names is
+drawn as one solid box: the sub-assembly's bounding box in its own axes, placed
+where the instance is, so it turns with it. The box counts as one body, gets one
+balloon and has one parts list line, the sub-assembly's own (its file name and
+properties), with no line for anything inside it. In a parts-only list, which
+names no sub-assembly, it has a line of its own after the parts. Instances of
+one sub-assembly in one configuration share one box body, as a part's instances
+share its bodies. The warnings say how each box was found: `SUB-1 is drawn as
+one box: the box its assembly stores of it`.
+
+The box is the one the assembly stores for the sub-assembly's model
+(`swBoundingBox`, `docs/FORMAT.md` 12.1), so nothing inside the sub-assembly is
+read for its geometry: neither its own file nor any part under it is opened for
+that, and parts that are not there do not matter. The bill of materials still
+reads the sub-assembly's file and the files under it, once each for their
+properties, before its lines are taken out. When the assembly stores no usable box
+(a model with none, one thinner than a micrometre, or one that two models
+disagree on), the instance is read as usual and the box is measured round its
+parts' display meshes in its own axes; their B-rep is not read. A sub-assembly
+neither way gives a box for is left out with that reason.
+
+On a synthetic assembly holding one sub-assembly of 500 distinct parts and one
+part beside it, reading the source took 4.3 s whole and 1.1 s with the
+sub-assembly as a box, and the whole drawing 10.7 s and 1.1 s. Nearly all of
+that 1.1 s is the bills of materials of every type, which read the 500 files'
+properties (the top-level one alone took 0.26 s). Whole, its 500 bodies are far
+past the drawing's default limit of 64.
+
+A box and not a hull: a convex hull would need every part's mesh inside the
+sub-assembly, the reads the box saves, and draws every facet as a face of its
+own. Three small rounded parts (14 faces, 872 mesh points) gave a hull of
+about 480 flat faces, each edge a line on the sheet, where a box has 6.
 
 ## The model
 
@@ -393,7 +480,8 @@ is null, since an assembly has no features to cover.
   virtual part is.
 - **The wizard** reads the assembly on page 1 (the drawing process's probe gives
   its instances in place of bodies, how many items its parts list has and which
-  instances are left out); page 2 has no material or finish; pages 3 and 5, how
+  instances are left out, read with Drawing Settings' Excluded components and
+  Simplified sub-assemblies as the drawing will be); page 2 has no material or finish; pages 3 and 5, how
   a part is made and its dimensions, are skipped; page 4 starts from the
   assembly's views. A drawing whose parts list goes on to more sheets is
   previewed a sheet at a time, Previous Sheet and Next Sheet under the preview

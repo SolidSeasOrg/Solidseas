@@ -477,8 +477,9 @@ PAGES: tuple[Page, ...] = (
     ),
     Page(
         "Assemblies",
-        "An assembly drawing's balloons and parts list. Each new assembly drawing takes these; the "
-        "drawing command's own options win over them.",
+        "An assembly drawing's balloons and parts list, and the components it leaves out or simplifies. "
+        "Each new assembly drawing takes these; the drawing command's own options win over them, "
+        "except --exclude and --simplify, whose patterns are added to these.",
         (
             Field(
                 "assemblies",
@@ -496,6 +497,24 @@ PAGES: tuple[Page, ...] = (
                 "file",
                 tip="A CSV file with a heading row: a File Name or Part Number column to match, an Item "
                 "Number column, and optionally a Description column.",
+            ),
+            Field(
+                "assemblies",
+                "exclude",
+                "Excluded components",
+                "lines",
+                tip="One name pattern a line, such as *REF*, matched on each component's name and file "
+                "name at any depth, case ignored. A match is not drawn, ballooned or in the parts list. "
+                "The drawing command's --exclude patterns are added to these.",
+            ),
+            Field(
+                "assemblies",
+                "simplify",
+                "Simplified sub-assemblies",
+                "lines",
+                tip="One name pattern a line, matched as for excluded components. Each matching "
+                "sub-assembly is drawn as its bounding box, with one balloon and one parts list line. "
+                "The drawing command's --simplify patterns are added to these.",
             ),
         ),
     ),

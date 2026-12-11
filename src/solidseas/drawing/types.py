@@ -110,6 +110,31 @@ def parts_list_text(table_spec: Any) -> str:
 
 
 MAX_BALLOON_OFFSET = 2000.0  # paper millimetres, more than the largest sheet
+# Name patterns for an assembly's components (exclude, simplify): how many, and how long each
+MAX_PATTERNS = 200
+MAX_PATTERN_CHARS = 256
+_PATTERN_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def check_patterns(patterns: Any, name: str) -> tuple[str, ...]:
+    """``patterns`` when it is a tuple of component name patterns (shell-style, such as
+    ``*REF*``): at most :data:`MAX_PATTERNS`, each text of 1 to
+    :data:`MAX_PATTERN_CHARS` characters that is not only spaces and holds no control
+    character; else InvalidArgumentError naming ``name``."""
+
+    def bad(why: str) -> InvalidArgumentError:
+        return InvalidArgumentError(f"{name}: {why}", detail={"parameter": name})
+
+    if not isinstance(patterns, tuple) or len(patterns) > MAX_PATTERNS:
+        raise bad(f"a tuple of at most {MAX_PATTERNS} name patterns")
+    for p in patterns:
+        if not isinstance(p, str) or not p.strip() or len(p) > MAX_PATTERN_CHARS:
+            raise bad(f"each pattern is text of 1 to {MAX_PATTERN_CHARS} characters")
+        if _PATTERN_CONTROL.search(p):
+            raise bad("a pattern holds a control character")
+    return patterns
+
+
 # How a parts list line chosen by ``balloon_each`` is ballooned: a balloon on each of its
 # instances, or one balloon in each view with the quantity it points at and a leader to
 # each instance there (docs/drawings/assemblies.md)
@@ -199,6 +224,13 @@ class DrawingOptions:
     bodies: tuple[str, ...] | None = None
     quality: str = "normal"
     configuration: str | None = None
+    # an assembly's components left out (exclude) and its sub-assemblies drawn as one box
+    # each (simplify), by case-insensitive shell-style patterns on each instance's name and
+    # its file's name at any depth (docs/drawings/assemblies.md); show_hidden draws what the
+    # model hides: hidden components, and a part's hidden bodies
+    exclude: tuple[str, ...] = ()
+    simplify: tuple[str, ...] = ()
+    show_hidden: bool = False
     # an assembly's parts list as the BOM editor left it: the BomTableSpec's JSON text
     # (solidseas.bomtable), None for the parts list SolidSeas makes by default
     parts_list: str | None = None
@@ -266,6 +298,12 @@ class DrawingOptions:
             _choice(value, ARRANGEMENTS, "arrangement")
         if self.bodies is not None and not all(isinstance(b, str) for b in self.bodies):
             raise InvalidArgumentError("bodies must be names", detail={"parameter": "bodies"})
+        check_patterns(self.exclude, "exclude")
+        check_patterns(self.simplify, "simplify")
+        if not isinstance(self.show_hidden, bool):
+            raise InvalidArgumentError(
+                "show_hidden must be true or false", detail={"parameter": "show_hidden"}
+            )
         _choice(self.quality, QUALITIES, "quality")
 
     @property
@@ -1185,6 +1223,7 @@ __all__ = [
     "Width",
     "Witness",
     "check_id",
+    "check_patterns",
     "requirement_key",
     "settings_type",
 ]

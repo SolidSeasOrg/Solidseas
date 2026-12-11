@@ -534,6 +534,9 @@ _DIM = _record(
 )
 
 
+_COMPONENT_PATTERNS = _list(_text(256, empty=False), 200)
+
+
 @dataclass(frozen=True)
 class Defaults:
     """Per manufacturing type: the default views and dimensioning; and the detail level
@@ -549,11 +552,15 @@ class Assemblies:
     """What a new assembly drawing starts from (docs/drawings/assemblies.md): the parts
     list lines whose every instance gets a balloon (shell-style patterns on a line's file
     name, part number, description or item number, case ignored) and how they are
-    ballooned, and the lookup file a parts list takes its item numbers from."""
+    ballooned, and the lookup file a parts list takes its item numbers from; the name
+    patterns of the components it leaves out (``exclude``, such as ``*REF*``) and of the
+    sub-assemblies it draws as one box each (``simplify``)."""
 
     balloon_each: tuple[str, ...] = _f((), _list(_text(TITLE, empty=False), 64))
     balloon_style: str = _f("each", _one_of("each", "leaders"))
     item_numbers: str | None = _f(None, _optional(_text(STRING, empty=False)))  # a CSV file's path
+    exclude: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
+    simplify: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
 
 
 def _pattern(v: Any) -> str:

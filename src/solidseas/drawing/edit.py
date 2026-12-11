@@ -57,6 +57,7 @@ from . import assembly, document, release, types
 from . import settings as settings_mod
 from .document import DimensionRecord, NoteRecord, Placement
 from .limits import DEFAULT_LIMITS, DrawingLimits
+from .shown import choice as component_choice
 from .types import Datum, FeatureRecord, FrameCell, Position
 
 MAX_LIVE = 8  # drawings whose model this process keeps for editing
@@ -226,7 +227,12 @@ def attach(
             for n in getattr(settings.title_sources, group)
         )
         src = open_source(
-            part, configuration=model.get("configuration"), units=units, title_names=names, limits=limits
+            part,
+            **component_choice(drawing.options),
+            configuration=model.get("configuration"),
+            units=units,
+            title_names=names,
+            limits=limits,
         )
     same_file = assembly.same_file(model, src)
     same_shape = bool(model.get("geometry")) and src.geometry_digest == model.get("geometry")

@@ -49,6 +49,7 @@ from . import document, match, release, types
 from . import settings as settings_mod
 from .assembly import same_file
 from .limits import DrawingLimits
+from .shown import choice as component_choice
 
 GEOMETRY_UNCHANGED = "model file changed, geometry unchanged"
 MODEL_UNCHANGED = "the model is unchanged"
@@ -514,7 +515,12 @@ def regenerate(
             for n in getattr(settings.title_sources, group)
         )
         src = open_source(
-            source, configuration=model.get("configuration"), units=units, title_names=names, limits=limits
+            source,
+            **component_choice(drawing.options),
+            configuration=model.get("configuration"),
+            units=units,
+            title_names=names,
+            limits=limits,
         )
     if same_file(model, src):
         report = MergeReport(model_unchanged=True, items=(MODEL_UNCHANGED,))
