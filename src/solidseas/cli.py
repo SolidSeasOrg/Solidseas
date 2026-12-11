@@ -4061,6 +4061,265 @@ def _pdm_prune(args: argparse.Namespace) -> int:
     return _pdm_done(args, vault, data, EXIT_PARTIAL if data["failed"] else EXIT_OK)
 
 
+# --------------------------------------------------------------------------- pdm repath, rename, names
+# Re-pathing a stored reference through the CAD Bridge, renaming a file with every reference
+# to it, and garbled names (provisional, docs/PDM.md 10).
+_RUN_STEPS = {
+    "store": "storing the files first",
+    "start": "starting SOLIDWORKS",
+    "rename": "renaming",
+    "repath": "changing a reference",
+    "verify": "reading the document back",
+    "checkin": "checking in the result",
+}
+
+
+def _say_bridge(bridge: dict[str, Any]) -> None:
+    if bridge["available"]:
+        _say("dry run: nothing was changed; --apply makes the change through the CAD Bridge")
+    else:
+        _say(f"dry run: nothing was changed; --apply needs the CAD Bridge: {bridge['reason']}")
+
+
+def _say_saved(saved: str | None) -> str:
+    return f" (saved with {saved})" if saved else ""
+
+
+def _say_run(run: dict[str, Any]) -> None:
+    if run["stored"] is not None:
+        _say(f"stored {len(run['versions']):,} files first, in check-in {run['stored']['id']}")
+    elif run["versions"]:
+        _say(f"{len(run['versions']):,} files were already stored as they are")
+    sw = run["solidworks"]
+    if sw is not None:
+        _say(" ".join(w for w in ("SOLIDWORKS", sw["revision"], "started, hidden") if w))
+    for r in run["renamed"]:
+        _say(f"renamed     {r['path']} to {r['new_path']}")
+    for c in run["changed"]:
+        mark = "re-pathed" if c["verified"] else "failed   "
+        _say(f"{mark}   {c['path']}: {c['old']} to {c['new']}")
+        if c["verified"] and c["saved_with_after"] and c["saved_with_after"] != c["saved_with"]:
+            _say(f"            now saved with {c['saved_with_after']}, was {c['saved_with'] or 'unknown'}")
+    f = run["failed"]
+    if f is not None:
+        where = f" in {f['path']}" if f["path"] else ""
+        _say(f"failed while {_RUN_STEPS[f['step']]}{where} ({f['code']}): {f['message']}")
+    for b in run["put_back"]:
+        if b["ok"]:
+            did = "renamed back" if b["action"] == "renamed_back" else "restored from the vault"
+            _say(f"put back    {b['path']}: {did}")
+        else:
+            _say(f"NOT PUT BACK {b['path']}: {b['message']}")
+    if run["checkin"] is not None:
+        _say(f"checked in as {run['checkin']['id']}")
+
+
+def _run_exit(data: dict[str, Any]) -> int:
+    """0 for a dry run or a run that did everything, 4 when only the closing check-in failed
+    (the change is made; a scan stores it), 1 when a step failed and was put back."""
+    run = data["run"]
+    if run is None:
+        return EXIT_OK
+    if not run["ok"]:
+        return EXIT_FAILED
+    return EXIT_PARTIAL if run["failed"] is not None else EXIT_OK
+
+
+def _pdm_repath(args: argparse.Namespace) -> int:
+    from . import pdm
+    from .pdm import repath
+
+    vault = pdm.open(args.document)
+    data = repath.repath(
+        vault, args.document, args.old, args.new, apply=args.apply, solidworks_exe=args.solidworks
+    )
+    if not args.json:
+        _say(f"document   {data['document']}{_say_saved(data['saved_with'])}")
+        _say(f"reference  {data['reference']['stored_path']}")
+        _say(f"new        {data['new']}")
+        if data["run"] is None:
+            if data["open_in_solidworks"]:
+                _say("the document is open in SOLIDWORKS: close it there before --apply")
+            _say_bridge(data["bridge"])
+        else:
+            _say_run(data["run"])
+    return _pdm_done(args, vault, data, _run_exit(data))
+
+
+def _pdm_rename(args: argparse.Namespace) -> int:
+    from . import pdm
+    from .pdm import names, repath
+
+    if args.plan is not None:
+        if args.file is not None or args.new_name is not None:
+            raise InvalidArgumentError(
+                "give FILE and NEWNAME, or --plan, not both", detail={"parameter": "plan"}
+            )
+        rows = names.read_plan(args.plan)
+        vault = pdm.open(args.library)
+        data = repath.rename(vault, plan=rows, apply=args.apply, solidworks_exe=args.solidworks)
+    else:
+        if args.file is None or args.new_name is None:
+            raise InvalidArgumentError("name FILE and NEWNAME, or give --plan", detail={"parameter": "file"})
+        vault = pdm.open(args.file)
+        data = repath.rename(
+            vault, args.file, args.new_name, apply=args.apply, solidworks_exe=args.solidworks
+        )
+    if not args.json:
+        for r in data["renames"]:
+            refs = r["references"]
+            _say(f"rename      {r['path']} to {r['new_name']} ({refs:,} reference{'' if refs == 1 else 's'})")
+        for d in data["documents"]:
+            _say(f"  in {d['path']}{_say_saved(d['saved_with'])}")
+            for c in d["changes"]:
+                _say(f"    {c['old']} to {c['new']}")
+            if d["open_in_solidworks"]:
+                _say("    open in SOLIDWORKS: close it there before --apply")
+        for w in data["will_find"]:
+            _say(
+                f"  {w['document']} stores {w['stored_path']}, found nowhere now: "
+                "the new name may let SOLIDWORKS find it"
+            )
+        for u in data["unreadable"]:
+            _say(f"unreadable  {u['path']} ({u['exception']}): any reference in it is not changed")
+        _say_skipped(data["skipped"])
+        _say(f"{data['documents_read']:,} documents read")
+        if data["run"] is None:
+            if data["documents"]:
+                _say_bridge(data["bridge"])
+            else:
+                _say(
+                    "dry run: nothing was changed; no document refers to the files, "
+                    "so --apply only renames them"
+                )
+        else:
+            _say_run(data["run"])
+    return _pdm_done(args, vault, data, _run_exit(data))
+
+
+_NAME_CHOSEN_BY = {
+    "only_reading": "the only plausible reading",
+    "utf8": "chosen over another reading as UTF-8",
+    "letter_case": "chosen over another reading by its letter case",
+    "other_names": "chosen over another reading because other names here read back that way",
+}
+_NAME_REASONS = {
+    "no_round_trip": "no code page reading gives the name back exactly: letters were lost",
+    "implausible": "no exact reading gives a plausible name",
+    "ambiguous": "several readings are plausible",
+    "not_unicode": "the name is not valid Unicode",
+}
+
+
+def _pdm_names(args: argparse.Namespace) -> int:
+    from . import pdm
+    from .pdm import names
+
+    vault = pdm.open(args.path)
+    data = names.garbled_names(vault, args.path)
+    if args.write_plan is not None:
+        rows = names.plan_rows(data["findings"])
+        if rows:
+            written = names.write_plan(args.write_plan, rows)
+            data["plan"] = {"path": written, "rows": len(rows)}
+    if not args.json:
+        for f in data["findings"]:
+            what = "" if f["kind"] == "file" else " (a folder)"
+            _say(f"{f['status']:<15}{f['path']}{what}")
+            _say(f"    on disk    {f['name']}  ({f['name_escaped']})")
+            if f["status"] == "recovered":
+                _say(f"    was        {f['recovered']}  ({f['recovered_escaped']})")
+                _say(f"    reading    {f['reading']}, {_NAME_CHOSEN_BY[f['chosen_by']]}")
+                if f["conflict"] == "exists":
+                    _say("    not planned: the folder already has a file of that name")
+                elif f["conflict"] == "duplicate":
+                    _say("    not planned: another name in the folder reads back to the same name")
+                elif f["kind"] == "file" and not f["tracked"]:
+                    _say("    not planned: the vault does not track the file")
+            else:
+                _say(f"    {_NAME_REASONS[f['reason']]}")
+                for text in f["candidates"]:
+                    _say(f"    could be   {text}")
+        _say_skipped(data["skipped"])
+        c = data["counts"]
+        _say(
+            f"{data['looked_at']:,} names looked at: {c['recovered']:,} recovered, "
+            f"{c['unrecoverable']:,} cannot be recovered, {c['planned']:,} to rename"
+        )
+        if args.write_plan is not None:
+            if data["plan"] is None:
+                _say("no file to rename: no plan was written")
+            else:
+                _say(f"plan written to {data['plan']['path']}: check it, then give it to pdm rename --plan")
+    return _pdm_done(args, vault, data, _pdm_partial({"failed": [], "skipped": data["skipped"]}))
+
+
+_PDM_RENAME_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "repath": _pdm_repath,
+    "rename": _pdm_rename,
+    "names": _pdm_names,
+}
+
+
+def _add_rename_parsers(pdm_action: Callable[[str, str], argparse.ArgumentParser]) -> None:
+    """The parsers of ``pdm repath``, ``pdm rename`` and ``pdm names``."""
+
+    def bridge_options(ap: argparse.ArgumentParser) -> None:
+        ap.add_argument(
+            "--apply",
+            action="store_true",
+            help="make the change through the CAD Bridge (default: a dry run that says what would change)",
+        )
+        ap.add_argument(
+            "--solidworks",
+            default=None,
+            metavar="EXE",
+            help="the SLDWORKS.exe the CAD Bridge starts (default: the usual installation folder)",
+        )
+
+    ap = pdm_action(
+        "repath",
+        "change one reference a SOLIDWORKS document stores, through the CAD Bridge, storing it first",
+    )
+    ap.add_argument("document", metavar="DOC", help="a tracked .sldasm, .slddrw or .sldprt in a library")
+    ap.add_argument(
+        "old", metavar="OLD", help="the reference as pdm check or references shows it, or its file name alone"
+    )
+    ap.add_argument(
+        "new", metavar="NEW", help="the file it should name now (it must exist, of the same type)"
+    )
+    bridge_options(ap)
+    ap = pdm_action(
+        "rename",
+        "rename a file and change every reference to it in the library, through the CAD Bridge",
+    )
+    ap.add_argument("file", nargs="?", default=None, metavar="FILE", help="a tracked file in a library")
+    ap.add_argument(
+        "new_name", nargs="?", default=None, metavar="NEWNAME", help="its new name, in its folder"
+    )
+    ap.add_argument(
+        "--plan",
+        default=None,
+        metavar="CSV",
+        help="rename each row of a CSV file (columns path and new_name, as pdm names writes it)",
+    )
+    ap.add_argument(
+        "--library",
+        default=".",
+        metavar="FOLDER",
+        help="with --plan, the library its paths are in (default: the one holding the current folder)",
+    )
+    bridge_options(ap)
+    ap = pdm_action("names", "file names garbled by a code page mix-up, and the names they came from")
+    ap.add_argument("path", nargs="?", default=".", metavar="PATH", help="a folder in the library")
+    ap.add_argument(
+        "--write-plan",
+        default=None,
+        metavar="CSV",
+        help="write the recovered names as a new CSV file that pdm rename --plan takes",
+    )
+
+
 PDM_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
     "init": _pdm_init,
     "status": _pdm_status,
@@ -4076,6 +4335,7 @@ PDM_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
     "library": _pdm_library,
     "auto-snapshots": _pdm_auto_snapshots,
     "prune": _pdm_prune,
+    **_PDM_RENAME_ACTIONS,
 }
 
 
@@ -5471,6 +5731,7 @@ def build_parser() -> argparse.ArgumentParser:
         "path", nargs="?", default=".", metavar="PATH", help="the library or any folder in it (default: here)"
     )
     ap.add_argument("--apply", action="store_true", help="remove them (without it nothing is changed)")
+    _add_rename_parsers(pdm_action)
     add("version", "the SolidSeas version, API version and each JSON kind's schema version", target="none")
     sp = add("schema", "print the JSON Schema of a kind's envelope, or list the kinds", target="none")
     sp.add_argument("kind", nargs="?", help="a JSON kind, such as document_summary or listing")

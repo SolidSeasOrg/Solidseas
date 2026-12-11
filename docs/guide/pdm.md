@@ -329,6 +329,78 @@ numbers. The change is kept as a new record beside the item's own, which is neve
 rewritten, like the rest of the vault. Run from outside the library, name a folder in
 it after the options or before them: `pdm library edit SS-00001 -d "M6 bolt" D:\CAD`.
 
+## Rename a file and the references to it
+
+A SOLIDWORKS assembly or drawing stores the full path of every file it uses. Rename a
+part in Explorer and every document that uses it opens with the part missing. These
+commands rename the file and have SOLIDWORKS change the stored paths too. They need
+SOLIDWORKS on this computer and the CAD Bridge (see
+[Extensions](../EXTENSIONS.md)); without them they still show what they would do.
+This part is newer than the rest of the PDM and has not yet been run against
+SOLIDWORKS: keep a backup and try it on a copy of a project first.
+
+```bash
+solidseas pdm rename D:\CAD\Jobs\1042\bracket.SLDPRT "bracket arm.SLDPRT"
+solidseas pdm rename D:\CAD\Jobs\1042\bracket.SLDPRT "bracket arm.SLDPRT" --apply
+```
+
+Without `--apply` nothing changes: it lists every document in the library that uses
+the file, the reference each one stores and what it would store, and the documents
+it could not read. It also lists references that point nowhere today and name the
+new name, which the rename may let SOLIDWORKS find. With `--apply` it:
+
+1. stops if SOLIDWORKS has any of those files open (close them there first);
+2. keeps every file it will touch as a version;
+3. starts a hidden SOLIDWORKS of its own (your own SOLIDWORKS is left alone);
+4. renames the file;
+5. has SOLIDWORKS change the reference in each document, and reads each one back to
+   check that it now names the new file and that nothing else changed;
+6. checks in what it did, with a note.
+
+If anything fails, it puts everything back as it was, from the versions it kept, and
+says what failed and what it put back. A file that no document uses is renamed without
+SOLIDWORKS.
+
+To change one reference in one document, without renaming anything:
+
+```bash
+solidseas pdm repath D:\CAD\Jobs\1042\frame.SLDASM bracket.SLDPRT D:\CAD\Jobs\1042\parts\bracket.SLDPRT --apply
+```
+
+The second argument is the reference as `solidseas references` or `pdm check` shows
+it, or just its file name when only one reference has that name. The new file must
+exist and be the same kind of document.
+
+Add `--solidworks C:\...\SLDWORKS.exe` when SOLIDWORKS is not in its usual folder.
+
+### Names garbled when an archive was unpacked
+
+Files from an archive made on a Russian Windows often come out with names like
+`äÑΓá½∞.SLDPRT` in place of `Деталь.SLDPRT`: the archive stored the name in an old
+code page, and the program that unpacked it read it as another.
+
+```bash
+solidseas pdm names D:\CAD\Jobs\1042
+solidseas pdm names D:\CAD --write-plan D:\rename-plan.csv
+solidseas pdm rename --plan D:\rename-plan.csv --library D:\CAD
+solidseas pdm rename --plan D:\rename-plan.csv --library D:\CAD --apply
+```
+
+`names` changes nothing. For each garbled name it shows the name on disk and the name
+it came from, each with its character codes, and how it was read back (for example
+"cp866 read as cp437"). It suggests a name only when the bytes convert back exactly
+and the result reads as a name. When two readings are possible it picks one by its
+letter case, or by how the other names it looked at were garbled, and says why; when
+it cannot tell, it lists both.
+Names whose letters were lost when they were unpacked (often replaced by `_` or `?`)
+cannot be recovered, and it says so. A recovered name that is already taken in the
+folder is not planned.
+
+`--write-plan` writes a CSV file with one row per file to rename, which opens in a
+spreadsheet. Check it, delete the rows you do not want, then give it to `pdm rename
+--plan`: every row is checked before anything is renamed, and the dry run shows every
+document whose references will change.
+
 ## Find a project
 
 ```bash
@@ -368,14 +440,17 @@ Library on its right-click menu. See [The PDM menu](viewer.md#the-pdm-menu).
 ## What SolidSeas writes
 
 Only the library's own `.solidseas` folder (with the automatic snapshots, when you
-turn them on), the file a restore puts back, and the copies that `library add`,
-`library use`, `library update` and `check --fix` make. The only thing SolidSeas ever
-removes is an automatic snapshot its rule no longer keeps.
+turn them on), the file a restore puts back, the copies that `library add`,
+`library use`, `library update` and `check --fix` make, the files
+`pdm rename --apply` renames and the plan `pdm names --write-plan` writes. The only
+thing SolidSeas ever removes is an automatic snapshot its rule no longer keeps.
 Each file is written under a temporary name and then renamed, never through a link.
 A copy never replaces a file, except that `library update` replaces a copy it made
 itself, after keeping it as a version. SolidSeas never changes the paths stored
-inside a SOLIDWORKS document. The vault is plain JSON and content files, so a backup
-of the library folder is a backup of its history, and it moves with the library.
+inside a SOLIDWORKS document itself: with `pdm repath --apply` and `pdm rename
+--apply`, SOLIDWORKS changes them, after SolidSeas has kept each document as a
+version. The vault is plain JSON and content files, so a backup of the library
+folder is a backup of its history, and it moves with the library.
 
 Every command takes `--json` and prints one `pdm_result` document, described in
 [API.md](../API.md).

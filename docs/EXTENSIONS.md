@@ -42,7 +42,7 @@ before it can be switched on.
 | Extension | Front, in the core | Package | Needs | Reaches |
 |---|---|---|---|---|
 | Gridfinity | the seven `gridfinity_*` chat tools and their settings | none (built in) | Tracefinity, on this PC or a server | loopback, and ssh to the server when one is named |
-| CAD Bridge | the assistant's live mode and Automatic mode, the chat tools for SOLIDWORKS parts | `SolidSeas.SwBridge.exe` | SOLIDWORKS 2024 or later | SOLIDWORKS on this PC only |
+| CAD Bridge | the assistant's live mode and Automatic mode, the chat tools for SOLIDWORKS parts, `pdm repath` and `pdm rename` | `SolidSeas.SwBridge.exe` | SOLIDWORKS 2024 or later | SOLIDWORKS on this PC only |
 | Video export | Save Animation in the 3D view | an encoder helper with ffmpeg | nothing else | nothing |
 | OCCT backend | IGES and BREP files read and written through `solidseas.convert`'s `occt` backend, and File > Convert | `solidseas-occt.exe`, a helper with its own Python and OCP | nothing else | nothing |
 
@@ -244,7 +244,13 @@ to the Extensions page; the variables still override, so today's Claude settings
 person's own licensed SOLIDWORKS through its published API. Off, the assistant shows no session
 picker or Automatic mode and the MCP server no tools for SOLIDWORKS parts; the assistant still drafts code. On,
 the Extensions page reports the SOLIDWORKS it finds. The packaged viewer runs only the
-package's bridge, checked as every helper is (section 8).
+package's bridge, checked as every helper is (section 8). The PDM's `pdm repath --apply`
+and `pdm rename --apply` (`docs/PDM.md` 10) also go through it: the bridge's hidden
+SOLIDWORKS changes a closed document's stored references with
+`ReplaceReferencedDocument`, the one way the bridge has SOLIDWORKS write a native
+document, after the PDM has stored the document as a version; SolidSeas then reads it
+back. They find the bridge as the viewer does, so the policy and the switch apply; off,
+they still show what they would change.
 
 **Video export** (packaged). The core plays the explode and the collapse. The extension adds
 Save Animation: length, size, frame rate, a camera circling the model with optional pan and

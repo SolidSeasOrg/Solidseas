@@ -128,7 +128,8 @@ a dialog), `foreign_documents` (SOLIDWORKS shows a document the bridge did not
 open, so it is not ended, below), `not_started`, `start_failed`, `solidworks_not_activated` (SOLIDWORKS
 Product Activation is asking, below), `timeout` (the
 bridge's own start-up wait), `open_failed`, `new_failed`, `save_failed`,
-`import_failed`, `busy` (SOLIDWORKS still rejected the call at the deadline,
+`import_failed`, `replace_failed` (`ReplaceReferencedDocument` returned false;
+`details` has the reply's fields, below), `busy` (SOLIDWORKS still rejected the call at the deadline,
 `RPC_E_CALL_REJECTED`), `cancelled`, `disconnected` (the SOLIDWORKS process went
 away), `com_error` and `internal`. A COM failure also carries its `hresult`.
 
@@ -149,6 +150,8 @@ away), `com_error` and `internal`. A COM failure also carries its `hresult`.
 | `mass_properties` | `doc` (a part or an assembly), and `configuration` (a name) or `all_configurations` (true, at most `max_configurations`, default 50); neither measures the active one | `measures`: one per configuration (below), `active_configuration`, `configurations`, `units` (`SI`), `dirty`, `restored_active_configuration` when another one was shown, `configurations_skipped` |
 | `import_file` | `path` (`.step`, `.stp`, `.igs`, `.iges`, `.x_t`, `.x_b`), `method` (`insert`, the default, `load` or `component`), `template` (a `.prtdot` path for `insert`, an `.asmdot` path for `component`, required for both; refused for `load`), `map_configuration_data` (STEP with `load` only), `allow_network` (default false) | the new document, as `document_info` gives it, and `method`, `format`, `source`, `errors` and `error_names` (`swFileLoadError_e`), `feature` (`insert`: `name`, `type`, `interconnect`), `component` (`component`: `name`, `children`, `document_extension`, `refers_to_source`, `virtual`, `placed`, `at_origin`), `feature_types`, `solid_bodies`, `sheet_bodies`, `result_kind`, `step_census`, `preferences`, `default_part_template`, `dialogs`, `dialog_appeared`, `window_watch`, `seconds` (below) |
 | `native_check` | `doc` (a part `open_document` opened), `dimension` (a full name such as `D1@Boss-Extrude1`, optional) and `value` (metres or radians), `save_path` (a new `.sldprt` path, optional) | `opened` and `rebuilt` (after `ForceRebuild3`): `features` (`name`, `type`, `suppressed`, `error`, `error_is_warning`, `dimensions` with `name`, `value`, `driven`; a sketch's `segments`, `points`, `relations` and `constrained_status`; an extrusion's `end_condition`, `depth`, `both_directions`, `reverse`, `merge`), `whats_wrong` and `measure` (as `mass_properties` gives one); `force_rebuild`; `edit` (`found`, `before`, `status`, `rebuild`, `after`, `snapshot`) when a dimension is named; `saved` (`ok`, `path`, `bytes`, `errors`, `warnings`) when a copy is asked for, written with `swSaveAsOptions_Copy` and never over a file. The oracle for the native writer (`docs/NATIVE_SLDPRT_WRITER.md`): batch instance only, the document is never saved |
+| `document_dependencies` | `document` (a `.sldasm`, `.slddrw` or `.sldprt` path), `allow_network` (default false) | `document`, `dependencies`: each document it refers to directly, `name` and `path` as SOLIDWORKS lists them with its search off (`GetDocumentDependencies2`), where the document says each was last saved. Nothing is opened |
+| `replace_reference` | `document` (as above), `old` (a reference as `document_dependencies` lists it), `new` (a full path to an existing document of the same type), `allow_network` (default false) | `document`, `old`, `new`, `replaced` (what `ReplaceReferencedDocument` returned), `changed` (the file's size or time changed), `bytes_before`, `bytes`, `before` and `after` (the dependencies either side). The one operation that has SOLIDWORKS write a native document: batch instance only, the document never opened, refused when a SOLIDWORKS has it open (below) |
 | `test_session_new_part`, `test_session_open`, `test_session_native_check`, `test_session_close`, `test_session_documents` | `template` (a `.prtdot`); `path` (a `.sldprt`); `document` and `native_check`'s arguments; `document`; none | offered only with `--test-session`, after `live_attach`: the opt-in tests' and the attached checks' way to work in a SOLIDWORKS the person started (agreed 2026-10-19, `TestSession.cs`). A new part from the template, or a part opened read-only (refused when the session has a document of that name open), keyed as `document`; `native_check` on one of them; and closing it with `QuitDoc`, which discards its changes. Only documents this bridge created or opened there are touched, and every one still open is closed when the bridge detaches |
 | `unwatch_document` | `doc` | `was_watched` |
 | `exit_solidworks` | | `ended`: `job_terminated`, `job_closed` (terminating failed and closing the job ended it), `already_exited` or `not_started`; `pid`, `exit_code` (21331, `0x5353`, when the bridge ended it), `documents_closed`, `documents_open` (open afterwards that the bridge did not open, none of them shown), `job_processes`, `windows_hidden`. Refused with `foreign_documents` while SOLIDWORKS shows a document the bridge did not open or create: the bridge's own are closed, SOLIDWORKS is shown and left running, and `details` has the `documents` (their titles), `documents_closed` and `shown` (below) |
@@ -183,15 +186,17 @@ and written before its reply.
 into a folder named after it, its name lowercased, with a `.bin` beside it
 (`out\part\part.gltf`): the reply's `path` is that `.gltf`, `files` lists what
 was written there, and an existing folder of that name is replaced only with
-`overwrite`, as a file would be. It never writes a native
-SOLIDWORKS file (`.sldprt`, `.sldasm`, `.slddrw`); an operation that needs to,
-such as saving a new drawing, will come with checks of its own.
+`overwrite`, as a file would be. No operation saves a native SOLIDWORKS file
+(`.sldprt`, `.sldasm`, `.slddrw`); the one that has SOLIDWORKS write one,
+`replace_reference`, changes the references of a closed document in place, with
+the checks below.
 Every path is a full path on a drive (`C:\...`). A drive-relative path
 (`C:file`) or a root-relative one (`\file`) would resolve against the bridge's
 working directory, which no request names, so both are refused, as are device
 and `\\?\` paths. A network path (`\\server\share\...`) is taken only by
-`open_document` and `save_copy`, and only with `allow_network` true; batch
-conversion sets it for the network paths the user named.
+`open_document`, `save_copy`, `import_file`, `document_dependencies` and
+`replace_reference`, and only with `allow_network` true; batch conversion and
+the PDM set it for the network paths the user named.
 SOLIDWORKS' error and warning codes come with the names of the bits set, from
 the enumerations the API documents (`swFileLoadError_e`, `swFileSaveError_e`
 and their warnings).
@@ -430,6 +435,41 @@ longer refused with `foreign_documents` first, as batch conversion does. If the
 bridge cannot be put in its Job Object, the client ends it by its own handle at
 once.
 
+### Re-pathing a reference: `replace_reference`
+
+`solidseas pdm repath` and `pdm rename` (`docs/PDM.md` section 10) change the
+path a document stores for a file it refers to. The change is SOLIDWORKS' own:
+`ISldWorks::ReplaceReferencedDocument(document, old, new)` rewrites the
+document's file without opening it in a window, and every reference to `old`
+in it then names `new`. SolidSeas never edits a stored path itself.
+
+The API help says the document must not be open, does not check that `new`
+exists, and needs `old` and `new` to be of the same type; a `new` made as
+another document (a different creation time) opens with an error message, and
+component names change with `new` only when the user's options say so. So,
+before the call, the bridge checks that:
+
+- the document is a `.sldasm`, `.slddrw` or `.sldprt` on a drive (a network
+  path only with `allow_network`), a plain file (not a link, not read-only);
+- no `~$` lock file is beside it, which a SOLIDWORKS that has it open leaves;
+- the bridge's own instance does not have it open, under its name or under any
+  other name for the same file (the file identity, as `save_copy` compares it);
+- `new` exists and has `old`'s extension;
+- `old` is one of the paths `GetDocumentDependencies2` lists, compared ignoring
+  case and the slash's direction (`not_found` otherwise, with
+  `details.dependencies`).
+
+`GetDocumentDependencies2` runs with its search off: with the search on, the
+API sets the process's current directory, which the bridge never changes. The
+reply lists the dependencies before and after and whether the file changed;
+the bridge keeps no copy and puts nothing back. The PDM stores the document as
+a version first and reads it back with SolidSeas' reader after each change, and
+restores it from the vault when the result is not what it asked for.
+
+Whether SOLIDWORKS converts a document saved in an older release when it
+writes it here, as a save does, has not been measured; the PDM reports the
+release that saved each document before and after.
+
 ### Live mode: the person's own SOLIDWORKS
 
 The `list_sessions` and `live_*` operations serve the modeling assistant
@@ -564,6 +604,9 @@ timeout, nothing of the person's goes with it.
   its kill-on-close job, so a timeout, a crash, `Bridge.close()` (which ends the
   job when `shutdown` is refused) or the end of the conversation without
   `shutdown` still ends it with such a document open.
+- It writes a native document in one way only: `replace_reference`, on a
+  closed document that no SOLIDWORKS has open, through
+  `ReplaceReferencedDocument` (above).
 - It sets `SetErrorMode` so a crash in the bridge never opens a dialog; the
   SOLIDWORKS it starts keeps its own error mode.
 
@@ -780,6 +823,7 @@ SOLIDWORKS' own export options if you need it.
 | The window rule on described windows of the programs SOLIDWORKS starts: a dialog of `swactwiz.exe` in the job is `activation` (its program's name in any case, its title in any language), the same dialog outside the job not looked at, one of another program in the job left and never hidden, even with the journal words | verified, `SOLIDSEAS_SWAPI_BUILD_CHECK=1` |
 | Real windows: a stand-in `SLDWORKS.exe` starting a stand-in `swactwiz.exe` that shows the wizard's dialog off screen; `start_solidworks` failing with `solidworks_not_activated` at once, the dialog reported and never touched, the stand-ins ended with the job, and an identical `swactwiz.exe` outside the job left as it was | verified, `SOLIDSEAS_SWAPI_WINDOW_CHECK=1` |
 | A SOLIDWORKS that is not activated, the real wizard: `start_solidworks` failing with `solidworks_not_activated`, the wizard never answered, the instance and the wizard ended | verified on 2026-10-14 with SOLIDWORKS 2024 SP1 not activated on the PC and the user's own SOLIDWORKS open beside it: the request failed after 2.2 s with `swactwiz.exe`'s "SOLIDWORKS Product Activation" dialog in `details.activation` and as the one `activation` event, nothing hidden or answered, and afterwards no process of the job running and the user's SOLIDWORKS as it was; before this change the same start waited 15 minutes |
+| `document_dependencies` and `replace_reference`: the dependencies of a copy of o08 (an assembly of o02 placed twice), one re-pathed to a renamed copy of o02, SolidSeas' reader finding only that reference changed; the refusals (a lock file beside the document, a read-only document, another extension, a reference the document does not list) | written, not yet run (`SOLIDSEAS_SWAPI_SOLIDWORKS=1`, `tests/test_pdm_repath.py`) |
 | `ModifyNotify`, `FileSaveNotify`, `UndoPostNotify` and the other notifications | subscribed, not yet seen; no operation changes a document |
 | Events queued without waiting: 20,000 queued in 16 ms with nobody reading standard output, 4,265 written once read, the rest reported in `events_lost` | verified, `SOLIDSEAS_SWAPI_BUILD_CHECK=1` |
 | `save_copy` refusing a hard link to the open part, and drive-relative, root-relative and network paths; `open_document` refusing to open for writing | verified |

@@ -80,6 +80,8 @@ DEFAULT_TIMEOUTS: dict[str, float] = {
     "test_session_open": 600.0,
     "test_session_new_part": 300.0,
     "import_file": 600.0,
+    "document_dependencies": 120.0,
+    "replace_reference": 300.0,
     "exit_solidworks": 180.0,
     "shutdown": 180.0,
 }

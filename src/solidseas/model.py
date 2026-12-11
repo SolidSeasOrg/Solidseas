@@ -384,6 +384,12 @@ RULE_MESSAGES: dict[tuple[str, str], str] = {
     ("version_unavailable", "snapshot_missing"): "That snapshot's stored copy is no longer in the store.",
     ("version_unavailable", "deleted"): "That commit deleted the file: the version has no content.",
     ("busy", "file_changing"): "The file changed while it was read. Try again once it is saved.",
+    # re-pathing and renaming (docs/PDM.md 10)
+    (
+        "feature_disabled",
+        "cad_bridge",
+    ): "This needs the CAD Bridge, with SOLIDWORKS on Windows, and it is not available here.",
+    ("busy", "open_in_solidworks"): "The file is open in SOLIDWORKS. Close it there and try again.",
 }
 
 
@@ -2121,6 +2127,10 @@ PDM_ACTIONS = (
     "library_edit",
     "auto_snapshots",
     "prune",
+    # re-pathing and renaming through the CAD Bridge, and garbled names (docs/PDM.md 10)
+    "repath",
+    "rename",
+    "names",
 )
 
 
@@ -4312,6 +4322,136 @@ _PDM_AUTO_RULE = _obj(
         "max_mb": _INT,
     }
 )
+# Re-pathing, renaming and garbled names (provisional, docs/PDM.md 10).
+_PDM_BRIDGE = _obj({"available": _BOOL, "reason": _STR_N})
+_PDM_RUN = _obj(
+    {
+        "ok": _BOOL,
+        "solidworks": _obj({"revision": _STR_N, "pid": _INT_N}, nullable=True),
+        "stored": _ref_n("checkin_brief"),
+        "versions": _arr(_obj({"path": _STR, "version": _STR, "sha256": _SHA256})),
+        "renamed": _arr(_obj({"path": _STR, "new_path": _STR})),
+        "changed": _arr(
+            _obj(
+                {
+                    "path": _STR,
+                    "key": _STR,
+                    "old": _STR_N,
+                    "new": _STR,
+                    "replaced": _BOOL,
+                    "verified": _BOOL,
+                    "saved_with": _STR_N,
+                    "saved_with_after": _STR_N,
+                }
+            )
+        ),
+        "failed": _obj(
+            {
+                "step": {
+                    "type": "string",
+                    "enum": ["store", "start", "rename", "repath", "verify", "checkin"],
+                },
+                "path": _STR_N,
+                "code": _STR,
+                "message": _STR,
+            },
+            nullable=True,
+        ),
+        "put_back": _arr(
+            _obj(
+                {
+                    "path": _STR,
+                    "action": {"type": "string", "enum": ["renamed_back", "restored"]},
+                    "ok": _BOOL,
+                    "message": _STR_N,
+                }
+            )
+        ),
+        "checkin": _ref_n("checkin_brief"),
+    },
+    nullable=True,
+    description="What an applied run did; null for a dry run. ok is false when a step failed and "
+    "what had changed was put back (put_back).",
+)
+_PDM_REPATH = _obj(
+    {
+        "apply": _BOOL,
+        "document": _STR,
+        "saved_with": _STR_N,
+        "reference": _obj({"key": _STR, "stored_path": _STR_N, "file_name": _STR_N}),
+        "new": _STR,
+        "new_path": _STR_N,
+        "references_before": _arr(_STR),
+        "references_expected": _arr(_STR),
+        "open_in_solidworks": _BOOL,
+        "bridge": _PDM_BRIDGE,
+        "run": _PDM_RUN,
+    },
+    nullable=True,
+)
+_PDM_RENAME = _obj(
+    {
+        "apply": _BOOL,
+        "renames": _arr(_obj({"path": _STR, "new_name": _STR, "new_path": _STR, "references": _INT})),
+        "documents": _arr(
+            _obj(
+                {
+                    "path": _STR,
+                    "saved_with": _STR_N,
+                    "renamed_to": _STR_N,
+                    "open_in_solidworks": _BOOL,
+                    "changes": _arr(_obj({"key": _STR, "old": _STR_N, "new": _STR, "result": _STR})),
+                }
+            )
+        ),
+        "will_find": _arr(_obj({"document": _STR, "key": _STR, "stored_path": _STR_N, "new_path": _STR})),
+        "documents_read": _INT,
+        "unreadable": _arr(_obj({"path": _STR, "exception": _STR})),
+        "skipped": _PDM_SKIPPED,
+        "bridge": _PDM_BRIDGE,
+        "run": _PDM_RUN,
+    },
+    nullable=True,
+)
+_PDM_NAMES = _obj(
+    {
+        "scope": _STR,
+        "looked_at": _INT,
+        "counts": _obj({"recovered": _INT, "unrecoverable": _INT, "planned": _INT}),
+        "findings": _arr(
+            _obj(
+                {
+                    "path": _STR,
+                    "kind": {"type": "string", "enum": ["file", "folder"]},
+                    "name": _STR,
+                    "name_escaped": _STR,
+                    "status": {"type": "string", "enum": ["recovered", "unrecoverable"]},
+                    "reason": {
+                        "type": ["string", "null"],
+                        "enum": ["no_round_trip", "implausible", "ambiguous", "not_unicode", None],
+                    },
+                    "recovered": _STR_N,
+                    "recovered_escaped": _STR_N,
+                    "reading": _STR_N,
+                    "chosen_by": {
+                        "type": ["string", "null"],
+                        "enum": ["only_reading", "utf8", "letter_case", "other_names", None],
+                    },
+                    "candidates": _arr(_STR),
+                    "readings": _arr(
+                        _obj({"written_as": _STR, "read_as": _STR, "text": _STR, "plausible": _BOOL})
+                    ),
+                    "conflict": {"type": ["string", "null"], "enum": ["exists", "duplicate", None]},
+                    "tracked": _BOOL,
+                    "planned": _BOOL,
+                }
+            )
+        ),
+        "skipped": _PDM_SKIPPED,
+        "plan": _obj({"path": _STR, "rows": _INT}, nullable=True),
+    },
+    nullable=True,
+)
 _PDM_SCHEMA = _obj(
     {
         "action": {"type": "string", "enum": list(PDM_ACTIONS)},
@@ -4713,6 +4853,9 @@ _PDM_SCHEMA = _obj(
                 "that changed nothing), and the bytes that frees"
             ),
         ),
+        "repath": _PDM_REPATH,
+        "rename": _PDM_RENAME,
+        "names": _PDM_NAMES,
     }
 )
 

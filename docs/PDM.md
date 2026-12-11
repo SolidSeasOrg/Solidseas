@@ -19,6 +19,10 @@ Copies (`solidseas_app/viewer/pdmaction.py` and `pdmlibrary.py`). So is step 5:
 `serve --pdm` and `mcp --pdm` answer status, logs, versions, check-ins, the
 self-contained check and the deleted files, read-only (`docs/API.md` 8.6). Automatic
 snapshots, with their retention rule and `pdm prune`, are built too (section 3.1).
+Re-pathing a stored reference, renaming a file with every reference to it and
+reading back garbled names (section 10) are built on the command line too; the
+change itself is made by SOLIDWORKS through the CAD Bridge, which has not yet been
+run against SOLIDWORKS for it.
 
 ## 1. What it is for
 
@@ -150,6 +154,9 @@ prune removes. A dry run takes no lock.
 | `pdm library ...` | `candidates`, `add`, `list`, `use`, `updates`, `update`, `edit` (section 6). |
 | `pdm auto-snapshots [PATH] [--on \| --off] [--when scan\|save\|both] [--keep N] [--keep-days D] [--max-size MB]` | The automatic snapshot setting and what they hold (how many, of how many files, the space their copies take). The options change `vault.json`'s `auto_snapshots` and nothing else (section 3.1). |
 | `pdm prune [PATH] [--apply]` | The automatic snapshots the retention rule removes, each with why, and the bytes that frees. A dry run unless `--apply`, which removes them and ends with exit code 4 when something could not be removed. |
+| `pdm repath DOC OLD NEW [--apply]` | Change the reference OLD that DOC stores to the file NEW, through SOLIDWORKS (section 10). A dry run unless `--apply`. |
+| `pdm rename FILE NEWNAME [--apply]`, `pdm rename --plan CSV [--apply]` | Rename a file, or each row of a plan, and change every reference to it in the library (section 10). A dry run unless `--apply`. |
+| `pdm names [PATH] [--write-plan CSV]` | Names garbled by a code page mix-up, the names they came from, and a plan for `pdm rename` (section 10). Read-only. |
 
 Every command takes `--json`, the same envelope as the rest of the command line.
 `checkin` and `scan` end with exit code 4 when a file could not be stored or a folder
@@ -256,13 +263,18 @@ The PDM writes only where you ask it to:
 - its own `.solidseas` folder in the library, including the automatic snapshots when
   the library is set to take them (section 3.1);
 - the file a restore puts back;
-- the copies `library add`, `library use`, `library update` and `check --fix` make.
+- the copies `library add`, `library use`, `library update` and `check --fix` make;
+- the file `pdm rename --apply` renames, and the documents `pdm repath --apply` and
+  `pdm rename --apply` re-path;
+- the plan `pdm names --write-plan` writes, as a new file.
 
 Each write goes through a temporary name and a rename, never through a link, and
 never over a file without storing that file as a version first. The only removals are
 a prune's, of automatic snapshots alone, never through a link. A copy never replaces
-a file SolidSeas did not make for that purpose. It never edits the paths stored
-inside a SOLIDWORKS document. Only SOLIDWORKS does that, when it saves.
+a file SolidSeas did not make for that purpose. SolidSeas never edits the paths stored
+inside a SOLIDWORKS document itself. SOLIDWORKS does, when it saves, or when the PDM
+asks it to through the CAD Bridge (section 10), after storing the document as a
+version.
 
 ## 8. Order of work
 
@@ -276,4 +288,103 @@ inside a SOLIDWORKS document. Only SOLIDWORKS does that, when it saves.
 ## 9. Not decided
 
 - Whether to re-save older documents in SOLIDWORKS 2024. A re-save rewrites the stored paths and converts the file for good.
+- Whether `pdm repath` and `pdm rename` should refuse a document saved in an older release than the SOLIDWORKS that would change it, if `ReplaceReferencedDocument` turns out to convert it as a save does (section 10). Today they report the release before and after and go ahead.
 - Where the library lives besides the PC.
+
+## 10. Re-pathing, renaming and garbled names
+
+A SOLIDWORKS document stores the full path of every file it refers to, in several
+compressed, checked sections. Renaming a part breaks every assembly and drawing that
+names it unless their stored paths change too. SolidSeas does not edit those sections
+itself: the change is made by the user's own SOLIDWORKS, through the CAD Bridge
+(`docs/EXTENSIONS.md` 9, `src/solidseas/swapi/README.md`), in a hidden SOLIDWORKS of
+the bridge's own. Its `replace_reference` operation calls
+`ISldWorks::ReplaceReferencedDocument`, which rewrites a closed document's references
+without opening it in a window. SolidSeas' own reader then reads the document back.
+
+**`pdm repath DOC OLD NEW`** changes one reference. OLD is the stored path as `pdm
+check` or `solidseas references` shows it, or a file name only one reference has; a
+reference stored only for a file inside a sub-assembly is refused (re-path it in that
+sub-assembly). NEW is the file it should name now: it must exist and be of the same
+type, as the API requires. The dry run shows the references before and as they would
+be, the release that last saved DOC, and whether the CAD Bridge is available.
+
+**`pdm rename FILE NEWNAME`** renames a file in its folder and changes every reference
+to it. The documents that refer to it are those whose reference the documented search
+(section 5) finds at the file, from where each document is; every SOLIDWORKS document
+the vault tracks is read. The dry run lists them, the documents that could not be
+read, and the references found nowhere whose file name is NEWNAME, which the rename
+may let SOLIDWORKS find. **`--plan CSV`** takes many renames at once: a CSV file with
+the columns `path` (below the library, or a full path) and `new_name`, UTF-8, other
+columns ignored; `--library` names the library (default: the one holding the current
+folder). Every row is checked before anything changes: the file is tracked, the new
+name keeps its extension, is a file name without a folder and is free in the folder
+ignoring case (a change of case alone is allowed), no file is renamed twice and no
+name is given twice.
+
+With **`--apply`**, both:
+
+1. check that no SOLIDWORKS has a file open (a `~$` lock file beside it; `busy`, rule
+   `open_in_solidworks`) and that the CAD Bridge is available (else
+   `feature_disabled`, rule `cad_bridge`, exit code 3);
+2. store every file they will touch in the vault, in one check-in;
+3. start the bridge's SOLIDWORKS before anything changes;
+4. rename each file through a temporary name and a rename that never replaces a file;
+5. re-path each document: the bridge lists its references, the file is checked to be
+   as it was stored, `replace_reference` makes the change, and the reader reads it
+   back at once. The reference must now name the new file, every other reference
+   must be as it was, and the file must have changed;
+6. on success, check in what changed with a note saying what was done (the old names
+   recorded as gone, the new ones as new).
+
+When a step fails, the bridge's SOLIDWORKS is ended, every rename is undone in reverse
+order, and every document whose content changed is restored from the vault (a restore
+stores the failed state as a version first). The result says which step failed, with
+its code, and what was put back; anything that could not be put back is said loudly.
+The exit code is 1. A rename that no document refers to needs no SOLIDWORKS.
+
+The bridge is found as the viewer finds it: an administrator's policy that turns the
+CAD Bridge off is kept, and so is the viewer's own switch when the app is installed.
+Batch and live mode are not involved; the bridge's instance is hidden and ended when
+the run ends.
+
+**`pdm names [PATH]`** is read-only. Archives made on an older Russian Windows store
+file names in cp866 (the DOS code page) or cp1251, and some tools write UTF-8 without
+saying so. Unpacked on a Western system, those bytes are read as cp437, cp850 or
+cp1252, and the files get names made of the wrong characters. Windows keeps names as
+UTF-16, so the result is valid Unicode: the letters are simply other letters
+(`Деталь` written as cp866 and read as cp437 is `äÑΓá½∞`).
+
+For each name with characters outside ASCII, every pair of those code pages is tried:
+the name is encoded with the code page it was read as and decoded with the one it was
+written in, both strictly, and the result must give the name again the other way. A
+reading counts only when it is plausible: letters of one script in each word, digits,
+spaces and common punctuation, and no more Latin letters than letters of the one other
+script (Cyrillic, Greek); an all-Latin reading counts only when the name on disk is not
+plausible itself, as with accented names written in UTF-8.
+When two readings are exact and plausible (the cp1251 bytes of `Деталь` read as
+cp1252 also read back through cp437 and cp866 as `ОЖХЕЙБ`), the first rule that
+leaves one decides, and the output says which:
+
+| Rule | Keeps |
+|---|---|
+| `only_reading` | the one plausible reading |
+| `utf8` | a UTF-8 reading of letters in the two-byte range (accented Latin, Greek, Cyrillic and others): other bytes seldom decode as UTF-8 |
+| `letter_case` | readings whose words are in lower case, in upper case, or mixed with each capital followed by a small letter |
+| `other_names` | the reading through the code page pair that recovered the most other names in the same scan, since names unpacked together were garbled the same way |
+
+A name no rule decides is listed as ambiguous with its candidates. A name that looks
+garbled (a word mixing scripts, box-drawing characters, control characters) with no
+plausible reading cannot be recovered: its letters were lost, often replaced by `_`
+or `?` when it was unpacked. The output shows each name on disk and the name it came
+from, with their code points, and a recovered name that is taken in the folder, or
+that two names recover to, is reported and left out of the plan. `--write-plan CSV`
+writes the plan for `pdm rename --plan`: one row per recovered file the vault tracks,
+with the reading used, UTF-8 with a byte order mark so a spreadsheet shows the names,
+written as a new file. Check it before renaming.
+
+Not yet measured against SOLIDWORKS (`tests/test_pdm_repath.py` has the opt-in tests):
+which form of the old path `ReplaceReferencedDocument` needs (the bridge passes the
+one `GetDocumentDependencies2` lists), whether it rewrites any other stored path,
+whether it converts a document saved in an older release, and whether it changes a
+part's references to its base or mirrored part.

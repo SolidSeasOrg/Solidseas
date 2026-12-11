@@ -155,7 +155,7 @@ def test_sources_and_build_script_present():
     names = {p.name for p in build.SOURCE_DIR.glob("*.cs")}
     assert names == {
         "Program.cs", "Native.cs", "Operations.cs", "WindowWatch.cs", "Measure.cs", "Import.cs", "Live.cs",
-        "NativeCheck.cs", "TestSession.cs",
+        "NativeCheck.cs", "TestSession.cs", "References.cs",
     }
     assert BUILD_SCRIPT.is_file()
     assert not list(SWAPI.rglob("*.dll")) and not list(SWAPI.rglob("*.exe")), "nothing built goes in the tree"
@@ -184,7 +184,8 @@ def test_bridge_offers_only_its_named_operations():
         "hello", "shutdown", "sleep", "exit", "emit", "classify_windows", "watch_timing", "start_solidworks",
         "solidworks_info", "exit_solidworks", "new_document", "open_document", "document_info",
         "list_features", "save_copy", "close_document", "watch_document", "unwatch_document",
-        "mass_properties", "import_file", "native_check", *LIVE_OPERATIONS, *TEST_SESSION_OPERATIONS,
+        "mass_properties", "import_file", "native_check", "document_dependencies", "replace_reference",
+        *LIVE_OPERATIONS, *TEST_SESSION_OPERATIONS,
     }
     # The test-session operations exist only with --test-session.
     assert re.search(r"if \(Program\.TestSession\) Operations\.RegisterTestSession\(handlers\);", source)
@@ -327,6 +328,40 @@ def test_native_check_rebuilds_and_saves_only_a_copy_to_a_new_file():
     assert "never saved over its own file" in check
     for forbidden in (".Save3(", ".Save2(", ".Save(", "SetUserPreference", "Select", "live_", "LivePart("):
         assert forbidden not in check, forbidden
+
+
+def test_replace_reference_checks_the_document_before_solidworks_writes_it():
+    # The one operation that has SOLIDWORKS write a native document (docs/PDM.md 10): it never
+    # opens the document, takes it only when closed everywhere, and changes only a reference
+    # the document lists; GetDocumentDependencies2 runs with the search off, which leaves the
+    # process's current directory alone.
+    code = re.sub(r"//[^\n]*", "", (build.SOURCE_DIR / "References.cs").read_text(encoding="utf-8"))
+    assert code.count("ReplaceReferencedDocument(") == 1
+    assert "GetDocumentDependencies2(document, false, false, false)" in code
+    replace = _function(code, "static Dictionary<string, object> ReplaceReference(")
+    order = [
+        'args.FullPath("new", network)',
+        "oldExt != newExt",
+        "File.Exists(newPath)",
+        "FileAttributes.ReparsePoint",
+        "FileAttributes.ReadOnly",
+        '"~$" + Path.GetFileName(document)',
+        "GetOpenDocumentByName(document)",
+        "Native.FileIdentity(document)",
+        "OpenDocumentFile(identity)",
+        "Lists(before, old)",
+        "app.ReplaceReferencedDocument(document, old, newPath)",
+        'new BridgeException("replace_failed"',
+    ]
+    at = [replace.index(n) for n in order]
+    assert at == sorted(at), order
+    for forbidden in (
+        ".OpenDoc", "ActivateDoc", "CloseDoc", "Save", "SetCurrentWorkingDirectory", "File.Delete",
+        "File.Move", "File.Copy", "File.WriteAll", "SetAttributes",
+    ):
+        assert forbidden not in code, forbidden
+    readme = (SWAPI / "README.md").read_text(encoding="utf-8")
+    assert "`replace_failed`" in readme
 
 
 def test_a_new_document_hides_the_frame_again_after_it_is_made():

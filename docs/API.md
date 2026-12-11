@@ -437,7 +437,8 @@ its bases, so existing `except` clauses catch exactly what they caught before.
 | `AddressUnavailableError` | `SolidSeasError` | `address_unavailable`: the service could not listen on its port (8.1) |
 | `NotInCatalogError` | `SolidSeasError`, `LookupError` | `not_in_catalog`: the catalog holds no row for that file (3.18); provisional |
 | `CatalogIncompatibleError` | `SolidSeasError` | `catalog_incompatible`: not a catalog, written by a newer SolidSeas, or damaged (`detail["rule"]` says which, 3.18); provisional |
-| `BusyError` | `SolidSeasError` | `busy`: another process or scan is updating the catalog (3.18); provisional |
+| `BusyError` | `SolidSeasError` | `busy`: another process or scan is updating the catalog (3.18), a file changed while it was read (3.26), or a file is open in SOLIDWORKS (rule `open_in_solidworks`, 3.29); provisional |
+| `FeatureDisabledError` | `SolidSeasError` | `feature_disabled`: what was asked needs something switched off or missing here, such as the CAD Bridge for `pdm repath --apply` (rule `cad_bridge`, 3.29); provisional |
 | `FormatNotSupportedError` | `SolidSeasError` | `format_not_supported`: a 3D format SolidSeas knows but cannot read (`detail["rule"]` `no_reader`), one it reads only through an extension that is not added or not on (`needs_extension`, 3.20.10), content of a format the call leaves out of its `formats` (`format_not_enabled`, 3.20.1), or a feature of one file that stops it being read (3.20); `detail["value"]` names the format or the feature; provisional |
 | `UnsupportedOperationError` | `SolidSeasError`, `NotImplementedError` | `not_implemented`: an operation for SOLIDWORKS documents asked of another 3D file (`detail["rule"]` `model_file`, `detail["value"]` its format id, 3.20), or a design that needs what a part written without SOLIDWORKS cannot hold yet (`detail["rule"]` `native_write`, `detail["value"]` how many items, 7.1); provisional |
 | `DrawingInvalidError` | `InvalidArgumentError` | `drawing_invalid`: a `.ssdrw` refused whole (not a SolidSeas drawing, not strict JSON, a newer schema, outside the bounds); `detail["rule"]` is `drawing_invalid` and `detail["value"]` names the check; `solidseas.drawing.document.DrawingFileError` derives from it (3.24); provisional |
@@ -4537,6 +4538,25 @@ with Bridge() as b:
   import, such as the Import Diagnostics question, ends SolidSeas' SOLIDWORKS
   at the request's timeout (600 s by default).
 
+Two list and change a closed document's references (new, provisional; not yet run
+against SOLIDWORKS):
+
+- `document_dependencies` (`document`) lists the documents a `.sldasm`,
+  `.slddrw` or `.sldprt` refers to directly, `name` and `path` as
+  `GetDocumentDependencies2` gives them with its search off: where the document
+  says each was last saved. It opens nothing.
+- `replace_reference` (`document`, `old` as listed, `new`) has SOLIDWORKS change
+  every reference to `old` in the document to `new`, with
+  `ReplaceReferencedDocument`, which rewrites the file without opening it. It is
+  the one operation that has SOLIDWORKS write a native document. It is refused
+  (`refused`) for a link, a read-only file, a document with a `~$` lock file
+  beside it or one open in the bridge's instance under any name; `new` must
+  exist with `old`'s extension (`invalid_argument`, `not_found`), and `old` must
+  be one the document lists (`not_found`, with `details["dependencies"]`). The
+  reply has `replaced`, `changed` and the dependencies `before` and `after`; a
+  false return is `replace_failed`. The bridge keeps no copy: `pdm repath` and
+  `pdm rename` (3.29) store the document first and check the result.
+
 #### `solidseas.swapi.live`: a Review mode script's SOLIDWORKS (new, provisional)
 
 The typed interface a script the person approved in the modeling assistant has
@@ -5265,6 +5285,16 @@ vault.auto_snapshot(paths=None, trigger="scan")   # AutoResult: automatic snapsh
 vault.prune(apply=False, rule=None, plan=None, now=None)  # PruneResult; .data() is the prune part
 pdm.snapshot_saved(file)                          # AutoResult when the library takes them at a save
 pdm.after_catalog_scan(folders)                   # what Catalog.scan runs after a scan
+
+from solidseas.pdm import names, repath
+repath.repath(vault, doc, old, new, apply=False, bridge=None, solidworks_exe=None)  # the repath part
+repath.rename(vault, file, new_name, apply=False, bridge=None)   # the rename part
+repath.rename(vault, plan=[(path, new_name), ...], apply=False) # many at once
+repath.where_used(vault, files, new_names=())     # the documents whose references find each file
+repath.cad_bridge()                               # (bridge path, None) or (None, why it cannot be used)
+names.garbled_names(vault, path=None)             # the names part
+names.judge(name), names.readings(name)           # one name's verdict, and its exact round trips
+names.write_plan(target, rows), names.read_plan(source)  # the CSV plan pdm rename --plan takes
 ```
 
 - **Settings.** `vault.json` is checked field by field when the library is opened: a
@@ -5390,6 +5420,30 @@ pdm.after_catalog_scan(folders)                   # what Catalog.scan runs after
   with every path relative to the root (8.6, kinds in 5.21). Automatic snapshots are
   listed and marked there; the setting and `prune` are on the command line and in the
   viewer only.
+- **Re-pathing and renaming** (new, `docs/PDM.md` 10). `repath` and `rename` are dry
+  runs unless `apply`. Applied, they store every file they will touch first, start
+  the CAD Bridge's SOLIDWORKS (3.22), rename through a temporary name, change each
+  reference with `replace_reference` and read each document back with SolidSeas'
+  reader: the reference must name the new file, every other stored path must be as it
+  was, and the file must have changed. On a failure every rename is undone and every
+  changed document restored from the vault; the `run` part says what failed and what
+  was put back. `bridge` is a function that returns a started client (tests pass a
+  stand-in); by default it is the CAD Bridge, which `feature_disabled` (rule
+  `cad_bridge`) refuses when the policy, the platform or the app's switch says no. A
+  file with a `~$` lock file beside it is `busy`, rule `open_in_solidworks`. `old` is
+  the stored path, or a file name one reference alone has (`invalid_argument` with
+  rule `no_such_reference`, `ambiguous_reference` or `inside_subassembly` otherwise);
+  `new` must exist with the same extension (rule `extension`). `rename` checks every
+  row before anything: tracked (`not_tracked`), a file name only (`bad_name`), the same
+  extension (`extension`), not its own name (`same_name`), free in the folder ignoring
+  case (`output_refused`, rule `exists`) and given once (`plan`).
+- **Garbled names** (new, `docs/PDM.md` 10). `garbled_names` reads names only. A name
+  is read back through exact round trips of cp866, cp1251 or UTF-8 bytes read as cp437,
+  cp850 or cp1252; the rule that chose between two exact readings is `chosen_by`. The
+  plan is UTF-8 with a byte order mark, columns `path`, `new_name` and `reading`;
+  `read_plan` takes any columns in any order as long as `path` and `new_name` are there
+  (`invalid_argument`, rule `plan`, otherwise), and `write_plan` writes a new file only
+  (`output_refused`, rule `exists`).
 
 ## 4. JSON encoding
 
@@ -5634,7 +5688,8 @@ The codes are in section 3.5.
   (3.26) add `git_object` and `snapshot_object` (`damaged_file`), `reftable`,
   `repository_extension` and `pack_index_version` (`format_not_supported`),
   `lfs_object_missing`, `object_missing`, `snapshot_missing` and `deleted`
-  (`version_unavailable`) and `file_changing` (`busy`). A `timeout`
+  (`version_unavailable`) and `file_changing` (`busy`). The PDM (3.29) adds
+  `cad_bridge` (`feature_disabled`) and `open_in_solidworks` (`busy`). A `timeout`
   from a worker pool that had no worker free before the deadline carries the
   rule `no_free_worker` with the code's own message.
 - `detail` holds only structured, safe facts, under these keys: `stream`,
@@ -6573,10 +6628,10 @@ its newest snapshot and nothing was stored), `snapshot` (that snapshot's `versio
 
 What `solidseas pdm ACTION` did (3.29): `action`, `library` (the library's folder),
 and one part per action, `init`, `status`, `checkin` (also a scan's), `log`, `show`,
-`diff`, `restore`, `deleted`, `check`, `projects` and, for `pdm library ACTION`, `library_candidates`,
-`library_add`, `library_list`, `library_use`, `library_updates`,
-`library_update` and `library_edit` (the action is named the same way), `auto_snapshots`
-(`pdm auto-snapshots`) and `prune`, of which only the action's is
+`diff`, `restore`, `deleted`, `check`, `projects`, `repath`, `rename`, `names` and, for
+`pdm library ACTION`, `library_candidates`, `library_add`, `library_list`, `library_use`,
+`library_updates`, `library_update` and `library_edit` (the action is named the same
+way), `auto_snapshots` (`pdm auto-snapshots`) and `prune`, of which only the action's is
 not null. Paths in `check` are absolute; every other path is below the library,
 `/`-separated. An item is `item`, `description`, `path`, `added_utc`, `source` (the
 path it was copied from, or null), `first_version`, `aliases` (the numbers it had
@@ -6607,6 +6662,19 @@ description was last changed, or null). A version is `id`, `number`
 | `library_edit` | `item` (as it is now), `from` (`item`, `description`: what it had before), `changed` (false when it already had that number and description) |
 | `auto_snapshots` | `settings` (`on`, `when`, `keep`, `keep_days`, `max_mb`), `changed` (whether this command changed them), `snapshots` and `files` (how many automatic snapshots, of how many files), `used_bytes` (their own copies) |
 | `prune` | `applied` (false: a dry run, nothing changed), `rule` (as `settings`), `snapshots`, `files`, `kept`, `newest_kept` (files whose newest version is an automatic snapshot, always kept), `removed` (`path`, `version`, `taken_utc`, `trigger`, `size`, `reason`: `rule` or `size_cap`), `copies` (`sha256`, `bytes`, `reason`: `unused`, or `library_holds` when the vault holds the same content), `freed_bytes`, `used_bytes` and `left_bytes` (the copies' bytes before and after), `over_cap`, `warnings`, `failed` (`path`, `code`, `message`) |
+| `repath` | `apply`, `document`, `saved_with` (the release that last saved it, or null), `reference` (`key`, `stored_path`, `file_name`), `new` (the full path), `new_path` (below the library, or null), `references_before` and `references_expected` (stored paths), `open_in_solidworks`, `bridge` (`available`, `reason`), `run` (below; null for a dry run) |
+| `rename` | `apply`, `renames` (`path`, `new_name`, `new_path`, `references`: how many references find it), `documents` (`path`, `saved_with`, `renamed_to` when the plan renames it too, `open_in_solidworks`, `changes`: `key`, `old`, `new`, `result` as `pdm check` gives it), `will_find` (references found nowhere whose file name is a new name: `document`, `key`, `stored_path`, `new_path`), `documents_read`, `unreadable` (`path`, `exception`), `skipped`, `bridge`, `run` |
+| `names` | `scope`, `looked_at` (names), `counts` (`recovered`, `unrecoverable`, `planned`), `findings` by path: `path`, `kind` (`file` or `folder`), `name` and `name_escaped` (the name on disk, and with `\uXXXX` for every character outside printable ASCII), `status` (`recovered` or `unrecoverable`), `reason` (`no_round_trip`, `implausible`, `ambiguous`, `not_unicode`, or null), `recovered` and `recovered_escaped`, `reading` (such as `cp866 read as cp437`), `chosen_by` (`only_reading`, `utf8`, `letter_case` or `other_names`), `candidates` (the readings left when ambiguous), `readings` (every exact round trip: `written_as`, `read_as`, `text`, `plausible`), `conflict` (`exists`, `duplicate` or null), `tracked`, `planned`; `skipped`; `plan` (`path`, `rows`, or null when none was written) |
+
+The `run` part of `repath` and `rename`: `ok`, `solidworks` (`revision`, `pid`, or null
+when no SOLIDWORKS was needed), `stored` (the check-in that stored the files first, or
+null when the vault already held them), `versions` (`path`, `version`, `sha256` of each
+file as it was), `renamed` (`path`, `new_path`), `changed` (`path`, `key`, `old`, `new`,
+`replaced`, `verified`, `saved_with`, `saved_with_after`), `failed` (`step`: `store`,
+`start`, `rename`, `repath`, `verify` or `checkin`; `path`, `code`, `message`; null when
+nothing failed), `put_back` (`path`, `action`: `renamed_back` or `restored`, `ok`,
+`message`) and `checkin`. The exit code is 1 when a step failed (everything was then put
+back, or `put_back` says what was not), and 4 when only the closing check-in failed.
 
 ### 5.21 The service's PDM kinds (v1, provisional)
 
@@ -6737,7 +6805,7 @@ it.
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |
-| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `deleted [PATH]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`; `auto-snapshots [PATH]` with `--on` or `--off`, `--when scan\|save\|both`, `--keep N`, `--keep-days D`, `--max-size MB`; `prune [PATH] [--apply]` (exit 4 when something could not be removed). Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
+| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `deleted [PATH]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`; `repath DOC OLD NEW` and `rename FILE NEWNAME` or `rename --plan CSV [--library FOLDER]`, each with `--apply` and `--solidworks EXE` (exit 1 when a step failed and was put back, 3 without the CAD Bridge); `names [PATH] [--write-plan CSV]`; `auto-snapshots [PATH]` with `--on` or `--off`, `--when scan\|save\|both`, `--keep N`, `--keep-days D`, `--max-size MB`; `prune [PATH] [--apply]` (exit 4 when something could not be removed). Writes only the library's `.solidseas` folder, the file a restore puts back, the copies the library and `check --fix` make, the files `rename --apply` renames, the documents SOLIDWORKS re-paths for `repath --apply` and `rename --apply`, and the plan `names` writes (3.29) | `pdm_result` (provisional, section 5.20) |
 | `version` | | `version` |
 | `schema [KIND]` | `--data` | none: prints the JSON Schema of the kind's envelope (of its `data` alone with `--data`), or with no KIND the list of kinds |
 | `openapi` | `-o FILE`, `--force` | none: prints the service's OpenAPI description (8.19, provisional); with `-o`, writes it to FILE and prints `file_written` |
@@ -7004,10 +7072,10 @@ and a root that does not exist exits 1 (`not_found`).
 | Exit | Meaning | Error codes |
 |---|---|---|
 | 0 | Success | |
-| 1 | Failed: the document could not be read, something asked for is absent, the service could not listen, or an internal error | `permission_denied`, `address_unavailable`, `not_found`, `configuration_not_found`, `stream_not_found`, `no_preview`, `not_in_catalog`, `nothing_to_export`, `not_representable`, `placeholder_file`, `unknown_format`, `format_not_supported`, `damaged_file`, `limit_exceeded`, `file_too_large`, `locked`, `internal`, `worker_crashed`, `not_implemented`, `busy`, `root_unavailable`, `timeout`, `drawing_invalid`, `drawing_too_complex`, `model_not_found`, `version_not_found`, `version_unavailable` |
+| 1 | Failed: the document could not be read, something asked for is absent, the service could not listen, a step of `pdm repath` or `pdm rename` failed (what it changed is put back), or an internal error | `permission_denied`, `address_unavailable`, `not_found`, `configuration_not_found`, `stream_not_found`, `no_preview`, `not_in_catalog`, `nothing_to_export`, `not_representable`, `placeholder_file`, `unknown_format`, `format_not_supported`, `damaged_file`, `limit_exceeded`, `file_too_large`, `locked`, `internal`, `worker_crashed`, `not_implemented`, `busy`, `root_unavailable`, `timeout`, `drawing_invalid`, `drawing_too_complex`, `model_not_found`, `version_not_found`, `version_unavailable` |
 | 2 | Usage: the arguments are wrong | `invalid_argument`, `unknown_parameter`, `duplicate_parameter` |
 | 3 | Refused by a safety rule | `path_refused`, `link_refused`, `feature_disabled`, `output_refused`, `bind_refused`, `token_file_refused`, `identity_key_refused`, `catalog_incompatible`, `drawing_released` |
-| 4 | Partial: a folder listing or batch run finished, and at least one item failed (for a batch, also a folder that could not be read, a walk cut short by its limits, or an assembly's Parasolid that left out components); a reference resolution whose folder index a limit cut short; an incomplete path report; an incomplete bill of materials; an export that left out instances of an assembly; an assembly's Parasolid that left out components (`--allow-partial`); a STEP export that left bodies out (`--allow-partial`); a native part that left features out (sldprt with `--allow-partial`); a catalog index run in which a file could not be read, or that a limit or a cancel stopped; or a `drawing check` that found an error-level check (with `--strict`, a warning too) or a model that is not the drawing's; a `pdm checkin` or `pdm scan` that could not store a file or look at a folder, or a `pdm status` that could not look at one | |
+| 4 | Partial: a folder listing or batch run finished, and at least one item failed (for a batch, also a folder that could not be read, a walk cut short by its limits, or an assembly's Parasolid that left out components); a reference resolution whose folder index a limit cut short; an incomplete path report; an incomplete bill of materials; an export that left out instances of an assembly; an assembly's Parasolid that left out components (`--allow-partial`); a STEP export that left bodies out (`--allow-partial`); a native part that left features out (sldprt with `--allow-partial`); a catalog index run in which a file could not be read, or that a limit or a cancel stopped; or a `drawing check` that found an error-level check (with `--strict`, a warning too) or a model that is not the drawing's; a `pdm checkin` or `pdm scan` that could not store a file or look at a folder, a `pdm status` that could not look at one, or a `pdm repath` or `pdm rename` that made its changes and could not check them in | |
 | 130 | Interrupted | `interrupted` |
 
 The exit for a failure comes from its error code, through
