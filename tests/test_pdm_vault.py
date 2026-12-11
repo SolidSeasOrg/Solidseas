@@ -70,6 +70,7 @@ def test_init_writes_only_its_own_folder(lib):
         "ignore": [],
         "who": "",
         "skip_hidden": False,
+        "auto_snapshots": {"on": False, "when": "both", "keep": 10, "keep_days": 14, "max_mb": 5120},
     }
     again = pdm.init(lib)
     assert not again.created and files_of(lib) == after

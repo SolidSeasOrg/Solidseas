@@ -43,6 +43,7 @@ that does not match is ``damaged_file`` (rule ``snapshot_object``).
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -88,6 +89,7 @@ _TEMP_NAME = re.compile(r"\.tmp-[0-9a-f]{16}\Z")
 _RECORD_NAME = re.compile(r"(\d{8}T\d{12}Z)-([0-9a-f]{12})\.json\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _FOLD_PATHS = sys.platform in ("win32", "darwin")
+AUTO_TRIGGERS = ("scan", "save")  # what took an automatic snapshot: a catalog scan, a noticed save
 _O_BINARY = getattr(os, "O_BINARY", 0)
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -128,7 +130,10 @@ class Snapshot:
     """One snapshot of a file: its ``id`` (12 hex digits), when it was taken (UTC), the
     SHA-256 and size of the content, the path it was taken from (absolute, or below the
     project for a project's store), the file's modification time then, the note given
-    with it and the SolidSeas version that took it."""
+    with it and the SolidSeas version that took it. ``auto`` is what took an automatic
+    snapshot (:data:`AUTO_TRIGGERS`: ``scan`` or ``save``), None for one a person or a
+    check-in took; only an automatic snapshot is ever removed, by its retention rule
+    (``docs/PDM.md`` 3.1)."""
 
     id: str
     taken: datetime.datetime
@@ -139,9 +144,10 @@ class Snapshot:
     note: str | None
     solidseas: str
     record: str
+    auto: str | None = None
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        out = {
             "v": RECORD_VERSION,
             "id": self.id,
             "taken_utc": utc_stamp(self.taken),
@@ -152,6 +158,9 @@ class Snapshot:
             "note": self.note,
             "solidseas": self.solidseas,
         }
+        if self.auto is not None:  # a record without it reads as before, in any SolidSeas
+            out["auto"] = self.auto
+        return out
 
 
 def _parse_time(text: Any) -> datetime.datetime | None:
@@ -185,6 +194,7 @@ def record_from_json(obj: Any, name: str) -> Snapshot | None:
         return None
     sid, sha, size, path = obj.get("id"), obj.get("sha256"), obj.get("size"), obj.get("path")
     mtime, note, made_by = obj.get("mtime_ns"), obj.get("note"), obj.get("solidseas")
+    auto = obj.get("auto")
     taken = _parse_time(obj.get("taken_utc"))
     if (
         sid != m.group(2)
@@ -201,9 +211,12 @@ def record_from_json(obj: Any, name: str) -> Snapshot | None:
         or (note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE))
         or not isinstance(made_by, str)
         or len(made_by) > 40
+        or (auto is not None and auto not in AUTO_TRIGGERS)
     ):
         return None
-    return Snapshot(sid, taken, sha, size, path, None if mtime is None else int(mtime), note, made_by, name)
+    return Snapshot(
+        sid, taken, sha, size, path, None if mtime is None else int(mtime), note, made_by, name, auto
+    )
 
 
 class SnapshotStore:
@@ -361,12 +374,17 @@ class SnapshotStore:
 
     # ------------------------------------------------------------------ writing
     def add(
-        self, path: str, *, note: str | None = None, max_file_bytes: int | None = None
+        self,
+        path: str,
+        *,
+        note: str | None = None,
+        max_file_bytes: int | None = None,
+        auto: str | None = None,
     ) -> tuple[Snapshot, bool]:
         """Take a snapshot of the file at ``path``: ``(snapshot, new)``. When the file's
         content is that of its newest snapshot, nothing is written and that snapshot is
         returned with ``new`` False."""
-        (result,) = self.add_many([path], note=note, max_file_bytes=max_file_bytes, workers=1)
+        (result,) = self.add_many([path], note=note, max_file_bytes=max_file_bytes, workers=1, auto=auto)
         if isinstance(result, BaseException):
             raise result
         return result
@@ -379,6 +397,7 @@ class SnapshotStore:
         max_file_bytes: int | None = None,
         workers: int | None = None,
         progress: Callable[[int, int], None] | None = None,
+        auto: str | None = None,
     ) -> list[tuple[Snapshot, bool] | OSError | SolidSeasError]:
         """Take a snapshot of each file in ``paths``, as :meth:`add` does, and return one
         result per path in the same order: ``(snapshot, new)``, or the error that file met
@@ -390,10 +409,15 @@ class SnapshotStore:
         returns. Each file is read once: content the store already holds, intact, is not
         written again (a file larger than :data:`BUFFER_BYTES` is still copied, and the
         copy dropped). Temporary copies a crash left are removed first
-        (:data:`STALE_TEMP_SECONDS`). ``progress(done, bytes)`` is called as files are read."""
+        (:data:`STALE_TEMP_SECONDS`). ``progress(done, bytes)`` is called as files are read.
+        ``auto`` marks the records as automatic snapshots (:data:`AUTO_TRIGGERS`)."""
         if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE or "\0" in note):
             raise InvalidArgumentError(
                 f"a note is text of at most {MAX_NOTE} characters", detail={"parameter": "note"}
+            )
+        if auto is not None and auto not in AUTO_TRIGGERS:
+            raise InvalidArgumentError(
+                f"auto is one of {', '.join(AUTO_TRIGGERS)}", detail={"parameter": "auto"}
             )
         if workers is None:
             workers = COPY_WORKERS
@@ -425,6 +449,7 @@ class SnapshotStore:
                     done,
                     verified,
                     marks,
+                    auto,
                 )
         finally:
             for executor in (pool, flusher):
@@ -469,6 +494,7 @@ class SnapshotStore:
         done: list[int],
         verified: set[str],
         marks: list[str],
+        auto: str | None = None,
     ) -> None:
         copies: dict[int, _Copy] = {}
         try:
@@ -596,6 +622,7 @@ class SnapshotStore:
                             note,
                             __version__,
                             "",
+                            auto,
                         )
                         attempted = True
                         snap = self._write_record(c.full, snap)
@@ -761,17 +788,7 @@ class SnapshotStore:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_BINARY | _O_NOFOLLOW | _O_CLOEXEC, 0o600)
         with os.fdopen(fd, "wb") as out:
             out.write(data)
-        return Snapshot(
-            snap.id,
-            snap.taken,
-            snap.sha256,
-            snap.size,
-            snap.path,
-            snap.mtime_ns,
-            snap.note,
-            snap.solidseas,
-            name,
-        )
+        return dataclasses.replace(snap, record=name)
 
 
 @dataclass(frozen=True)
@@ -891,6 +908,7 @@ def open_store(
 
 
 __all__ = [
+    "AUTO_TRIGGERS",
     "LOCATIONS",
     "Snapshot",
     "SnapshotDamagedError",

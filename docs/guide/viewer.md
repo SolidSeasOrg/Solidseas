@@ -29,10 +29,10 @@ The viewer never changes a file. It writes only:
 - the snapshots you take on the History tab, in your own data folder, never
   beside the file (see [A file's history](#a-files-history));
 - in a library, what you ask for on the PDM menu: the library's own
-  `.solidseas` folder, the file a restore puts back, and the copies you make
-  from the Library of Common Parts window and Check Project's Make Copies,
-  each a new file or a library copy kept as a version first (see
-  [The PDM menu](#the-pdm-menu)).
+  `.solidseas` folder (with its automatic snapshots, when you turn them on),
+  the file a restore puts back, and the copies you make from the Library of
+  Common Parts window and Check Project's Make Copies, each a new file or a
+  library copy kept as a version first (see [The PDM menu](#the-pdm-menu)).
 
 The one way a file of yours can change is a setting you turn on yourself: with
 Open 3MF and STL Files As They Are, your slicer opens your own 3MF or STL file,
@@ -275,7 +275,8 @@ The History tab (View > History, Ctrl+Shift+H) lists the versions of the
 selected file, newest first, with the preview image each one stores, when each
 was made, where it comes from, its note and its size. In a library (see
 [The PDM menu](#the-pdm-menu)) the versions are the library's, each with the
-note of its check-in and the revision and state it was given, and the Git
+note of its check-in and the revision and state it was given (an automatic
+snapshot is listed as Automatic snapshot, with what took it), and the Git
 commits that changed the file are listed with them when the library is also a
 Git repository. Elsewhere, in a Git repository the
 versions are the commits that changed the file, with their messages, and
@@ -323,6 +324,11 @@ When the folder you open lies in a library (a folder made one with
 | Library of Common Parts... | Opens the library's common parts in a window of their own (see below). |
 | Restore Version... | Puts back the library version chosen on the History tab. The file as it is now is kept as a version in the library first, so nothing is lost. You can also restore it as a new file beside it, which never replaces another file and shows in the file list at once. |
 | Deleted Files... | Lists the files deleted from the chosen folder that the library keeps versions of, with the time of each one's newest version and whether a check-in has recorded it as deleted. Choose one and Restore to put its newest version back, after the same confirmation Restore Version shows; its folder is made again if it was deleted too, and the file shows in the file list at once. A folder's right-click menu has the same entry for that folder. |
+| Automatic Snapshots... | Whether the library keeps a copy of each changed file on its own, at each catalog scan, when a save is noticed, or both, and the rule that removes old ones: how many of each file to keep, for how many days, and a size limit. Off until you turn it on, since the copies use disk space. Prune Now lists what the rule removes and the space it frees, and asks before removing it. See [Automatic snapshots](pdm.md#automatic-snapshots). |
+
+When the library takes automatic snapshots at a save, the viewer looks at the file
+you are viewing every two seconds. Once a save has finished, it keeps a copy, says so
+in the status bar and adds it to the History tab, listed as Automatic snapshot.
 
 ### Projects
 

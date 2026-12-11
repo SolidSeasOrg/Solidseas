@@ -1990,6 +1990,8 @@ class MainWindow(QMainWindow):
         self._entry, self._source, self._apart = entry, source, apart
         self._pending_go = None
         self.printer.document_changed()  # a print's result line was about the document before
+        # a library taking automatic snapshots at a save has the shown file's saves noticed
+        self.pdm.document_shown(None if entry is None or source is None or source.nested else source.path)
         self.details_seconds = {}
         if entry is None or source is None:
             self.details.clear("Select a document to see its details.")

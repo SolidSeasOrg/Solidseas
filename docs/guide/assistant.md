@@ -164,7 +164,7 @@ SolidSeas reads again each time it checks them, so a change needs no restart.
 |---|---|
 | `DisableAutomaticMode` | 1 makes Automatic mode unavailable |
 | `LocalProviderOnly` | 1 lets the assistant use only an Ollama server on this PC, or on a host listed in `AllowedProviderHosts` |
-| `AllowedProviderHosts` | host names or addresses that also count as local, for an approved Ollama server |
+| `AllowedProviderHosts` | host names or addresses that also count as local, for an approved Ollama server. A bare machine name (no dot) or a name ending in `.local` counts only when the Ollama address starts with `https://`, since other computers on the network can answer for such a name; list the server's IP address or full DNS name to keep `http://` |
 | `DisableImages` | 1 stops pictures of a part going to any model |
 | `DisableExtensions` | 1 switches every extension off |
 | `AllowedExtensions` | the only extensions that may be switched on |

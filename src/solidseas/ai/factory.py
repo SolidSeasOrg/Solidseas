@@ -5,10 +5,12 @@ enforced (the other is ``solidseas_app.assistant.automatic.start_run``).
 and refuses any provider but a local Ollama under ``LocalProviderOnly``,
 serving :class:`~solidseas.ai.providers.NoopProvider` with the reason instead.
 Local means the Ollama base URL's host is ``localhost``, a loopback address, or
-exactly one of ``AllowedProviderHosts``. Every provider it builds also carries
-a guard that reads the policy again before every model call and every health
-check, so a policy Group Policy pushes while the app is open applies to the
-next call even through a cached provider. A provider also makes the same check
+exactly one of ``AllowedProviderHosts``, and a listed name that any machine on the
+network can answer for (a name with no dot, or one in ``.local``) is reached over
+https (:func:`~solidseas.ai.base.local_refusal`, finding 37). Every provider it
+builds also carries a guard that reads the policy again before every model call
+and every health check, so a policy Group Policy pushes while the app is open
+applies to the next call even through a cached provider. A provider also makes the same check
 itself, from its own kind and address, so one built some other way would
 still be refused (:meth:`solidseas.ai.base.ModelProvider._check_policy`).
 
@@ -33,13 +35,13 @@ from typing import Any
 from .. import policy
 from ..policy import Policy
 from . import credentials as _credentials
-from .base import LOCAL_ONLY_MESSAGE, ModelProvider, host_is_local
+from .base import LOCAL_ONLY_MESSAGE, ModelProvider, local_refusal
 from .credentials import CredentialStore
 from .errors import CredentialStoreError, InvalidSettingError, PolicyRefusedError
 from .prompts import PlanLimits
 from .providers import CLOUD_PROVIDERS, NoopProvider, OllamaProvider
 from .providers._common import check_model_name
-from .providers.ollama import DEFAULT_URL, endpoint_host
+from .providers.ollama import DEFAULT_URL, endpoint_host, endpoint_scheme
 from .usage import DEFAULT_MONTHLY_TOKENS, DEFAULT_RUN_TOKENS, Budget, Pricing, UsageLedger
 
 PROVIDER_CHOICES = ("none", *CLOUD_PROVIDERS, "ollama")
@@ -145,7 +147,7 @@ def refusal(settings: AISettings, pol: Policy) -> str | None:
         return None
     if settings.provider != "ollama":
         return LOCAL_ONLY_MESSAGE
-    return None if host_is_local(endpoint_host(settings.ollama_url), pol) else LOCAL_ONLY_MESSAGE
+    return local_refusal(endpoint_scheme(settings.ollama_url), endpoint_host(settings.ollama_url), pol)
 
 
 def _guard(settings: AISettings):
