@@ -3028,6 +3028,7 @@ def _total(seconds: list[tuple[str, float]], t0: float) -> list[tuple[str, float
 
 
 def _drawing_new(args: argparse.Namespace) -> int:
+    from . import tesscache
     from .drawing import document, locate
 
     t0 = time.perf_counter()
@@ -3039,7 +3040,9 @@ def _drawing_new(args: argparse.Namespace) -> int:
     options = _parts_list_options(args, options, settings, problems)
     answers = _thread_answers(args.confirm_threads) if args.confirm_threads else None
     fields = {key: getattr(args, key) for key, _flag in TITLE_FLAGS if getattr(args, key) is not None}
-    made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
+    cache = None if getattr(args, "no_cache", False) else _tessellation_cache()
+    with tesscache.using(cache):
+        made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
     drawing = made.drawing
     t1 = time.perf_counter()
     checks = _drawing_checks(drawing, made.run)
@@ -3067,9 +3070,29 @@ def _drawing_new(args: argparse.Namespace) -> int:
         coverage=drawing.coverage,
         thread_candidates=model.drawing_thread_candidates(drawing, made.features),
         seconds=_total([*seconds, *more], t0),
-        warnings=[*(f"settings: {p}" for p in problems), *made.warnings, *drawing.warnings, *words],
+        warnings=[
+            *(f"settings: {p}" for p in problems),
+            *made.warnings,
+            *drawing.warnings,
+            *words,
+            *_cache_words(cache),
+        ],
     )
     return _drawing_done(args, data)
+
+
+def _tessellation_cache():
+    """The tessellation cache ``drawing new`` keeps in the user's cache folder
+    (``solidseas.tessdisk``)."""
+    from .tessdisk import DiskTessellationCache
+
+    return DiskTessellationCache()
+
+
+def _cache_words(cache) -> list[str]:
+    """Why the tessellation cache's folder was not used, when it was not."""
+    problem = getattr(cache, "problem", None)
+    return [f"the tessellation cache kept nothing on disk: {problem}"] if problem else []
 
 
 def _drawing_export(args: argparse.Namespace) -> int:
@@ -5002,6 +5025,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dxf", action="store_true", help="also write the DXF")
     ap.add_argument(
         "--allow-source-dir", action="store_true", help="allow --out to be the part's folder or below it"
+    )
+    ap.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="tessellate every part again instead of taking it from the tessellation cache in your cache "
+        "folder, and keep nothing there",
     )
     ap = action("export", "write a drawing's PDF and DXF from its sheet (both when neither is named)")
     ap.add_argument("path", metavar="DRAWING", help="a .ssdrw file (never changed)")

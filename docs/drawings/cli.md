@@ -65,10 +65,24 @@ those of the table in 14:
 | `--out DIR` | the folder to write in; it must exist |
 | `--pdf`, `--dxf` | also write the PRELIMINARY exports |
 | `--allow-source-dir` | allow `--out` to be the part's folder or below it |
+| `--no-cache` | tessellate every part again instead of taking it from the tessellation cache, and keep nothing there |
 
 A bad value is a usage error (`invalid_argument`, exit 2) naming the option, and
 nothing is written. `--balloon-each`, `--balloon-style` and `--item-numbers` are
 for an assembly; on a part they are refused the same way.
+
+**The tessellation cache.** Each part body `new` tessellates is kept in
+`tessellations` in SolidSeas' cache folder (`SOLIDSEAS_CACHE_DIR`, else
+`%LOCALAPPDATA%\SolidSeas` on Windows and `$XDG_CACHE_HOME/solidseas`, by
+default `~/.cache/solidseas`, elsewhere), and the next drawing of a part or
+assembly that uses the same body, with the same configuration and quality, takes
+it from there. A batch of drawings of sub-assemblies that share screws and
+printed parts tessellates each of them once. The drawing is the same with the
+cache or without it. The folder holds at most 1 GiB, the least recently used
+entries going first; a damaged entry is deleted and its part tessellated again;
+a folder that is a link or that another account could change is not used, and
+the result's warnings say so. `--no-cache` leaves the folder alone for the run;
+deleting the folder empties the cache (`docs/DRAWINGS.md` 8.12).
 
 **Where files go (12.5, 12.6).** `--out` is checked as the 3D Print file's folder
 is (`document.folder_problem`: no link or junction on the way, no cloud

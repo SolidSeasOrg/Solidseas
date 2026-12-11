@@ -303,6 +303,7 @@ def open_source(
     from ..formats import registry
     from ..formats.base import ModelDocument, open_model
     from ..formats.solidworks import open_document
+    from ..tesscache import active as active_cache
     from ..tessellate import bodies_of
     from .assembly import open_assembly
 
@@ -347,6 +348,9 @@ def open_source(
         warnings = [str(w) for w in doc.warnings]
         cfg_name, all_bodies, body_warnings, _n = bodies_of(doc, configuration)
         warnings += [str(w) for w in body_warnings]
+        cache = active_cache()  # the model stage keys each body by its document
+        if cache is not None:
+            cache.note_bodies(doc, cfg_name, all_bodies)
         records, signatures, sizes = _body_records(all_bodies, bodies)
         stated_raw = (doc.units or {}).get("length") if isinstance(doc.units, dict) else None
         stated = LENGTH_UNITS.get(stated_raw) if isinstance(stated_raw, str) else None

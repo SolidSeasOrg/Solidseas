@@ -31,6 +31,8 @@ from dataclasses import dataclass, field, replace
 
 from ..errors import InvalidArgumentError
 from ..formats.solidworks.parasolid import BODY_TYPES, XtTransmit
+from ..tesscache import CachedBody, keepable, settings_key
+from ..tesscache import active as active_cache
 from ..tessellate import CHORD_MAX, CHORD_MIN, Tessellation, tessellate_body, tessellate_transmit
 from ..tessellate.surfaces import Geometry
 from ..tessellate.topology import CURVE_TYPES, EDGE, SURFACE_TYPES, FaceFailed, Topology
@@ -355,7 +357,11 @@ def from_bodies(
     holding the ``ParasolidBody`` as ``body``, its own ``name`` and a ``placement``
     (``rotation`` row by row and ``translation_m``). Each part body is then
     tessellated once, at the chord of the whole assembly, and placed (:func:`place`)
-    for every instance that uses it."""
+    for every instance that uses it.
+
+    Inside :func:`solidseas.tesscache.using`, a body the source stage told the cache
+    about is taken from the cache when it holds the body's tessellation with these
+    settings, and a whole tessellation made here is kept in it (:func:`_tessellated`)."""
     bases = [getattr(b, "body", b) for b in bodies]
     transmits = [b.transmit for b in bases]
     placed = any(getattr(b, "placement", None) is not None for b in bodies)
@@ -374,6 +380,7 @@ def from_bodies(
         opts["chord_m"] = min(max(diagonal * QUALITY_CHORD[quality], CHORD_MIN), CHORD_MAX)
     models = []
     built: dict[int, BrepModel] = {}
+    cache = active_cache()
     t0 = time.perf_counter()
     for body, base in zip(bodies, bases, strict=True):
         model = built.get(id(base))
@@ -385,7 +392,7 @@ def from_bodies(
                 )
             opts["max_seconds"] = left
             t1 = time.perf_counter()
-            tess = tessellate_body(base, body_types=("solid", "sheet"), **opts)
+            tess = _tessellated(base, opts, cache)
             took = time.perf_counter() - t1
             model = build(
                 tess, [base.transmit], body_types=("solid", "sheet"), tess_seconds=took, names=[base.name]
@@ -400,6 +407,39 @@ def from_bodies(
             model = replace(model, bodies=tuple(replace(b, name=body.name) for b in model.bodies))
         models.append(model)
     return merge(models, name=name)
+
+
+# The options of a body's tessellation that only bound it: a result one of them stopped
+# is never kept, so they are not part of its key.
+_BOUNDS = ("max_faces", "max_triangles", "max_seconds")
+
+
+def _tessellated(base, opts: dict, cache) -> Tessellation:
+    """``base`` (a ``ParasolidBody``) tessellated with ``opts``: from ``cache`` (a
+    :class:`~solidseas.tesscache.TessellationCache`, or None) when it holds the body
+    with these settings, else made, and kept in ``cache`` when it is whole
+    (:func:`~solidseas.tesscache.keepable`). Every other option changes the triangles,
+    and the cache keys them all. A kept tessellation with more faces or triangles than
+    these bounds allow is made again, so the bounds cut it short as they would have."""
+    key = None
+    if cache is not None:
+        options = {k: v for k, v in opts.items() if k not in _BOUNDS}
+        key = cache.body_key(base, settings_key(options, ("solid", "sheet")))
+        found = cache.get(key)
+        if isinstance(found, CachedBody):
+            kept = found.tessellation
+            faces, triangles = opts.get("max_faces"), opts.get("max_triangles")
+            if (faces is None or kept.counts.get("faces", 0) <= faces) and (
+                triangles is None or kept.mesh.n_triangles <= triangles
+            ):
+                return kept
+    tess = tessellate_body(base, body_types=("solid", "sheet"), **opts)
+    if key is not None:
+        if keepable(tess):
+            cache.put(key, CachedBody(tess))
+        else:
+            cache.refuse()
+    return tess
 
 
 def from_document(

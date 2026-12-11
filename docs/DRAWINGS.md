@@ -890,6 +890,30 @@ times the triangles at the median and 3.5 times at most, measured). The wizard
 estimates the time from face and triangle counts before it starts and says so
 for anything above 20 s.
 
+**Tessellations kept from one run to the next.** `drawing new` keeps each part
+body it tessellates in the user's cache folder (`solidseas.tessdisk`, in
+`tessellations` under `SOLIDSEAS_CACHE_DIR`, else `%LOCALAPPDATA%\SolidSeas` on
+Windows and `$XDG_CACHE_HOME/solidseas` elsewhere), so drawing the same part or
+assembly again, or another assembly that uses the same screws and printed
+parts, takes those bodies from there instead of tessellating them again. An
+entry is keyed as the in-memory cache keys a part (`docs/API.md`, display
+geometry): by a digest of what the part's document holds, the configuration,
+the body and the settings that change its triangles (the chord, the angle and
+the detail the drawing asks for), and by the SolidSeas version, so a part
+saved again, another quality or another version tessellates again. Only a
+whole tessellation is kept, and one with more faces or triangles than the run's
+limits allow is made again so the limits act as before. The folder holds at
+most 1 GiB; the least recently used entries go first. Each file is checked
+whole when read (a versioned format with a SHA-256 checksum, its counts
+checked against its size before anything is made, never unpickled), and one
+that fails is deleted and its part tessellated again. Writes go to a temporary
+name and are renamed into place, so runs drawing at once share the folder.
+`--no-cache` turns it off for a run; deleting the folder empties it. A drawing
+made from the cache is the drawing made without it. For the library,
+`tesscache.using(cache)` makes every drawing inside the block use a
+`TessellationCache` or a `tessdisk.DiskTessellationCache`, so several drawings
+made in one process share their parts as well.
+
 **Memory:** about 4.7 KB a triangle in the prototype (1,125 MB at 235,551
 triangles; 218 MB at 46,530; measured). The drawing child runs under a Job
 Object limit of 3 GB (at most half the PC's memory). Triangles are capped at
@@ -1951,7 +1975,7 @@ section.
 
 | Action | Does |
 |---|---|
-| `drawing new PART [--configuration C] [--process machined\|printed] [--scheme datum\|plusminus] [--units part\|in\|mm] [--views auto\|LIST] [--front ...] [--sheet auto\|A..E] [--scale auto\|N:M] [--title T] [--number N] [--part-number P] [--revision R] [--material M] [--finish F] [--drawn-by NAME] [--confirm-threads FILE] [--settings FILE] --out DIR [--pdf] [--dxf] [--json]` | makes a PRELIMINARY drawing; always the `.ssdrw` |
+| `drawing new PART [--configuration C] [--process machined\|printed] [--scheme datum\|plusminus] [--units part\|in\|mm] [--views auto\|LIST] [--front ...] [--sheet auto\|A..E] [--scale auto\|N:M] [--title T] [--number N] [--part-number P] [--revision R] [--material M] [--finish F] [--drawn-by NAME] [--confirm-threads FILE] [--settings FILE] --out DIR [--pdf] [--dxf] [--no-cache] [--json]` | makes a PRELIMINARY drawing; always the `.ssdrw`. Parts' tessellations come from and go to the tessellation cache (8.12) unless `--no-cache` |
 | `drawing export DRAWING [--pdf] [--dxf] --out DIR` | exports from the file's sheet; a released drawing exports its released revision |
 | `drawing update DRAWING [--model PART] [--dry-run]` | regenerates and merges; refuses a released drawing |
 | `drawing check DRAWING_OR_PART [--strict] [--model PART]` | the checklist and thread candidates; `--model` verifies a model against the drawing's MODEL reference |
