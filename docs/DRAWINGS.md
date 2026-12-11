@@ -900,7 +900,10 @@ entry is keyed as the in-memory cache keys a part (`docs/API.md`, display
 geometry): by a digest of what the part's document holds, the configuration,
 the body and the settings that change its triangles (the chord, the angle and
 the detail the drawing asks for), and by the SolidSeas version, so a part
-saved again, another quality or another version tessellates again. Only a
+saved again, another quality or another version tessellates again. An
+assembly's chord is one of a few steps (`docs/drawings/assemblies.md`), so
+sub-assemblies of about the same size share the parts they have in common.
+Only a
 whole tessellation is kept, and one with more faces or triangles than the run's
 limits allow is made again so the limits act as before. The folder holds at
 most 1 GiB; the least recently used entries go first. Each file is checked

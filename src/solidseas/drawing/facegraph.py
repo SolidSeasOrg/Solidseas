@@ -356,8 +356,8 @@ def from_bodies(
     A body may also be placed, as an assembly's are (:mod:`.assembly`): an object
     holding the ``ParasolidBody`` as ``body``, its own ``name`` and a ``placement``
     (``rotation`` row by row and ``translation_m``). Each part body is then
-    tessellated once, at the chord of the whole assembly, and placed (:func:`place`)
-    for every instance that uses it.
+    tessellated once, at the chord of the whole assembly (:func:`assembly_chord`), and
+    placed (:func:`place`) for every instance that uses it.
 
     Inside :func:`solidseas.tesscache.using`, a body the source stage told the cache
     about is taken from the cache when it holds the body's tessellation with these
@@ -378,6 +378,8 @@ def from_bodies(
     if diagonal > 0.0:
         opts.pop("chord_fraction")
         opts["chord_m"] = min(max(diagonal * QUALITY_CHORD[quality], CHORD_MIN), CHORD_MAX)
+        if placed:
+            opts["chord_m"] = assembly_chord(opts["chord_m"])
     models = []
     built: dict[int, BrepModel] = {}
     cache = active_cache()
@@ -407,6 +409,19 @@ def from_bodies(
             model = replace(model, bodies=tuple(replace(b, name=body.name) for b in model.bodies))
         models.append(model)
     return merge(models, name=name)
+
+
+def assembly_chord(chord: float) -> float:
+    """The chord an assembly's parts are tessellated at, given its quality's share of the
+    assembly's diagonal: the largest of :data:`~solidseas.tessellate.CHORD_MAX` halved
+    any number of times that is no larger (never below ``CHORD_MIN``). The steps are
+    few, so assemblies of about the same size tessellate a part they share with the
+    same chord, and a cache (:mod:`solidseas.tesscache`) tessellates it once for all of
+    them; no assembly is tessellated more coarsely than its own share."""
+    step = CHORD_MAX
+    while step > chord and step / 2.0 >= CHORD_MIN:
+        step /= 2.0
+    return step if step <= chord else chord
 
 
 # The options of a body's tessellation that only bound it: a result one of them stopped
@@ -1251,6 +1266,7 @@ __all__ = [
     "Sphere",
     "Torus",
     "Vertex",
+    "assembly_chord",
     "build",
     "from_bodies",
     "from_document",

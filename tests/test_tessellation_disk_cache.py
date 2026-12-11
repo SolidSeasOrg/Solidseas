@@ -167,6 +167,20 @@ def test_a_kept_tessellation_larger_than_the_bounds_is_made_again(tmp_path, made
     assert len(made) == 2 and few.truncated == ("max_triangles",)
 
 
+def test_assemblies_of_about_the_same_size_share_their_parts(made):
+    # o08 and o15 both use o02_boxA; their diagonals differ by 2 %, and both are
+    # tessellated at the same step of the chord
+    cache = TessellationCache()
+    _sheets(cache, name=O08)
+    assert len(made) == 1
+    _sheets(cache, name="o15_sub_asm.SLDASM")
+    assert cache.hits == 1 and len(made) == 2  # only o15's other part was tessellated
+    for chord in (1e-3, 9.99e-4, 7e-5, 7.14e-5, 3e-6, 1e-6):
+        step = facegraph.assembly_chord(chord)
+        assert chord / 2 < step <= chord  # never coarser than the assembly's own share
+    assert facegraph.assembly_chord(7e-5) == facegraph.assembly_chord(7.14e-5) == tess.CHORD_MAX / 16
+
+
 # --------------------------------------------------------------------------- the files
 
 
