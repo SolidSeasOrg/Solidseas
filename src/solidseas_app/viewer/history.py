@@ -95,7 +95,9 @@ class VersionRow:
     ``vault`` (a version in a PDM library) or ``working``; ``note`` is the commit's
     subject, the snapshot's note, the check-in's note or, for the working copy, how it
     differs. ``library`` is the library's folder for a ``vault`` row, ``project`` the
-    folder whose own store holds a ``snapshot`` row (None for the user's store)."""
+    folder whose own store holds a ``snapshot`` row (None for the user's store).
+    ``automatic`` is what took a library's automatic snapshot (``scan`` or ``save``,
+    ``docs/PDM.md`` 3.1), None for any other version."""
 
     ref: str
     number: int
@@ -111,6 +113,7 @@ class VersionRow:
     revision: str | None = None
     state: str | None = None
     labels: tuple[str, ...] = ()  # each revision or state a check-in gave it, with its time
+    automatic: str | None = None
 
     @property
     def label(self) -> str:
@@ -120,6 +123,8 @@ class VersionRow:
     def source(self) -> str:
         if self.kind == "snapshot" and self.project:
             return "Project snapshot"
+        if self.kind == "vault" and self.automatic:
+            return "Automatic snapshot"
         return {
             "commit": "Git commit",
             "snapshot": "Snapshot",
@@ -273,6 +278,12 @@ def _checkin_note(v: dict[str, Any]) -> tuple[str, str | None, str | None, tuple
     return note, revision, state, tuple(lines)
 
 
+AUTOMATIC_NOTES = {
+    "scan": "Taken at a catalog scan",
+    "save": "Taken when a save was noticed",
+}
+
+
 def library_history(path: str, library: str | None = None) -> FileHistory:
     """The versions of a file in a PDM library (``Vault.log``): the library's versions
     with their check-in notes, the Git commits that changed it when it sits in a Git
@@ -310,13 +321,14 @@ def library_history(path: str, library: str | None = None) -> FileHistory:
             note, revision, state, labels = _checkin_note(v)
             stored_by = v.get("stored_by")
             who = stored_by.get("who") if stored_by is not None else None
+            automatic = v.get("automatic")
             rows.append(
                 VersionRow(
                     v["id"],
                     v["number"],
                     "vault",
                     v["time_utc"],
-                    note or (v["subject"] or ""),
+                    note or (v["subject"] or "") or AUTOMATIC_NOTES.get(automatic or "", ""),
                     v["size"],
                     author=who,
                     available=v["available"],
@@ -324,6 +336,7 @@ def library_history(path: str, library: str | None = None) -> FileHistory:
                     revision=revision,
                     state=state,
                     labels=labels,
+                    automatic=automatic,
                 )
             )
     return FileHistory(rows, _warning_words(data.get("warnings")), vault.root)

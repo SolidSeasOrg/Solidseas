@@ -29,6 +29,7 @@ started or its answer cannot be read, the same work runs in that thread instead.
 Refresh reads them again; so does opening a folder in another library.
 """
 
+import math
 import os
 from typing import Any
 
@@ -67,6 +68,7 @@ DETAIL_ROLE = Qt.ItemDataRole.UserRole + 1  # the second line: section, when, ch
 ARCHIVED_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
+NAME_PERCENTILE = 95  # the pane is as wide as this share of the names needs
 CHILD_TIMEOUT = 600.0  # seconds; a library on a slow share can take minutes
 
 
@@ -372,9 +374,11 @@ class ProjectsPane(QWidget):
         return [self.list.item(i).data(PATH_ROLE) for i in range(self.list.count())]
 
     def wanted_width(self) -> int:
-        """The width the pane needs to show every listed name in full (0 before the
-        projects are read): the widest name in the list's bold font, with the row's
-        padding, the list's frame and room for its scroll bar."""
+        """The width the pane needs to show nearly every listed name in full (0 before
+        the projects are read): the name at the 95th percentile of widths in the list's
+        bold font, with the row's padding, the list's frame and room for its scroll bar.
+        The few longer names end in an ellipsis and show in full in their tooltip, so one
+        very long name does not squeeze the details panel."""
         from PySide6.QtGui import QFontMetrics
 
         rows = self._listed()
@@ -383,7 +387,8 @@ class ProjectsPane(QWidget):
         font = QFont(self.list.font())
         font.setBold(True)
         fm = QFontMetrics(font)
-        widest = max(fm.horizontalAdvance(r["name"]) for r in rows)
+        widths = sorted(fm.horizontalAdvance(r["name"]) for r in rows)
+        widest = widths[max(math.ceil(len(widths) * NAME_PERCENTILE / 100) - 1, 0)]
         scroll = self.list.verticalScrollBar().sizeHint().width()
         return widest + 2 * _ProjectDelegate.PAD + 2 + 2 * self.list.frameWidth() + scroll + 8
 
@@ -431,7 +436,7 @@ class ProjectsPane(QWidget):
             item.setData(PATH_ROLE, row["path"])
             item.setData(DETAIL_ROLE, detail_text(row))
             item.setData(ARCHIVED_ROLE, bool(row.get("archived")))
-            lines = [row["path"]]
+            lines = [row["path"]]  # the full name, for a name the list cuts short
             if when:
                 lines.append("Last worked on " + time_text(when))
             lines.append(plural(row.get("files") or 0, "CAD file"))

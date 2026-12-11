@@ -2331,6 +2331,12 @@ def cmd_index(args: argparse.Namespace) -> int:
         _say(f"  {e['root']}:{e['path']}  {e['error']['code']}")
     if data["truncated"]:
         _say(f"stopped early ({data['truncated_reason']}); the next index carries on")
+    for a in data["auto_snapshots"]:
+        if a["error"] is not None:
+            _say(f"  automatic snapshots of {a['library']}: not taken ({a['error']['code']})")
+            continue
+        removed = f", {a['removed']:,} removed by the retention rule" if a["removed"] else ""
+        _say(f"  automatic snapshots of {a['library']}: {a['taken']:,} taken{removed}")
     return code
 
 
@@ -2581,10 +2587,42 @@ def _component_options(args: argparse.Namespace, settings, options):
 
     return replace(
         options,
-        exclude=merged(settings.defaults.exclude, getattr(args, "exclude", None)),
-        simplify=merged(settings.defaults.simplify, getattr(args, "simplify", None)),
+        exclude=merged(settings.assemblies.exclude, getattr(args, "exclude", None)),
+        simplify=merged(settings.assemblies.simplify, getattr(args, "simplify", None)),
         show_hidden=bool(getattr(args, "show_hidden", False)),
     )
+
+
+def _parts_list_options(args: argparse.Namespace, options, settings, problems: list[str]):
+    """``options`` with ``--balloon-each``, ``--balloon-style`` and ``--item-numbers``
+    (docs/drawings/assemblies.md). Without ``--item-numbers`` an assembly takes the file
+    Drawing Settings name, and one that cannot be read is said in ``problems``."""
+    from dataclasses import replace
+
+    from .drawing import itemnumbers
+
+    each = tuple(args.balloon_each) if args.balloon_each else None
+    flags = (
+        ("balloon-each", each),
+        ("balloon-style", args.balloon_style),
+        ("item-numbers", args.item_numbers),
+    )
+    given = [flag for flag, value in flags if value is not None]
+    if given and not itemnumbers.is_assembly_path(args.path):
+        raise InvalidArgumentError(
+            f"--{given[0]} is for an assembly's drawing: a part's drawing has no balloons or parts list",
+            detail={"parameter": given[0]},
+        )
+    options = replace(options, balloon_each=each, balloon_style=args.balloon_style)
+    if args.item_numbers is None:
+        options, said = itemnumbers.settings_lookup(options, settings, args.path)
+        problems.extend(said)
+        return options
+    try:
+        numbers = itemnumbers.read_item_numbers(args.item_numbers)
+    except InvalidArgumentError as exc:
+        raise InvalidArgumentError(str(exc), detail={"parameter": "item-numbers"}) from None
+    return replace(options, item_numbers=numbers)
 
 
 def _drawing_settings(path: str | None) -> tuple[Any, list[str], str, bool]:
@@ -3026,6 +3064,7 @@ def _drawing_new(args: argparse.Namespace) -> int:
         args.detail = settings.defaults.detail
     options = _drawing_options(args)
     options = _component_options(args, settings, options)
+    options = _parts_list_options(args, options, settings, problems)
     answers = _thread_answers(args.confirm_threads) if args.confirm_threads else None
     fields = {key: getattr(args, key) for key, _flag in TITLE_FLAGS if getattr(args, key) is not None}
     made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
@@ -3461,6 +3500,7 @@ _PDM_WORDS = {"new": "new", "changed": "changed", "gone": "gone", "unchanged": "
 
 def _pdm_done(args: argparse.Namespace, vault: Any, payload: dict[str, Any], code: int = EXIT_OK) -> int:
     action = f"library_{args.library_action}" if args.action == "library" else args.action
+    action = action.replace("-", "_")
     return _emit(args, "pdm_result", model.build_pdm_result(action, vault.root, payload), code)
 
 
@@ -3642,6 +3682,8 @@ def _pdm_log(args: argparse.Namespace) -> int:
                 )
                 continue
             words = v["note"] or ("scan" if v["stored_by"] and v["stored_by"]["auto"] else "")
+            if v.get("automatic"):
+                words = _AUTO_WORDS[v["automatic"]]
             stored_by = v["stored_by"]
             if stored_by is not None and stored_by["who"] and not stored_by["auto"]:
                 words += f" ({stored_by['who']})"
@@ -3668,6 +3710,8 @@ def _pdm_show(args: argparse.Namespace) -> int:
     if not args.json:
         v, d = data["version"], data["document"]
         _say(f"{data['file']['name']} v{v['number']} ({_version_label(v)}, {_when(v['time_utc'])})")
+        if data.get("automatic"):
+            _say(f"  {_AUTO_WORDS[data['automatic']]}")
         if data["note"]:
             _say(f"  {data['note']}")
         for label in data["labels"]:
@@ -3944,6 +3988,101 @@ def _pdm_library(args: argparse.Namespace) -> int:
     return _pdm_done(args, vault, LIBRARY_ACTIONS[args.library_action](args, vault))
 
 
+# --------------------------------------------------------------------------- pdm: automatic snapshots
+_AUTO_WORDS = {
+    "scan": "automatic snapshot, taken at a catalog scan",
+    "save": "automatic snapshot, taken when a save was noticed",
+}
+
+
+def _mb_text(nbytes: int) -> str:
+    """Bytes in MB of 1,048,576 bytes, as the size cap is given."""
+    mb = nbytes / (1 << 20)
+    return f"{mb:,.1f} MB" if mb < 10 else f"{mb:,.0f} MB"
+
+
+def _say_auto_rule(rule: dict[str, Any]) -> None:
+    if not rule["on"]:
+        _say("automatic snapshots: off")
+        return
+    when = {
+        "scan": "at each catalog scan",
+        "save": "when a save is noticed",
+        "both": "at each catalog scan and when a save is noticed",
+    }[rule["when"]]
+    cap = f"{rule['max_mb']:,} MB" if rule["max_mb"] else "no size cap"
+    _say(f"automatic snapshots: on, {when}")
+    _say(
+        f"retention: keep the {rule['keep']:,} newest of each file and those younger than "
+        f"{rule['keep_days']:,} days, within {cap}"
+    )
+
+
+def _pdm_auto_snapshots(args: argparse.Namespace) -> int:
+    """``pdm auto-snapshots``: show the library's automatic snapshot setting and what they
+    hold; with options, change the setting (vault.json's ``auto_snapshots``) first."""
+    from . import pdm
+
+    vault = pdm.open(args.path)
+    rule = vault.settings.auto_snapshots
+    changes = {
+        k: v
+        for k, v in (
+            ("on", args.auto_on),
+            ("when", args.when),
+            ("keep", args.keep),
+            ("keep_days", args.keep_days),
+            ("max_mb", args.max_size),
+        )
+        if v is not None
+    }
+    new = pdm.AutoSnapshots.from_json({**rule.to_json(), **changes})
+    changed = new != rule
+    if changed:
+        vault.set_auto_snapshots(new)
+    payload = {**vault.auto_snapshots_info(), "changed": changed}
+    if not args.json:
+        _say_auto_rule(payload["settings"])
+        _say(
+            f"{payload['snapshots']:,} automatic snapshots of {payload['files']:,} files, "
+            f"{_mb_text(payload['used_bytes'])} of their own copies"
+        )
+        if changed:
+            _say(f"the setting was saved in {os.path.join(vault.folder, 'vault.json')}")
+    return _pdm_done(args, vault, payload)
+
+
+def _pdm_prune(args: argparse.Namespace) -> int:
+    """``pdm prune``: what the retention rule removes from the automatic snapshots, as a
+    dry run, or removed with ``--apply``."""
+    from . import pdm
+
+    vault = pdm.open(args.path)
+    result = vault.prune(apply=args.apply)
+    data = result.data()
+    if not args.json:
+        for r in data["removed"]:
+            why = "past the size cap" if r["reason"] == "size_cap" else "outside the retention rule"
+            _say(
+                f"{'removed' if result.applied else 'remove':<8}{r['path']}  {r['version']}  "
+                f"{_when(r['taken_utc'])}  {why}"
+            )
+        for f in data["failed"]:
+            _say(f"failed  {f['path']}: {f['code']}")
+        for w in data["warnings"]:
+            _say(w)
+        count = f"{len(data['removed']):,} of {data['snapshots']:,} automatic snapshots"
+        if result.applied:
+            _say(f"removed {count}, {_mb_text(data['freed_bytes'])} freed")
+        elif data["removed"] or data["copies"]:
+            _say(f"would remove {count}, freeing {_mb_text(data['freed_bytes'])}: run again with --apply")
+        else:
+            _say(f"nothing to remove ({data['snapshots']:,} automatic snapshots kept)")
+        if data["over_cap"]:
+            _say("still over the size cap: only each file's newest version is left, which is never removed")
+    return _pdm_done(args, vault, data, EXIT_PARTIAL if data["failed"] else EXIT_OK)
+
+
 PDM_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
     "init": _pdm_init,
     "status": _pdm_status,
@@ -3957,6 +4096,8 @@ PDM_ACTIONS: dict[str, Callable[[argparse.Namespace], int]] = {
     "check": _pdm_check,
     "projects": _pdm_projects,
     "library": _pdm_library,
+    "auto-snapshots": _pdm_auto_snapshots,
+    "prune": _pdm_prune,
 }
 
 
@@ -4088,6 +4229,12 @@ class _VersionAction(argparse.Action):
 def _positive_int(text: str) -> int:
     if not text.isascii() or not text.isdigit() or text.startswith("0"):
         raise argparse.ArgumentTypeError(f"expected a positive whole number, not {text!r}")
+    return int(text)
+
+
+def _whole_number(text: str) -> int:
+    if not text.isascii() or not text.isdigit():
+        raise argparse.ArgumentTypeError(f"expected a whole number, not {text!r}")
     return int(text)
 
 
@@ -4985,6 +5132,29 @@ def build_parser() -> argparse.ArgumentParser:
         help='a JSON object of thread answers such as {"f-3": "M6 x 1", "f-5": null} (drawing check lists '
         "the candidates)",
     )
+    ap.add_argument(
+        "--balloon-each",
+        metavar="PATTERN",
+        action="append",
+        default=None,
+        help="an assembly's parts list lines to balloon on every instance, such as 9*A* or *SHCS*: "
+        "matched on the file name, part number, description or item number, case ignored (repeat for "
+        "more; default: Drawing Settings')",
+    )
+    ap.add_argument(
+        "--balloon-style",
+        choices=("each", "leaders"),
+        default=None,
+        help="those lines' balloons: one on each instance (each), or one per view with the quantity and "
+        "a leader to each instance (leaders); default: Drawing Settings', each unless changed",
+    )
+    ap.add_argument(
+        "--item-numbers",
+        metavar="FILE",
+        default=None,
+        help="a CSV of item numbers (columns File Name or Part Number, Item Number, and optionally "
+        "Description) for an assembly's parts list; default: the file Drawing Settings name",
+    )
     settings_flag(ap)
     ap.add_argument("--out", metavar="DIR", required=True, help="the folder to write in (it must exist)")
     ap.add_argument("--pdf", action="store_true", help="also write the PDF")
@@ -5297,6 +5467,55 @@ def build_parser() -> argparse.ArgumentParser:
     lp.add_argument("path", nargs="?", default=".", metavar="PATH", help="a folder in the library")
     lp.add_argument("--number", default=None, metavar="N", help="its new item number")
     lp.add_argument("-d", "--description", default=None, metavar="D", help="its new description")
+    # automatic snapshots and their retention (docs/PDM.md 3.1)
+    ap = pdm_action(
+        "auto-snapshots",
+        "show the automatic snapshot setting and what they hold; the options change it (they use disk space)",
+    )
+    ap.add_argument(
+        "path", nargs="?", default=".", metavar="PATH", help="the library or any folder in it (default: here)"
+    )
+    onoff = ap.add_mutually_exclusive_group()
+    onoff.add_argument(
+        "--on",
+        dest="auto_on",
+        action="store_const",
+        const=True,
+        default=None,
+        help="take automatic snapshots",
+    )
+    onoff.add_argument("--off", dest="auto_on", action="store_const", const=False, help="take none")
+    ap.add_argument(
+        "--when",
+        choices=("scan", "save", "both"),
+        default=None,
+        help="at each catalog scan, at each save the viewer notices, or both",
+    )
+    ap.add_argument(
+        "--keep", type=_whole_number, default=None, metavar="N", help="keep the N newest of each file"
+    )
+    ap.add_argument(
+        "--keep-days",
+        type=_whole_number,
+        default=None,
+        metavar="D",
+        help="and keep every one younger than D days",
+    )
+    ap.add_argument(
+        "--max-size",
+        type=_whole_number,
+        default=None,
+        metavar="MB",
+        help="then remove the oldest until their own copies take at most MB megabytes (0: no cap)",
+    )
+    ap = pdm_action(
+        "prune",
+        "list the automatic snapshots the retention rule removes and the space freed; --apply removes them",
+    )
+    ap.add_argument(
+        "path", nargs="?", default=".", metavar="PATH", help="the library or any folder in it (default: here)"
+    )
+    ap.add_argument("--apply", action="store_true", help="remove them (without it nothing is changed)")
     add("version", "the SolidSeas version, API version and each JSON kind's schema version", target="none")
     sp = add("schema", "print the JSON Schema of a kind's envelope, or list the kinds", target="none")
     sp.add_argument("kind", nargs="?", help="a JSON kind, such as document_summary or listing")

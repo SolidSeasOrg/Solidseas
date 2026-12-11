@@ -2654,7 +2654,7 @@ def _asm_parts(s: _In, out: _Out) -> None:
             out.add(
                 "ASM.balloons",
                 f"balloon {b.item} names no item of the parts list",
-                f"balloon-{b.item}",
+                f"balloon-{b.name}",
                 ("Lay Out Again",),
                 level="error",
             )

@@ -13,6 +13,24 @@ it), so it points at an edge of the part it names: of the runs at least a
 quarter as long as the longest, the one nearest the view's outline going out
 from the view's centre, so the leader is short and the leaders fan out.
 
+**Every instance ballooned.** A line the drawing's ``balloon_each`` patterns choose
+(:func:`chosen`: shell-style, case ignored, on its file name with or without the
+extension, its part number, its description or its item number) is ballooned on each
+of its instances rather than once: each instance of it (for a sub-assembly's line,
+each instance of the sub-assembly) takes its point as a line's would, among its own
+runs. In the ``each`` style every instance has a balloon of its own; in the
+``leaders`` style the instances whose first view is the same share one balloon there,
+which points at the most outward of them and holds the others' points as its further
+leaders. A drawing carries at most :attr:`DrawingLimits.balloons` balloons and leaders
+this way; a chosen line past that keeps its one balloon and the plan says so. The
+first balloon of a line is named by its item, as every line's is; the others by
+``ITEM@INSTANCE`` (:func:`balloon_key`), so each can be moved and put back.
+
+**Item numbers.** A drawing with ``item_numbers`` (a lookup read from a file,
+:mod:`..itemnumbers`) has a column of them in its parts list beside the part number,
+headed as the lookup heads it, and the lookup's description in place of the
+model's where it gives one (:func:`with_item_numbers`).
+
 **A part hidden behind others.** A line none of whose instances shows a visible
 run in any view, though drawn (inside another part, or behind several), has its
 instances' hidden lines drawn, dashed, in the views that draw no hidden lines
@@ -33,6 +51,8 @@ reported.
 
 from __future__ import annotations
 
+import fnmatch
+import hashlib
 import math
 import os
 import re
@@ -43,7 +63,7 @@ from typing import Any
 from .. import display as D
 from ..limits import DEFAULT_LIMITS, DrawingLimits
 from ..numbers import plain_sum
-from ..types import Balloon, NoteLine, Plan, PlannedDimension
+from ..types import MAX_BALLOON_KEY, Balloon, NoteLine, Plan, PlannedDimension
 from . import PlanDetail, Planned, _Ids, _position, notes, values
 from .assign import Assigner
 from .context import AXES, Context
@@ -149,27 +169,71 @@ def _runs(
     return out
 
 
-def _unseen(ctx: Context, contents: Any, lines: Any) -> list[Any]:
-    """The lines drawn in some view none of whose instances shows a visible run in any."""
+def chosen(line: Any, patterns: Any) -> bool:
+    """Whether ``patterns`` (shell-style, case ignored) choose parts list ``line`` to be
+    ballooned on every instance: one matches its file name (without the folder) with or
+    without the extension, its part number, its description or its item number."""
+    if not patterns:
+        return False
+    name = re.split(r"[\\/]", line.file or "")[-1]  # without its folder
+    texts = [name, os.path.splitext(name)[0], line.part_number, line.description, line.item_number]
+    folded = [t.casefold() for t in texts if t]
+    return any(fnmatch.fnmatchcase(t, p.casefold()) for p in patterns for t in folded)
+
+
+def balloon_key(item: str, instance: str) -> str:
+    """The name of a line's balloon after its first, which points at ``instance`` (the
+    line's own instance): ``ITEM@INSTANCE``, the instance by a hash of its id when the
+    whole would pass :data:`~solidseas.drawing.types.MAX_BALLOON_KEY` characters."""
+    key = f"{item}@{instance}"
+    if len(key) <= MAX_BALLOON_KEY:
+        return key
+    return f"{item}@#{hashlib.sha256(instance.encode('utf-8')).hexdigest()[:16]}"
+
+
+def _groups(contents: Any, line: Any, each: bool) -> list[tuple[str, list[str]]]:
+    """The drawn instances a line's balloons point at, as (the line's instance, the drawn
+    instances that are it or inside it): one group of them all, or with ``each`` one
+    for each of the line's own instances that is drawn."""
+    members = [i.id for i in contents.instances_of(line)]
+    if not each:
+        return [("", members)] if members else []
+    out = []
+    for own in line.instances:
+        mine = [m for m in members if m == own or m.startswith(own + "/")]
+        if mine:
+            out.append((own, mine))
+    return out
+
+
+def _unseen(ctx: Context, contents: Any, lines: Any, patterns: Any = ()) -> list[list[str]]:
+    """The groups (:func:`_groups`) drawn in some view none of whose instances shows a
+    visible run in any: a whole line, or one instance of a line ``patterns`` choose."""
     seen = {inst for _view, inst in _runs(ctx, contents, "visible")}
     return [
-        line
+        members
         for line in lines
-        if (members := contents.instances_of(line)) and not any(i.id in seen for i in members)
+        for _own, members in _groups(contents, line, chosen(line, patterns))
+        if not any(m in seen for m in members)
     ]
 
 
-def show_hidden(ctx: Context, contents: Any, lines: Any, limits: DrawingLimits = DEFAULT_LIMITS) -> Context:
+def show_hidden(
+    ctx: Context, contents: Any, lines: Any, limits: DrawingLimits = DEFAULT_LIMITS, patterns: Any = ()
+) -> Context:
     """``ctx`` with the hidden lines of the parts hidden behind others drawn, dashed, in
     each view that draws no hidden lines (:func:`solidseas.drawing.views.with_hidden`):
     the parts of the lines none of whose instances shows a visible run in any view, so
-    each such line's balloon can end on one of its hidden lines, as a drafter's would.
-    A view that already draws them, or hidden lines of its own, is kept as it is, and
-    so is every view of an assembly with no part hidden, so its drawing is unchanged."""
+    each such line's balloon can end on one of its hidden lines, as a drafter's would;
+    and of a line ``patterns`` choose, each of its instances that shows none, since each
+    has a balloon. A view that already draws them, or hidden lines of its own, is kept
+    as it is, and so is every view of an assembly with no part hidden, so its drawing is
+    unchanged."""
     if contents is None:
         return ctx
+    owner = {i.id: i for i in contents.instances}
     bodies = frozenset(
-        k for line in _unseen(ctx, contents, lines) for i in contents.instances_of(line) for k in i.bodies
+        k for members in _unseen(ctx, contents, lines, patterns) for m in members for k in owner[m].bodies
     )
     if not bodies:
         return ctx
@@ -184,9 +248,21 @@ def show_hidden(ctx: Context, contents: Any, lines: Any, limits: DrawingLimits =
     return replace(ctx, views=tuple(views), ids=ctx.ids)
 
 
-def balloons(ctx: Context, contents: Any, lines: Any = None) -> tuple[Balloon, ...]:
+def balloons(
+    ctx: Context,
+    contents: Any,
+    lines: Any = None,
+    *,
+    patterns: Any = (),
+    style: str = "each",
+    most: int | None = None,
+    said: list[str] | None = None,
+) -> tuple[Balloon, ...]:
     """Each parts list line's balloon (see the module notes): of ``lines``, the
-    assembly's own parts list when None."""
+    assembly's own parts list when None. The lines ``patterns`` choose have a balloon on
+    each instance, or with ``style`` ``leaders`` one in each view with a leader to each
+    instance there, while the drawing carries at most ``most`` balloons and leaders;
+    ``said`` takes the words for a chosen line past that."""
     if contents is None:
         return ()
     lines = contents.bom if lines is None else lines
@@ -198,7 +274,7 @@ def balloons(ctx: Context, contents: Any, lines: Any = None) -> tuple[Balloon, .
     visible = _runs(ctx, contents, "visible")
     hidden: dict | None = None  # read only when a line shows no visible run
 
-    def anchor(runs: dict, view: str, members: list[str]) -> tuple[str, tuple[float, float]] | None:
+    def anchor(runs: dict, view: str, members: list[str]) -> tuple[tuple, str, tuple[float, float]] | None:
         centre, box = frames[view]
         found = []
         for inst in members:
@@ -211,22 +287,75 @@ def balloons(ctx: Context, contents: Any, lines: Any = None) -> tuple[Balloon, .
                     found.append((_exit(p, centre, box), -length, members.index(inst), inst, p))
         if not found:
             return None
-        _e, _l, _k, inst, p = min(found, key=lambda f: f[:3])
-        return inst, p
+        e, n, _k, inst, p = min(found, key=lambda f: f[:3])
+        return (e, n), inst, p
 
-    out = []
     order = [v for v in view_order(ctx) if v in frames]
-    for line in lines:
-        members = [i.id for i in contents.instances_of(line)]
+
+    def place(members: list[str]) -> list[tuple[str, tuple]]:
+        nonlocal hidden
         placed = [(v, got) for v in order if (got := anchor(visible, v, members)) is not None]
         if not placed and members:
             # hidden behind other parts in every view: its leader ends on a hidden line
             hidden = _runs(ctx, contents, "hidden") if hidden is None else hidden
             placed = [(v, got) for v in order if (got := anchor(hidden, v, members)) is not None]
-        if placed:
-            (view, (inst, p)), rest = placed[0], placed[1:]
-            others = tuple((v, i, (float(q[0]), float(q[1]))) for v, (i, q) in rest)
-            out.append(Balloon(line.item, view, inst, (float(p[0]), float(p[1])), others))
+        return placed
+
+    def one(line: Any, placed: list, key: str = "", leaders: tuple = ()) -> Balloon:
+        (view, (_rank, inst, p)), rest = placed[0], placed[1:]
+        others = tuple((v, i, (float(q[0]), float(q[1]))) for v, (_r, i, q) in rest)
+        return Balloon(line.item, view, inst, (float(p[0]), float(p[1])), others, key, leaders)
+
+    # each line's places: one for the line, and for a chosen line one for each instance
+    entries = []
+    for line in lines:
+        whole = [
+            (own, placed) for own, members in _groups(contents, line, False) if (placed := place(members))
+        ]
+        each = []
+        if chosen(line, patterns):
+            each = [
+                (own, placed) for own, members in _groups(contents, line, True) if (placed := place(members))
+            ]
+        entries.append((line, whole, each))
+    carried = sum(1 for _line, whole, _each in entries if whole)
+    out = []
+    for line, whole, each in entries:
+        if len(each) > 1 and most is not None and carried + len(each) - 1 > most:
+            if said is not None:
+                said.append(
+                    f"item {line.item} ({line.part_number}) has one balloon rather than one on each of its "
+                    f"{len(each)} instances: a drawing carries at most {most:,} balloons and leaders"
+                )
+            each = []
+        if len(each) <= 1:
+            if whole:
+                out.append(one(line, whole[0][1]))
+            continue
+        carried += len(each) - 1
+        rank = {v: k for k, v in enumerate(order)}
+        made = []
+        if style == "leaders":
+            # the instances whose first view is the same share a balloon there, on the most
+            # outward of them, with a leader to each of the others in each view they show in
+            by_view: dict[str, list] = {}
+            for own, placed in each:
+                by_view.setdefault(placed[0][0], []).append((own, placed))
+            for view in sorted(by_view, key=rank.__getitem__):
+                group = by_view[view]
+                main = min(range(len(group)), key=lambda k: (group[k][1][0][1][0], k))
+                leaders = tuple(
+                    (v, own, (float(q[0]), float(q[1])))
+                    for k, (own, placed) in enumerate(group)
+                    if k != main
+                    for v, (_r, _i, q) in placed
+                )
+                made.append((group[main][0], group[main][1], leaders))
+        else:
+            made = [(own, placed, ()) for own, placed in each]
+            made.sort(key=lambda m: rank[m[1][0][0]])
+        for k, (own, placed, leaders) in enumerate(made):
+            out.append(one(line, placed, "" if k == 0 else balloon_key(line.item, own), leaders))
     return tuple(out)
 
 
@@ -248,9 +377,9 @@ def drawing_number(line: Any, settings: Any) -> str:
 
 def edited_lines(
     ctx: Context, contents: Any, detail: PlanDetail
-) -> tuple[tuple, tuple[str, ...], tuple[int, ...]]:
-    """The parts list's lines, headings and narrow columns from the drawing's
-    ``parts_list`` (see the module notes)."""
+) -> tuple[tuple, tuple[str, ...], tuple[int, ...], tuple[str, ...]]:
+    """The parts list's lines, headings, narrow columns and the columns' ids from the
+    drawing's ``parts_list`` (see the module notes)."""
     from ...bomtable import NUMERIC, apply
     from ..assembly import _line_of
     from ..types import parts_list_spec
@@ -265,6 +394,7 @@ def edited_lines(
             tuple(replace(line, drawing=drawing_number(line, ctx.settings)) for line in contents.bom),
             (),
             (),
+            (),
         )
     shown = apply(table_spec, bom)
     ids = [c.id for c in shown.columns]
@@ -275,6 +405,11 @@ def edited_lines(
         cells = list(row.cells)
         if "drawing" in ids and not row.overridden[ids.index("drawing")]:
             cells[ids.index("drawing")] = number
+        numbers = ctx.options.item_numbers
+        if numbers is not None and "description" in ids and not row.overridden[ids.index("description")]:
+            found = numbers.find(base.file, base.part_number)
+            if found is not None and found[1]:  # the lookup's description (with_item_numbers)
+                cells[ids.index("description")] = found[1]
         text = dict(zip(ids, cells, strict=True))
         quantity = text.get("quantity", str(base.quantity))
         out.append(
@@ -293,7 +428,56 @@ def edited_lines(
             f"a parts list edit no longer applies: {column} of {key.rsplit('/', 1)[-1].split('|')[0]}"
         )
     narrow = tuple(k for k, c in enumerate(shown.columns) if c.id == "item" or c.id in NUMERIC)
-    return tuple(out), tuple(shown.headings()), narrow
+    return tuple(out), tuple(shown.headings()), narrow, tuple(ids)
+
+
+def with_item_numbers(
+    lines: tuple, columns: tuple[str, ...], narrow: tuple[int, ...], numbers: Any, ids: Any = None
+) -> tuple[tuple, tuple[str, ...], tuple[int, ...], list[str]]:
+    """The parts list with the company's item numbers (``numbers``, an
+    :class:`~solidseas.drawing.itemnumbers.ItemNumbers`): a column of them after the part
+    number (after the first column when there is none), headed as the lookup heads it
+    (STOCK NO. when the list has that heading already), and the lookup's description in
+    place of the line's where it gives one. ``columns`` and ``narrow`` are the BOM
+    editor's, with ``ids`` each column's id and the lines' ``cells`` theirs, whose
+    descriptions :func:`edited_lines` took from the lookup where not typed over; none for
+    the default columns. Returns the lines, headings, narrow columns and the items the
+    lookup has no row for."""
+    from ..layout.partslist import COLUMNS
+
+    edited = bool(columns)
+    if not edited:
+        columns, narrow, ids = (
+            COLUMNS,
+            (0, len(COLUMNS) - 1),
+            ("item", "part_number", "drawing", "description", "quantity"),
+        )
+        lines = tuple(
+            replace(
+                line, cells=(line.item, line.part_number, line.drawing, line.description, str(line.quantity))
+            )
+            for line in lines
+        )
+    ids = tuple(ids or ())
+    at = ids.index("part_number") + 1 if "part_number" in ids else min(1, len(columns))
+    out, missing = [], []
+    for line in lines:
+        found = numbers.find(line.file, line.part_number)
+        number, description = ("", "") if found is None else found
+        if found is None:
+            missing.append(line.item)
+        cells = list(line.cells)
+        if not edited and description:
+            cells[3] = description
+        else:
+            description = line.description
+        cells.insert(at, number)
+        out.append(replace(line, description=description, item_number=number, cells=tuple(cells)))
+    # a heading the list already has (a BOM editor's ITEM NO.) would read as that column
+    heading = numbers.heading if numbers.heading not in columns else "STOCK NO."
+    heads = (*columns[:at], heading, *columns[at:])
+    narrow = tuple(k + (k >= at) for k in narrow)
+    return tuple(out), heads, narrow, missing
 
 
 NOT_SHOWN = re.compile(r"ITEMS? (.+) NOT SHOWN")
@@ -369,6 +553,17 @@ def overall_size(
     return (), (NoteLine(f"OVERALL SIZE (REF): {text}"),)
 
 
+def balloon_choice(options: Any, settings: Any) -> tuple[tuple[str, ...], str]:
+    """The ``balloon_each`` patterns and style a drawing's ``options`` give, Drawing
+    Settings' (``assemblies``) where they give none."""
+    group = getattr(settings, "assemblies", None)
+    patterns = options.balloon_each
+    if patterns is None:
+        patterns = tuple(getattr(group, "balloon_each", ()) or ())
+    style = options.balloon_style or getattr(group, "balloon_style", "each") or "each"
+    return tuple(patterns), style
+
+
 def make_plan(
     ctx: Context,
     source: Any = None,
@@ -392,11 +587,28 @@ def make_plan(
     )
     columns: tuple[str, ...] = ()
     narrow: tuple[int, ...] = ()
+    ids: tuple[str, ...] = ()
     if contents is not None and ctx.options.parts_list is not None:
-        lines, columns, narrow = edited_lines(ctx, contents, detail)
-    ctx = show_hidden(ctx, contents, lines, limits)
+        lines, columns, narrow, ids = edited_lines(ctx, contents, detail)
+    if ctx.options.item_numbers is not None and lines:
+        lines, columns, narrow, missing = with_item_numbers(
+            lines, columns, narrow, ctx.options.item_numbers, ids
+        )
+        if missing:
+            shown = ", ".join(missing[:20]) + (
+                f" and {len(missing) - 20:,} more" if len(missing) > 20 else ""
+            )
+            detail.warnings.append(
+                f"item{'s' if len(missing) > 1 else ''} {shown} {'are' if len(missing) > 1 else 'is'} not in "
+                "the item numbers lookup, so the parts list gives no item number for "
+                f"{'them' if len(missing) > 1 else 'it'}"
+            )
+    patterns, style = balloon_choice(ctx.options, ctx.settings)
+    ctx = show_hidden(ctx, contents, lines, limits, patterns)
     detail.ctx = ctx
-    made = balloons(ctx, contents, lines)
+    made = balloons(
+        ctx, contents, lines, patterns=patterns, style=style, most=limits.balloons, said=detail.warnings
+    )
     ballooned = {b.item for b in made}
     not_shown: list[str] = []
     for line in lines:
@@ -434,7 +646,10 @@ def make_plan(
 
 
 __all__ = [
+    "balloon_choice",
+    "balloon_key",
     "balloons",
+    "chosen",
     "drawing_number",
     "edited_lines",
     "make_plan",
@@ -444,4 +659,5 @@ __all__ = [
     "overall_size",
     "show_hidden",
     "view_order",
+    "with_item_numbers",
 ]

@@ -17,7 +17,8 @@ not from the folder catalog. The viewer's part (step 4) is built too: the Histor
 tab, the PDM menu, the Library of Common Parts window and Check Project's Make
 Copies (`solidseas_app/viewer/pdmaction.py` and `pdmlibrary.py`). So is step 5:
 `serve --pdm` and `mcp --pdm` answer status, logs, versions, check-ins, the
-self-contained check and the deleted files, read-only (`docs/API.md` 8.6).
+self-contained check and the deleted files, read-only (`docs/API.md` 8.6). Automatic
+snapshots, with their retention rule and `pdm prune`, are built too (section 3.1).
 
 ## 1. What it is for
 
@@ -55,6 +56,7 @@ self-contained check and the deleted files, read-only (`docs/API.md` 8.6).
   - `archive`: sections whose projects are history, not work (they are tracked but never checked for self-containment).
   - `tracked`: extra extensions to track.
   - `ignore`: glob patterns that are never tracked.
+  - `auto_snapshots`: whether the library takes automatic snapshots, when, and the retention rule that removes them (section 3.1). Off by default.
 - `.solidseas/vault/store/`: the snapshot store, `objects/` and `files/`, as `docs/VERSIONS.md` 4.2 describes, keyed by the path relative to the library, `marks/`, a note of the record folders each batch of versions changed (`docs/VERSIONS.md` 4.5), and `locks/`, up to 256 empty files whose first byte a check-in, scan or restore locks for a moment while it records a version (`docs/VERSIONS.md` 4.6).
 - `.solidseas/vault/newest.json`: the newest version of every file, a cache that `status` reads instead of every file's records (`docs/VERSIONS.md` 4.5). It is made from the records and may be deleted at any time. It also notes a file whose modification time changed while its content did not (a copy tool, a Git checkout): the status that reads the file and finds its newest version notes the new time there, with no new version, so later ones take it as unchanged without reading it again. The note is not history, so it is kept only in the cache; it lapses when the file gets a new version, and one lost with the cache costs one more reading of the file.
 - `.solidseas/vault/checkin-index.json`: a copy of every check-in record that holds up, with its size, so that `log` and the check for files checked in as gone do not open every record each time. Hourly scans write up to 8,760 records a year. It is made from the records and may be deleted at any time: an entry is used only while its record keeps its size, is checked field by field each time it is used, and is read again from its record when it does not hold up. On a generated history of 10,000 check-ins, a `log` or a `status` with a gone file took 1.4 to 1.6 s each, reading every record; with the index they take 0.13 s, after one reading of 2.5 s that makes it.
@@ -62,11 +64,74 @@ self-contained check and the deleted files, read-only (`docs/API.md` 8.6).
 
   A version's note is the note of the check-in that stored it: the earliest record that names that version with `new` true, or, when none does, the note the version was stored with. A later check-in that names the same version does not change its note. When it carries a revision or state, that is a label of the version, listed with its time and who, newest first. A later check-in with neither adds nothing to the version's history, so the old records that named every unchanged file in a whole-library check-in no longer give each file that check-in's note.
 - `.solidseas/vault/library/items/<item id>.json`, `.../links/<time>-<id>.json` and `.../edits/<time>-<id>.json`: library items, the record of each copy made into a project, and the changes of an item's number or description (section 6). These are append-only like the rest.
+- `.solidseas/vault/auto/`: the automatic snapshots (section 3.1), a snapshot store of their own with `objects/`, `files/` and `locks/store.lock`. It exists only once the library has taken one, and it is the only part of the vault anything is ever removed from.
 
 Everything is plain JSON and content files. Nothing in the vault needs SQLite, so a
 library may sit on a network share. The
 folder catalog (`solidseas index`) is the fast index over it, and a vault can be read
 with the catalog cleared.
+
+### 3.1 Automatic snapshots
+
+A library can keep a copy of each tracked file that changed without anyone checking it
+in: at each catalog scan (`solidseas index`, or the viewer's index of the folder), at
+each save the viewer notices of the file it shows, or both. It costs disk space nobody
+asked for, so it is off until the library is set to take them, with `pdm
+auto-snapshots --on` or the viewer's PDM > Automatic Snapshots.
+
+`vault.json`'s `auto_snapshots` holds the setting:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `on` | `false` | Take automatic snapshots at all. |
+| `when` | `both` | `scan`, `save` or `both`. |
+| `keep` | `10` | Keep the newest N automatic snapshots of each file. Ten saves cover a working session on a part, enough to step back through an afternoon. |
+| `keep_days` | `14` | Also keep every one younger than D days. Two weeks always cover the whole of last week, whatever day it is now. |
+| `max_mb` | `5120` | Then remove the oldest of the rest until the automatic snapshots' own copies take at most this many MB (1 MB is 1,048,576 bytes; 0 means no cap). 5 GB bounds the worst case, a large assembly saved all day, on a drive that also holds the library. |
+
+What is taken. A file is taken when its content differs from both its newest version
+in the vault and its newest automatic snapshot. A file whose size and modification time
+match either is not read at all; any other is hashed. A catalog scan takes the files of
+each library that holds one of its roots, below that root; a library that lies below a
+scanned root is not covered by that scan. The scans `solidseas serve` runs take none,
+since the service never writes to a library. The viewer notices a save by looking at
+the shown file's size and modification time every two seconds, and takes it once a
+change has held still for one more look. Files that do not fit under the size cap are
+left out with `size_cap` and taken at a later round.
+
+Where they go. Automatic snapshots are kept in `.solidseas/vault/auto/`, a store of
+their own whose records are marked `auto` with what took them. Nothing is written to
+the vault's store and no check-in is written, so `pdm status` still lists the file as
+changed and a check-in stores it as usual. A copy whose content the vault already holds
+is not made: the snapshot is read from the vault's copy.
+
+How they read. `pdm log`, `show`, `diff` and `restore`, the History tab and the
+read-only service list them among the vault's versions by time, numbered in one
+sequence and marked `automatic` (`scan` or `save`). A version's number can change when
+a prune removes an older automatic snapshot; its id never does.
+
+What retention removes. The rule keeps an automatic snapshot that is among the `keep`
+newest of its file or younger than `keep_days`. Then, while the store's own copies take
+more than `max_mb`, the oldest of the rest go first. Every round that takes a snapshot
+applies the rule, and `pdm prune` applies it on demand. It never removes:
+
+- anything in the vault's store: a check-in's version, a scan's, the version a restore
+  stores first, or one with a revision or state;
+- the newest version of a file, when that is an automatic snapshot;
+- a copy that a kept automatic snapshot names, or that a record it cannot read might
+  name. While any record cannot be read, no copy is removed and `pdm prune` says so.
+
+A copy the vault also holds intact is removed from the automatic store, since the
+snapshot reads the vault's. Applied, a prune removes the records first and flushes
+them, then the copies, so a crash leaves at most copies no record names, which the next
+prune removes.
+
+Locks. Taking automatic snapshots and applying a prune hold the store's one lock,
+`auto/locks/store.lock`, as the vault's shard locks are held (`docs/VERSIONS.md` 4.6),
+so a prune never removes a copy a round has just found and is about to name. A lock
+still held after 30 s fails with `busy` (rule `store_locked`). A check-in, scan or
+restore never takes this lock and never waits for a prune, since they write nothing a
+prune removes. A dry run takes no lock.
 
 ## 4. Commands
 
@@ -83,6 +148,8 @@ with the catalog cleared.
 | `pdm check [PROJECT]` | References that leave the project, are missing, or are ambiguous (section 5). |
 | `pdm projects [PATH] [-s TEXT] [--limit N]` | The projects, most recently worked on first (the newest change to one of their files; a check-in does not count), with their file count and how many files changed since their newest version. `-s` keeps those whose name, section or path match every word, in any order, letters may be left out, best first (`pdm.search`). The viewer's Projects view shows the same. |
 | `pdm library ...` | `candidates`, `add`, `list`, `use`, `updates`, `update`, `edit` (section 6). |
+| `pdm auto-snapshots [PATH] [--on \| --off] [--when scan\|save\|both] [--keep N] [--keep-days D] [--max-size MB]` | The automatic snapshot setting and what they hold (how many, of how many files, the space their copies take). The options change `vault.json`'s `auto_snapshots` and nothing else (section 3.1). |
+| `pdm prune [PATH] [--apply]` | The automatic snapshots the retention rule removes, each with why, and the bytes that frees. A dry run unless `--apply`, which removes them and ends with exit code 4 when something could not be removed. |
 
 Every command takes `--json`, the same envelope as the rest of the command line.
 `checkin` and `scan` end with exit code 4 when a file could not be stored or a folder
@@ -186,12 +253,14 @@ library folder. `pdm check` reports a reference into the library as **outside**.
 
 The PDM writes only where you ask it to:
 
-- its own `.solidseas` folder in the library;
+- its own `.solidseas` folder in the library, including the automatic snapshots when
+  the library is set to take them (section 3.1);
 - the file a restore puts back;
 - the copies `library add`, `library use`, `library update` and `check --fix` make.
 
 Each write goes through a temporary name and a rename, never through a link, and
-never over a file without storing that file as a version first. A copy never replaces
+never over a file without storing that file as a version first. The only removals are
+a prune's, of automatic snapshots alone, never through a link. A copy never replaces
 a file SolidSeas did not make for that purpose. It never edits the paths stored
 inside a SOLIDWORKS document. Only SOLIDWORKS does that, when it saves.
 

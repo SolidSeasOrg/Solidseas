@@ -341,15 +341,15 @@ SCHEMA = {"schema": "solidseas.drawing-settings/1"}
 
 def test_drawing_settings_hold_the_patterns():
     s, problems = S.from_dict(
-        {**SCHEMA, "defaults": {"exclude": ["*REF*", "*SKETCH*"], "simplify": ["PUMP*"]}}
+        {**SCHEMA, "assemblies": {"exclude": ["*REF*", "*SKETCH*"], "simplify": ["PUMP*"]}}
     )
     assert (
-        problems == [] and s.defaults.exclude == ("*REF*", "*SKETCH*") and s.defaults.simplify == ("PUMP*",)
+        problems == [] and s.assemblies.exclude == ("*REF*", "*SKETCH*") and s.assemblies.simplify == ("PUMP*",)
     )
     assert S.from_dict(S.to_dict(s))[0] == s
-    bad, problems = S.from_dict({**SCHEMA, "defaults": {"exclude": ["", "*REF*"]}})
-    assert problems and bad.defaults.exclude == ()
-    assert S.DrawingSettings().defaults.exclude == () and S.DrawingSettings().defaults.simplify == ()
+    bad, problems = S.from_dict({**SCHEMA, "assemblies": {"exclude": ["", "*REF*"]}})
+    assert problems and bad.assemblies.exclude == ()
+    assert S.DrawingSettings().assemblies.exclude == () and S.DrawingSettings().assemblies.simplify == ()
 
 
 def test_the_viewer_passes_the_patterns_to_the_drawing_process():
@@ -381,7 +381,7 @@ def test_drawing_new_takes_the_patterns_and_adds_the_settings_ones(tmp_path, top
     cfg.mkdir(parents=True)
     (cfg / S.FILE_NAME).write_text(
         json.dumps(
-            {**SCHEMA, "company": {"name": "Example Engineering Co."}, "defaults": {"exclude": ["*REF*"]}}
+            {**SCHEMA, "company": {"name": "Example Engineering Co."}, "assemblies": {"exclude": ["*REF*"]}}
         ),
         encoding="utf-8",
     )

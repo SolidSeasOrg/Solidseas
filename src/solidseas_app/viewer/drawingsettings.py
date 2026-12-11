@@ -4,7 +4,7 @@
 
 * **Pages**: Company, People and Approvals, Standard and Units, Sheets, Title Block,
   Tolerances, Geometric Tolerances, Printing, Notes, Materials and Finishes, Default
-  Views, Dimensioning, Files, Email and Limits (:data:`PAGES`). Each control is bound
+  Views, Dimensioning, Assemblies, Files, Email and Limits (:data:`PAGES`). Each control is bound
   to one setting; :data:`PAGES` says which, and with what kind of control.
 * **Checks.** OK and Apply check every value as loading the file checks it
   (:func:`solidseas.drawing.settings.with_value`), and the webmail address further
@@ -66,7 +66,8 @@ class Field:
     are (value, label) pairs), ``number``, ``optional_number`` (empty is none),
     ``checks`` (a tick box a choice), ``records`` (a table of :class:`Column`),
     ``block`` (a tolerance block's rows), ``mapping`` and ``per_type`` (a control a
-    :class:`Column`), ``logo`` or ``folder`` (empty is next to the part). A setting
+    :class:`Column`), ``logo``, ``folder`` (empty is next to the part) or ``file``
+    (a file to read, empty for none). A setting
     that nothing applies yet is shown but not ``enabled``, its ``tip`` saying so."""
 
     group: str
@@ -101,6 +102,10 @@ _VIEW_NAMES = tuple((v, v.capitalize()) for v in ("front", "top", "right", "left
 _FRONTS = (("auto", "Automatic"),) + tuple((d, d.upper()) for d in ("+x", "-x", "+y", "-y", "+z", "-z"))
 _KINDS = tuple(_TYPE_LABELS)  # the manufacturing types, as a table's column takes them
 _TOKENS = ", ".join("{" + t + "}" for t in drawing_settings.NOTE_TOKENS)
+BALLOON_STYLE_LABELS = (
+    ("each", "A balloon on each instance"),
+    ("leaders", "One balloon with a leader to each instance"),
+)
 METHOD_LABELS = (
     (
         "automatic",
@@ -421,22 +426,6 @@ PAGES: tuple[Page, ...] = (
                     Column("front", "Front direction", "choice", _FRONTS),
                 ),
             ),
-            Field(
-                "defaults",
-                "exclude",
-                "Excluded components",
-                "lines",
-                tip="One name pattern a line, such as *REF*. An assembly drawing leaves out each component "
-                "whose name or file name matches: it is not drawn, ballooned or in the parts list.",
-            ),
-            Field(
-                "defaults",
-                "simplify",
-                "Simplified sub-assemblies",
-                "lines",
-                tip="One name pattern a line. An assembly drawing draws each matching sub-assembly as "
-                "its bounding box, with one balloon and one parts list line.",
-            ),
         ),
     ),
     Page(
@@ -471,6 +460,49 @@ PAGES: tuple[Page, ...] = (
                     ),
                     Column("symbol_words", "Words beside symbols", "flag"),
                 ),
+            ),
+        ),
+    ),
+    Page(
+        "Assemblies",
+        "An assembly drawing's balloons and parts list, and the components it leaves out or simplifies. "
+        "Each new assembly drawing takes these; the drawing command's own options win over them, "
+        "except --exclude and --simplify, whose patterns are added to these.",
+        (
+            Field(
+                "assemblies",
+                "balloon_each",
+                "Balloon every instance of",
+                "names",
+                tip="Patterns such as 9*A* or *SHCS*, matched on a parts list line's file name, part "
+                "number, description or item number, case ignored; separate them with semicolons.",
+            ),
+            Field("assemblies", "balloon_style", "Balloon style", "choice", BALLOON_STYLE_LABELS),
+            Field(
+                "assemblies",
+                "item_numbers",
+                "Item numbers file",
+                "file",
+                tip="A CSV file with a heading row: a File Name or Part Number column to match, an Item "
+                "Number column, and optionally a Description column.",
+            ),
+            Field(
+                "assemblies",
+                "exclude",
+                "Excluded components",
+                "lines",
+                tip="One name pattern a line, such as *REF*, matched on each component's name and file "
+                "name at any depth, case ignored. A match is not drawn, ballooned or in the parts list. "
+                "The drawing command's --exclude patterns are added to these.",
+            ),
+            Field(
+                "assemblies",
+                "simplify",
+                "Simplified sub-assemblies",
+                "lines",
+                tip="One name pattern a line, matched as for excluded components. Each matching "
+                "sub-assembly is drawn as its bounding box, with one balloon and one parts list line. "
+                "The drawing command's --simplify patterns are added to these.",
             ),
         ),
     ),
@@ -1118,14 +1150,17 @@ class DrawingSettingsDialog:
             return holder, groups[0][1][0][1], get_per_type, put_per_type
         if f.kind == "logo":
             return self._logo_control()
-        if f.kind == "folder":
+        if f.kind in ("folder", "file"):
             holder = QtWidgets.QWidget()
             row = QtWidgets.QHBoxLayout(holder)
             row.setContentsMargins(0, 0, 0, 0)
             edit = QtWidgets.QLineEdit()
-            edit.setPlaceholderText("Next to the part")
-            choose = QtWidgets.QPushButton("Choose Folder...")
-            choose.clicked.connect(lambda: self._choose_folder(edit))
+            edit.setPlaceholderText("Next to the part" if f.kind == "folder" else "None")
+            choose = QtWidgets.QPushButton("Choose Folder..." if f.kind == "folder" else "Choose File...")
+            if f.kind == "folder":
+                choose.clicked.connect(lambda: self._choose_folder(edit))
+            else:
+                choose.clicked.connect(lambda: self._choose_file(edit, f.label))
             row.addWidget(edit, 1)
             row.addWidget(choose)
             return (
@@ -1142,6 +1177,14 @@ class DrawingSettingsDialog:
         folder = QtWidgets.QFileDialog.getExistingDirectory(self.dialog, "Save Drawings In", edit.text())
         if folder:
             edit.setText(os.path.normpath(folder))
+
+    def _choose_file(self, edit, title: str) -> None:  # pragma: no cover - a system dialog
+        _QtCore, _QtGui, QtWidgets = _qt()
+        path, _kind = QtWidgets.QFileDialog.getOpenFileName(
+            self.dialog, title, edit.text(), "CSV files (*.csv *.txt);;All files (*)"
+        )
+        if path:
+            edit.setText(os.path.normpath(path))
 
     def _logo_control(self):
         QtCore, _QtGui, QtWidgets = _qt()

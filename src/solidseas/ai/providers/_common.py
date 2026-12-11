@@ -12,7 +12,15 @@ from typing import Any
 
 from ...policy import Policy
 from .. import prompts
-from ..base import CallOptions, Completion, HealthResult, ModelProvider, TaskResult, host_is_local
+from ..base import (
+    LOCAL_ONLY_MESSAGE,
+    CallOptions,
+    Completion,
+    HealthResult,
+    ModelProvider,
+    TaskResult,
+    local_refusal,
+)
 from ..context import ModelSummary, PreparedRequest
 from ..credentials import Secret
 from ..errors import AIError, InvalidSettingError, NoKeyError, ProviderError
@@ -132,8 +140,12 @@ class HttpProvider(ChatProvider):
     def endpoint(self) -> str:
         return self._http.endpoint.display()
 
-    def _allowed_by(self, pol: Policy) -> bool:
-        return not pol.local_only or (self.local and host_is_local(self._http.endpoint.host, pol))
+    def _policy_refusal(self, pol: Policy) -> str | None:
+        if not pol.local_only:
+            return None
+        if not self.local:
+            return LOCAL_ONLY_MESSAGE
+        return local_refusal(self._http.endpoint.scheme, self._http.endpoint.host, pol)
 
     def _scrub(self, text: str) -> str:
         if self._key is not None:

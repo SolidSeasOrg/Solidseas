@@ -171,6 +171,11 @@ lose each other's snapshots, and no lock is needed for that. The PDM vault's sto
 takes a short lock only so that two programs storing the same file at once record one
 version (4.6).
 
+A record taken on its own, as a PDM library's automatic snapshots are (`docs/PDM.md`
+3.1), also holds `auto`: what took it, `scan` or `save`. Such records live in a store of
+their own, the only one whose records and copies are ever removed, by its retention
+rule.
+
 ### 4.3 Taking one
 
 The file is opened read-only within its own folder (a file that is a link, a cloud
@@ -403,8 +408,9 @@ versions. With one name, that version is compared with the newest.
    between a version and the one before, Take Snapshot, and Compare with Working Copy.
 3. Git LFS guidance: a page of the user guide on keeping CAD files in Git with LFS, and a
    note in the history when a repository keeps large CAD files as plain Git objects.
-4. Snapshots taken automatically, by choice: at each catalog scan for files that
-   changed, with a retention rule.
+4. Snapshots taken automatically, by choice (built for a PDM library, `docs/PDM.md`
+   3.1): at each catalog scan, at each save the viewer notices, or both, for files that
+   changed, with a retention rule and `pdm prune`.
 5. Assemblies compared on their components and quantities per configuration.
 6. Features compared through the drawing feature matcher (`solidseas.drawing.match`): a
    hole added, a slot that changed size.
@@ -415,7 +421,10 @@ versions. With one name, that version is compared with the newest.
 ## 10. Open questions
 
 - Should SolidSeas take snapshots on its own (at each scan, or when the viewer notices a
-  save), and how many should it keep? Both cost disk space the person did not ask for.
+  save), and how many should it keep? Answered for a PDM library: only when the library
+  is set to, off by default, keeping the 10 newest of each file and every one from the
+  last 14 days within 5,120 MB (`docs/PDM.md` 3.1). Files outside a library are not
+  taken on their own.
 - Should a file that moves keep its snapshots? The catalog knows moves by file id; the
   store keys snapshots by path.
 - Should a file inside a repository show its commits and its snapshots in one timeline?

@@ -515,6 +515,7 @@ class Catalog:
         progress: Callable[[str, int, int], None] | None = None,
         cancel: threading.Event | None = None,
         verify: bool = False,
+        auto_snapshots: bool = True,
     ) -> dict[str, Any]:
         """Scan the roots and bring the catalog up to date (:mod:`.scan`); returns the
         ``catalog_scan`` data. ``pool`` is a :class:`~solidseas.workers.WorkerPool` to read
@@ -525,7 +526,13 @@ class Catalog:
         event) and ``max_seconds`` stop it between files, keeping what was committed.
         ``verify`` hashes again every file that looks unchanged and has a hash, and reads
         again one whose bytes differ: a file rewritten in place with its modification time
-        put back is noticed only so."""
+        put back is noticed only so.
+
+        Then, unless the scan was cancelled or ``auto_snapshots`` is False, each PDM
+        library that holds a root and takes automatic snapshots at a catalog scan takes
+        them of its changed files below the roots (:func:`solidseas.pdm.after_catalog_scan`,
+        ``docs/PDM.md`` 3.1); the data's ``auto_snapshots`` lists what each did. That step
+        never fails the scan."""
         from .scan import DEFAULT_MAX_FILE_BYTES, HASH_POLICIES, Scanner
 
         self._writable()
@@ -566,14 +573,20 @@ class Catalog:
 
         try:
             try:
-                return run()
+                data = run()
             except CatalogIncompatibleError as exc:
                 if not (_is_damaged(exc) and self.location == "cache"):
                     raise
-            self._start_over()  # a damaged catalog in the cache: made again, and scanned from nothing
-            return run()
+                self._start_over()  # a damaged catalog in the cache: made again, and scanned from nothing
+                data = run()
         finally:
             self._scan_lock.release()
+        data["auto_snapshots"] = []
+        if auto_snapshots and not data.get("cancelled") and not (cancel is not None and cancel.is_set()):
+            from ..pdm.autosnap import after_catalog_scan
+
+            data["auto_snapshots"] = after_catalog_scan(r.path for r in self.roots)
+        return data
 
     # ------------------------------------------------------------------ reading
     def sizes(self) -> dict[str, int | None]:

@@ -176,6 +176,51 @@ def test_local_only_allows_loopback_and_listed_hosts_only(url, hosts, allowed, p
     assert isinstance(p, NoopProvider) is (not allowed)
 
 
+@pytest.mark.parametrize(
+    "url, hosts, allowed",
+    [
+        # a name with no dot, or one ending in .local, can be answered by any machine on the
+        # network (LLMNR, NetBIOS, mDNS): listed, it is local only over https
+        ("http://ollamabox:11434", ("ollamabox",), False),
+        ("http://OllamaBox.:11434", ("ollamabox",), False),
+        ("https://ollamabox:11434", ("ollamabox",), True),
+        ("http://ollamabox.local:11434", ("ollamabox.local",), False),
+        ("https://ollamabox.local", ("ollamabox.local",), True),
+        # a full name, an IP address and loopback keep plain http
+        ("http://ollama.lab.example:11434", ("ollama.lab.example",), True),
+        ("http://10.0.0.7:11434", ("10.0.0.7",), True),
+        ("http://[fd00::7]:11434", ("fd00::7",), True),
+        ("http://localhost:11434", ("localhost",), True),
+        ("http://127.0.0.1:11434", (), True),
+    ],
+)
+def test_local_only_wants_https_for_a_listed_name_any_machine_can_answer(url, hosts, allowed, policy_reader):
+    """Finding 37: a single-label name in AllowedProviderHosts was trusted over http://,
+    although any machine on the segment can answer for it over LLMNR or NetBIOS and so
+    receive the part's summary and pictures."""
+    pol = Policy(local_only=True, allowed_hosts=hosts, locked=True)
+    policy_reader(pol)
+    settings = AISettings(provider="ollama", model="llama3", ollama_url=url)
+    reason = factory.refusal(settings, pol)
+    assert (reason is None) is allowed
+    provider = OllamaProvider(model="llama3", endpoint=url)
+    assert provider._allowed_by(pol) is allowed
+    if not allowed:
+        host = hosts[0]
+        assert "https://" in reason and host in reason and "AllowedProviderHosts" in reason
+        assert "administrator" in reason
+        refused = factory.get_provider(settings)
+        assert isinstance(refused, NoopProvider) and refused.reason == "policy_refused"
+        assert "https://" in refused.message
+        with pytest.raises(PolicyRefusedError) as info:
+            provider.draft_change(None, "make a box")  # refused before any connection is tried
+        assert "https://" in str(info.value)
+        assert not provider.health(refresh=True).ok
+    # without the policy the person may use any address they set
+    assert factory.refusal(settings, NO_POLICY) is None
+    assert OllamaProvider(model="llama3", endpoint=url)._allowed_by(NO_POLICY)
+
+
 def test_local_only_refuses_every_cloud_provider(policy_reader, store, ledger):
     policy_reader(Policy(local_only=True, allowed_hosts=("api.anthropic.com",), locked=True))
     for name in ("anthropic", "openai", "gemini"):

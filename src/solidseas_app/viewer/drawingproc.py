@@ -141,6 +141,8 @@ OPERATIONS = (
     "set_scale",
     "set_units",
     "set_parts_list",
+    "set_balloon_each",
+    "set_item_numbers",
     "add_view",
     "remove_view",
     "set_view_sheet",
@@ -365,6 +367,8 @@ def options_to_json(options: Any) -> dict[str, Any]:
         v = getattr(options, f.name)
         if f.name in ("arrangement", "balloons", "view_sheets"):
             v = [list(e) for e in v]
+        elif f.name == "item_numbers":
+            v = None if v is None else v.to_json()
         elif isinstance(v, tuple):
             v = list(v)
         out[f.name] = v
@@ -382,9 +386,13 @@ def options_from_json(value: Any) -> Any:
     if not isinstance(value, dict) or not set(value) <= names:
         raise InvalidArgumentError("options are DrawingOptions' fields", detail={"parameter": "options"})
     kw = dict(value)
-    for key in ("views", "scale", "bodies", "exclude", "simplify"):
+    for key in ("views", "scale", "bodies", "exclude", "simplify", "balloon_each"):
         if isinstance(kw.get(key), list):
             kw[key] = tuple(kw[key])
+    if kw.get("item_numbers") is not None:
+        from solidseas.drawing.itemnumbers import ItemNumbers
+
+        kw["item_numbers"] = ItemNumbers.from_json(kw["item_numbers"])
     if "arrangement" in kw:
         pairs = kw["arrangement"]
         if not isinstance(pairs, list) or not all(isinstance(p, list) and len(p) == 2 for p in pairs):
@@ -597,10 +605,17 @@ def _jsonable(value: Any, parameter: str, depth: int = 0) -> Any:
 
 
 # Arguments of drawing.edit's operations that are not JSON, decoded by their parameter's name.
+def _item_numbers_in(value: Any) -> Any:
+    from solidseas.drawing.itemnumbers import ItemNumbers
+
+    return None if value is None else ItemNumbers.from_json(value)
+
+
 _DECODERS = {
     "frame": frame_from_json,
     "candidate": candidate_from_json,
     "settings": lambda v: settings_from_json(v)[0],
+    "item_numbers": _item_numbers_in,
 }
 
 
@@ -1185,9 +1200,12 @@ def _do_make(request: dict) -> tuple[dict, list]:
     settings, problems = settings_from_json(request.get("settings"))
     fields = request.get("fields") or {}
     stages = _reporting_stages(_PROGRESS) if request.get("progress") is True and _PROGRESS else None
+    from solidseas.drawing.itemnumbers import settings_lookup
+
+    options, looked_up = settings_lookup(options, settings, part)  # Drawing Settings' item numbers
     run = pipeline.run(part, options=options, fields=fields, settings=settings, limits=limits, stages=stages)
     drawing = run.drawing
-    warnings: list[str] = [f"settings: {p}" for p in problems]
+    warnings: list[str] = [f"settings: {p}" for p in [*problems, *looked_up]]
     units = getattr(run.source, "units", None)
     unit_follows_part = options.units == "part" and settings.standard.units not in ("in", "mm")
     if unit_follows_part and getattr(units, "origin", None) == "guessed":

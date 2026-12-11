@@ -1057,12 +1057,14 @@ def move(
 def move_balloon(
     drawing: types.Drawing, item: str, dx_mm: float, dy_mm: float
 ) -> tuple[types.Drawing, tuple]:
-    """Put item ``item``'s balloon with its centre (``dx_mm``, ``dy_mm``) paper millimetres
-    from the point its leader ends on; it stays there as the views move, and the checks
-    report it when it runs into something."""
+    """Put the balloon ``item`` names with its centre (``dx_mm``, ``dy_mm``) paper
+    millimetres from the point its leader ends on; it stays there as the views move, and
+    the checks report it when it runs into something. ``item`` is the balloon's item, or
+    for an item ballooned on every instance the ``ITEM@INSTANCE`` its further balloons
+    are named by (``display.Balloon.name``)."""
     _editable(drawing)
     item = str(item)
-    if item not in {b.item for b in _balloons(drawing)}:
+    if item not in {b.name for b in _balloons(drawing)}:
         raise InvalidArgumentError(f"the drawing has no balloon {item[:40]!r}", detail={"parameter": "item"})
     kept = tuple(e for e in drawing.options.balloons if e[0] != item)
     moved = (*kept, (item, float(dx_mm), float(dy_mm)))
@@ -1070,17 +1072,49 @@ def move_balloon(
 
 
 def reset_balloon(drawing: types.Drawing, item: str) -> tuple[types.Drawing, tuple]:
-    """Item ``item``'s balloon back where layout places it."""
+    """The balloon ``item`` names (as :func:`move_balloon` takes it) back where layout
+    places it."""
     _editable(drawing)
     kept = tuple(e for e in drawing.options.balloons if e[0] != str(item))
     return relayout(replace(drawing, options=replace(drawing.options, balloons=kept)))
 
 
+def set_balloon_each(
+    drawing: types.Drawing, patterns: Sequence[str] | None, style: str | None = None
+) -> tuple[types.Drawing, tuple]:
+    """Balloon every instance of the parts list lines ``patterns`` choose (shell-style,
+    case ignored, on a line's file name, part number, description or item number), in
+    ``style`` (``each`` or ``leaders``); None for either takes Drawing Settings'
+    (``docs/drawings/assemblies.md``). Balloons moved by the user stay where they are put
+    while their names are on the sheet."""
+    _editable(drawing)
+    _assembly_only(drawing)
+    chosen = None if patterns is None else tuple(str(p) for p in patterns)
+    options = _options(drawing.options, balloon_each=chosen, balloon_style=style)
+    return relayout(replace(drawing, options=options))
+
+
+def set_item_numbers(drawing: types.Drawing, item_numbers: Any) -> tuple[types.Drawing, tuple]:
+    """The parts list's item numbers and descriptions from ``item_numbers`` (an
+    :class:`~solidseas.drawing.itemnumbers.ItemNumbers`, as
+    :func:`~solidseas.drawing.itemnumbers.read_item_numbers` reads one), or None for
+    none."""
+    _editable(drawing)
+    _assembly_only(drawing)
+    return relayout(replace(drawing, options=_options(drawing.options, item_numbers=item_numbers)))
+
+
+def _assembly_only(drawing: types.Drawing) -> None:
+    if drawing.model.get("format") != "sldasm":
+        raise InvalidArgumentError(
+            "only an assembly's drawing has a parts list and balloons", detail={"parameter": "drawing"}
+        )
+
+
 def _balloons(drawing: types.Drawing) -> list:
     from . import display as D
 
-    sheet = drawing.sheet
-    return [a for a in (sheet.annotations if sheet is not None else ()) if isinstance(a, D.Balloon)]
+    return [a for page in D.sheets_of(drawing.sheet) for a in page.annotations if isinstance(a, D.Balloon)]
 
 
 def reset_position(drawing: types.Drawing, ident: str) -> tuple[types.Drawing, tuple]:
@@ -1468,4 +1502,6 @@ __all__ = [
     "use_settings",
     "move_balloon",
     "reset_balloon",
+    "set_balloon_each",
+    "set_item_numbers",
 ]

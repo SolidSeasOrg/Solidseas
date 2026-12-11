@@ -1011,7 +1011,7 @@ On a managed PC an administrator can set values under
 |---|---|---|
 | `DisableAutomaticMode` | DWORD | 1 makes Automatic mode unavailable |
 | `LocalProviderOnly` | DWORD | 1 restricts SolidSeas to a local Ollama provider |
-| `AllowedProviderHosts` | REG_MULTI_SZ | Host names that also count as local, for an approved internal Ollama server |
+| `AllowedProviderHosts` | REG_MULTI_SZ | Host names that also count as local, for an approved internal Ollama server; a name with no dot, or one in `.local`, only over `https://` |
 | `DisableImages` | DWORD | 1 stops pictures of the part being sent to any provider or returned to a chat |
 
 Reading it, in `solidseas/policy.py`, following `fail-closed-machine-policy`:
@@ -1061,7 +1061,16 @@ boxes are greyed, a look after a step is not taken, `show_part` refuses and
 
 Local means the Ollama base URL's host is `127.0.0.1`, `::1`, `localhost`, or
 exactly one of `AllowedProviderHosts`; any other loopback literal
-(127.0.0.0/8, or its IPv4-mapped IPv6 form) counts as loopback too.
+(127.0.0.0/8, or its IPv4-mapped IPv6 form) counts as loopback too. A listed
+name that other machines on the network can answer for is local only over
+`https://`: a single-label name (no dot, such as a bare machine name), which
+Windows also looks up over LLMNR and NetBIOS, and a name in `.local`, looked up
+over multicast DNS. Over `http://` nothing would prove that the server that
+answers is the one the administrator meant, and it would receive the part's
+summary and pictures (security review, finding 37). The refusal names the host
+and says what to change: an `https://` address, or the server's IP address or
+full DNS name in `AllowedProviderHosts`. A listed IP address and a listed full
+name keep plain `http://`, as before.
 `localhost` must resolve only to loopback addresses, the connection goes only
 to the addresses that were checked (127.0.0.1 first), and the Ollama client
 never uses a proxy, so a call to localhost cannot leave through one. This is

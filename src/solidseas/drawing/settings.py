@@ -539,13 +539,25 @@ _COMPONENT_PATTERNS = _list(_text(256, empty=False), 200)
 @dataclass(frozen=True)
 class Defaults:
     """Per manufacturing type: the default views and dimensioning; and the detail level
-    a new drawing starts from (simplified, complex or fully defined). For assemblies, the
-    name patterns of the components a new drawing leaves out (``exclude``, such as
-    ``*REF*``) and of the sub-assemblies it draws as one box each (``simplify``)."""
+    a new drawing starts from (simplified, complex or fully defined)."""
 
     views: dict = _f({t: _VIEW_DEFAULT for t in TYPES}, _mapping(TYPES, _VIEW))
     dimensioning: dict = _f({t: _DIM_DEFAULT for t in TYPES}, _mapping(TYPES, _DIM))
     detail: str = _f("full", _one_of("simplified", "complex", "full"))
+
+
+@dataclass(frozen=True)
+class Assemblies:
+    """What a new assembly drawing starts from (docs/drawings/assemblies.md): the parts
+    list lines whose every instance gets a balloon (shell-style patterns on a line's file
+    name, part number, description or item number, case ignored) and how they are
+    ballooned, and the lookup file a parts list takes its item numbers from; the name
+    patterns of the components it leaves out (``exclude``, such as ``*REF*``) and of the
+    sub-assemblies it draws as one box each (``simplify``)."""
+
+    balloon_each: tuple[str, ...] = _f((), _list(_text(TITLE, empty=False), 64))
+    balloon_style: str = _f("each", _one_of("each", "leaders"))
+    item_numbers: str | None = _f(None, _optional(_text(STRING, empty=False)))  # a CSV file's path
     exclude: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
     simplify: tuple[str, ...] = _f((), _COMPONENT_PATTERNS)
 
@@ -591,6 +603,7 @@ GROUPS: dict[str, type] = {
     "notes": Notes,
     "materials": Materials,
     "defaults": Defaults,
+    "assemblies": Assemblies,
     "files": Files,
     "email": Email,
     "limits": Limits,
@@ -613,6 +626,7 @@ class DrawingSettings:
     notes: Notes = field(default_factory=Notes)
     materials: Materials = field(default_factory=Materials)
     defaults: Defaults = field(default_factory=Defaults)
+    assemblies: Assemblies = field(default_factory=Assemblies)
     files: Files = field(default_factory=Files)
     email: Email = field(default_factory=Email)
     limits: Limits = field(default_factory=Limits)

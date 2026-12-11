@@ -2842,7 +2842,7 @@ if __name__ == "__main__":                    # documents are read in worker pro
 catalog.open(roots=None, *, location="cache", name=None, db=None, cache_dir=None, mode="w") -> Catalog
 Catalog.scan(*, pool=None, workers=2, hash=None, previews=True, file_timeout=30.0,
              max_seconds=None, max_file_bytes=None, progress=None, cancel=None,
-             verify=False) -> dict                                                        # catalog_scan
+             verify=False, auto_snapshots=True) -> dict                                   # catalog_scan
 Catalog.status(*, paths=True) -> dict                                                     # catalog
 Catalog.where_used(root, path, *, configuration=None, indirect=True, max_depth=32,
                    max_seconds=None) -> dict                                              # where_used
@@ -4749,7 +4749,8 @@ locked, error)`; `locked` is true when the key exists or could not be read.
 Off Windows there is no policy. It is enforced in two places only:
 `get_provider` refuses any provider but an Ollama whose host is `localhost`, a
 loopback address or exactly one of `AllowedProviderHosts` under
-`LocalProviderOnly`, and `start_run` refuses under `DisableAutomaticMode`.
+`LocalProviderOnly` (a listed name with no dot, or one in `.local`, only over
+`https://`, `solidseas.ai.base.local_refusal`), and `start_run` refuses under `DisableAutomaticMode`.
 The library only reads the key; the desktop app's
 `SolidSeasViewer.exe --set-policy`, run as administrator, is what writes it
 (`docs/ASSISTANT.md`, "Machine policy").
@@ -5281,6 +5282,12 @@ lib.use(item, project, to=None)                   # the library_use part
 lib.updates(project=None, all_links=False)        # the library_updates part
 lib.update(project, item, force=False)            # the library_update part
 lib.edit(item, number=None, description=None)     # the library_edit part
+vault.set_auto_snapshots(pdm.AutoSnapshots(on=True))  # vault.json's auto_snapshots, nothing else
+vault.auto_snapshots_info()                       # the auto_snapshots part, less `changed`
+vault.auto_snapshot(paths=None, trigger="scan")   # AutoResult: automatic snapshots of changed files
+vault.prune(apply=False, rule=None, plan=None, now=None)  # PruneResult; .data() is the prune part
+pdm.snapshot_saved(file)                          # AutoResult when the library takes them at a save
+pdm.after_catalog_scan(folders)                   # what Catalog.scan runs after a scan
 ```
 
 - **Settings.** `vault.json` is checked field by field when the library is opened: a
@@ -5380,9 +5387,32 @@ lib.edit(item, number=None, description=None)     # the library_edit part
   (`pdm.check.is_toolbox_path`) and content a file in the library section has are
   left out.
 
+- **Automatic snapshots** (`docs/PDM.md` 3.1). `Settings.auto_snapshots` is an
+  `AutoSnapshots` (`on`, `when`: `scan`, `save` or `both`, `keep`, `keep_days`,
+  `max_mb`; off, `both`, 10, 14 and 5,120 by default); a value that does not hold up is
+  rule `vault_settings`, `detail.parameter` `auto_snapshots`. `set_auto_snapshots`
+  writes that field alone through a temporary name and a rename, keeping every other
+  field, unknown ones included. `auto_snapshot(paths, trigger=)` does nothing unless
+  the setting takes them for `trigger`; then it stores in `.solidseas/vault/auto`
+  (`AutoStore`, records marked `auto`) each tracked file at or below `paths` whose
+  content is neither its newest vault version's nor its newest automatic snapshot's,
+  leaves out (`skipped`, reason `size_cap`) what does not fit under the cap, and applies
+  the rule when it took any. `AutoResult` has `taken` (`path`, `version`, `size`,
+  `sha256`), `unchanged`, `skipped`, `failed` (`path`, `code`, `message`) and `pruned`.
+  `log`, `show`, `diff` and `restore` read the vault and the automatic snapshots
+  together (`HistoryStore`), numbered by time, each row's `automatic` saying what took
+  it. `prune` is a dry run unless `apply`; applied, it holds the automatic store's lock
+  (`busy`, rule `store_locked`, after 30 s) and, given the dry run as `plan`, removes
+  only what it listed. It never removes anything from the vault's store or a file's
+  newest version. `Catalog.scan` calls `after_catalog_scan` with its roots unless
+  `auto_snapshots=False` or the scan was cancelled; `catalog_scan`'s `auto_snapshots`
+  lists each library's counts, and an error there never fails the scan. The scans of
+  `solidseas serve` pass `auto_snapshots=False`.
 - **Over the service.** `serve --pdm` and `mcp --pdm` answer status, a file's log, one
   version, the recent check-ins, a project's check and the deleted files, read-only,
-  with every path relative to the root (8.6, kinds in 5.21).
+  with every path relative to the root (8.6, kinds in 5.21). Automatic snapshots are
+  listed and marked there; the setting and `prune` are on the command line and in the
+  viewer only.
 
 ## 4. JSON encoding
 
@@ -6271,8 +6301,11 @@ references) carries `doc_type` and `format`: the format id it was read as
   `added`, `changed`, `unchanged`, `moved`, `removed`, `stale`, `read_ok`,
   `read_errors`, `not_solidworks`, `pending`, `hashed`, `hash_pending`,
   `resolved_documents`, `verified`), `seconds` per phase and in all, the first 100 `errors`
-  (`root`, `path`, an error object), `truncated`, `truncated_reason` and
-  `cancelled`.
+  (`root`, `path`, an error object), `truncated`, `truncated_reason`,
+  `cancelled` and `auto_snapshots`: for each PDM library holding a root that takes
+  automatic snapshots at a catalog scan, `library`, `taken`, `unchanged`, `skipped`,
+  `failed`, `removed` (by the retention rule), `freed_bytes` and `error` (an error
+  object, or null), empty when none does (3.29).
 - **`where_used`** (`where-used`, `/v1/where-used`):
 
   ```json
@@ -6565,7 +6598,8 @@ What `solidseas pdm ACTION` did (3.29): `action`, `library` (the library's folde
 and one part per action, `init`, `status`, `checkin` (also a scan's), `log`, `show`,
 `diff`, `restore`, `deleted`, `check`, `projects` and, for `pdm library ACTION`, `library_candidates`,
 `library_add`, `library_list`, `library_use`, `library_updates`,
-`library_update` and `library_edit` (the action is named the same way), of which only the action's is
+`library_update` and `library_edit` (the action is named the same way), `auto_snapshots`
+(`pdm auto-snapshots`) and `prune`, of which only the action's is
 not null. Paths in `check` are absolute; every other path is below the library,
 `/`-separated. An item is `item`, `description`, `path`, `added_utc`, `source` (the
 path it was copied from, or null), `first_version`, `aliases` (the numbers it had
@@ -6577,11 +6611,11 @@ description was last changed, or null). A version is `id`, `number`
 
 | Part | Fields |
 |---|---|
-| `init` | `created`, `settings` (`vault.json`), `sections` (`folder`, `depth`, `kind`: `projects`, `library` or `archive`) |
+| `init` | `created`, `settings` (`vault.json`, with `auto_snapshots`: `on`, `when`, `keep`, `keep_days`, `max_mb`), `sections` (`folder`, `depth`, `kind`: `projects`, `library` or `archive`) |
 | `status` | `library`, `scope` (the path below the library, empty for all of it), `counts` (`new`, `changed`, `gone`, `unchanged`), `hashed`, `files` (`path`, `state`, `size`, `modified_utc`, `sha256` when it was read, `version`: the newest version's id), `skipped` (`path`, `reason`), `damaged_checkins` (check-in records that do not hold up and were left out: `path` below the library, `reason`) |
 | `checkin` | `checkin` (`id`, `when_utc`, `note`, `who`, `revision`, `state`, `auto`; null when nothing was written), `record`, `scope`, `counts`, `stored`, `files` (the new, changed and gone files, and the unchanged ones only with `--list-unchanged`: `path`, `state` before the check-in, `sha256`, `size`, `version`, `stored`), `failed` (`path`, `code`, `message`), `skipped` |
-| `log` | `file`, `path`, `working` (as `file_history`'s), `git` (`work_tree`, `path`, `branch`, `head`, or null), `versions` newest first (`source`: `working`, `vault` or `git`; `number` for the vault's, `id`, `time_utc`, `author`, `subject`, `status`, `size`, `sha256`, `available`, `note` (the note of the check-in that stored it, else `subject`), `stored_by` (that check-in, or null), `labels` (`revision`, `state`, `when_utc`, `who`, `checkin`, newest first), and `checkins`: the one that stored it and those that gave it a label, newest first), `warnings` (`git_unreadable`) |
-| `show` | `file`, `source`, `version`, `note`, `stored_by`, `labels` and `checkins` (as `log` gives them; for a Git version, `note` is its subject and the rest empty), `document` (as `version_diff`'s), `properties`, `configurations` (names), `geometry` (`reason`, and per configuration its geometry summary), `warnings` |
+| `log` | `file`, `path`, `working` (as `file_history`'s), `git` (`work_tree`, `path`, `branch`, `head`, or null), `versions` newest first (`source`: `working`, `vault` or `git`; `number` for the vault's, `id`, `time_utc`, `author`, `subject`, `status`, `size`, `sha256`, `available`, `note` (the note of the check-in that stored it, else `subject`), `automatic` (`scan` or `save` for an automatic snapshot, else null), `stored_by` (that check-in, or null), `labels` (`revision`, `state`, `when_utc`, `who`, `checkin`, newest first), and `checkins`: the one that stored it and those that gave it a label, newest first), `warnings` (`git_unreadable`) |
+| `show` | `file`, `source`, `version`, `note`, `automatic`, `stored_by`, `labels` and `checkins` (as `log` gives them; for a Git version, `note` is its subject and the rest empty), `document` (as `version_diff`'s), `properties`, `configurations` (names), `geometry` (`reason`, and per configuration its geometry summary), `warnings` |
 | `diff` | `version_diff` data (5.19) |
 | `restore` | `file` (the file written), `path`, `from`, `version`, `replaced`, `written` (false when the file already held it), `stored_first` (`version`, `new`, `sha256` of the current file stored first, or null), `checkin` (null when nothing was written) |
 | `deleted` | `scope` (the folder or file asked for, empty for the whole library), `files` by path: each `path`, `version` (the newest version's id), `stored_utc` (when it was stored), `size`, `removed_utc` (when a check-in recorded the file as gone, or null when none has since that version) |
@@ -6594,6 +6628,8 @@ description was last changed, or null). A version is `id`, `number`
 | `library_updates` | `scope` (the project, or null), `counts` (`current`, `behind`, `edited`, `gone`, `unknown_item`), `links` that need a look (all with `--all`): `item`, `description`, `project`, `path`, `copied_utc`, `version` and `number` (copied), `newest` and `newest_number` (null when the item's file changed since its newest version), `item_changed`, `behind`, `copy` (`unchanged`, `edited` or `gone`), `sha256` |
 | `library_update` | `item`, `project`, `version`, `copies` (`path`, `copy`, `written`, `stored_first`, `link`), `checkin` |
 | `library_edit` | `item` (as it is now), `from` (`item`, `description`: what it had before), `changed` (false when it already had that number and description) |
+| `auto_snapshots` | `settings` (`on`, `when`, `keep`, `keep_days`, `max_mb`), `changed` (whether this command changed them), `snapshots` and `files` (how many automatic snapshots, of how many files), `used_bytes` (their own copies) |
+| `prune` | `applied` (false: a dry run, nothing changed), `rule` (as `settings`), `snapshots`, `files`, `kept`, `newest_kept` (files whose newest version is an automatic snapshot, always kept), `removed` (`path`, `version`, `taken_utc`, `trigger`, `size`, `reason`: `rule` or `size_cap`), `copies` (`sha256`, `bytes`, `reason`: `unused`, or `library_holds` when the vault holds the same content), `freed_bytes`, `used_bytes` and `left_bytes` (the copies' bytes before and after), `over_cap`, `warnings`, `failed` (`path`, `code`, `message`) |
 
 ### 5.21 The service's PDM kinds (v1, provisional)
 
@@ -6606,7 +6642,7 @@ root (empty when it is the root), or null when it lies above the root.
 |---|---|
 | `pdm_status` | `library`, `scope` (the folder or file asked for), `counts`, `hashed`, `files` and `skipped`, as `pdm_result`'s `status`. Files of the vault outside the root are left out |
 | `pdm_log` | `library`, `path`, `name`, `working`, `git` (`branch` and `head`, or null), `versions` and `warnings`, as `pdm_result`'s `log`. A warning whose text names a folder on the server has that text replaced |
-| `pdm_version` | `library`, `path`, `name`, `source` (`vault` or `git`, as asked), `version`, `note`, `stored_by`, `labels`, `checkins`, `document`, `properties`, `configurations`, `geometry` and `warnings`, as `pdm_result`'s `show` |
+| `pdm_version` | `library`, `path`, `name`, `source` (`vault` or `git`, as asked), `version`, `note`, `automatic`, `stored_by`, `labels`, `checkins`, `document`, `properties`, `configurations`, `geometry` and `warnings`, as `pdm_result`'s `show` |
 | `pdm_checkins` | `library`, `scope`, `scans`, `checkins` newest first (`id`, `when_utc`, `note`, `who`, `revision`, `state`, `auto`, `files_total`, `files_truncated`, and `files`: `path`, `sha256`, `size`, `version`, `new`, `removed`, at most 100), `next_cursor` |
 | `pdm_deleted` | `library`, `scope` (the folder or file asked for), `files`, as `pdm_result`'s `deleted`. Files of the vault outside the root are left out |
 | `pdm_check` | `library`, `copy_toolbox`, then one project as `pdm_result`'s `check` gives each (one function builds both): `project` (`path`, `name`, `section`, `archived`), `documents`, `counts` (per result, and `toolbox_not_found`: the `toolbox` findings found nowhere, which are counted in `toolbox` too), `problems`, `self_contained`, `findings` (every finding, not only the problems), `unreadable` (`path`, `exception`) and `plan` (with `plan`, the copies `pdm check --plan` lists, each path a `{"root", "path"}` or null; null otherwise). Every path is relative to the root |
@@ -6720,11 +6756,11 @@ it.
 | `catalog [FOLDER]` | `--catalog NAME`, `--db FILE` or `--in-project` | `catalog` (provisional) |
 | `catalogs` | | `catalog_list` (provisional) |
 | `clear-index [FOLDER]` | `--all`, `--catalog NAME`, `--db FILE` or `--in-project` | `catalog_cleared` (provisional) |
-| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md`; `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
+| `drawing ACTION` | `new PART`, `export DRAWING`, `update DRAWING`, `check DRAWING_OR_PART`, `show DRAWING`, `settings`, each with the options of `docs/drawings/cli.md` (`new` on an assembly also takes `--balloon-each PATTERN`, repeatable, `--balloon-style each\|leaders` and `--item-numbers FILE`, `docs/drawings/assemblies.md`); `new` and `export` write into `--out DIR`, a folder that exists, under the write guards, and `update` writes the drawing over its own file or beside it | `drawing_result` (provisional, section 5.17) |
 | `history FILE` | `--source auto\|git\|snapshots` (default `auto`), `--project DIR` or `--store DIR`, `--max-commits N` (default 20,000), `--hashes` | `file_history` (provisional, section 5.19) |
 | `snapshot FILE` | `--project DIR` or `--store DIR`, `--note TEXT`; writes only into the snapshot store (3.26) | `snapshot_taken` (provisional) |
 | `diff FILE [OLDER] [NEWER]` | versions named `working`, `latest`, `vN` or by id; `--source auto\|git\|snapshots`, `--project DIR` or `--store DIR`, `--no-measures`, `--timeout SECONDS` (default 60) | `version_diff` (provisional) |
-| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `deleted [PATH]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`. Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
+| `pdm ACTION` | `init FOLDER`; `status [PATH]` with `--all`; `checkin PATH... -m NOTE` with `--revision R`, `--state S`, `--who NAME`; `scan [PATH]`; `log FILE`; `show FILE VERSION` and `diff FILE [A] [B]` with `--source vault\|git` (and `--no-measures`, `--timeout SECONDS` for `diff`); `restore FILE VERSION [--as NAME]`; `deleted [PATH]`; `check [PROJECT]` with `--plan`, `--fix`, `--copy-toolbox` (exit 4 when a copy of `--fix` failed; `checkin` and `scan` exit 4 when a file could not be stored or a folder could not be looked at, `status` when a folder or file could not be looked at); `projects [PATH]` with `-s TEXT`, `--limit N`; `library candidates [PATH] [--limit N]`, `library add FILE [--item N] [-d D]`, `library list [PATH]`, `library use ITEM PROJECT [--to SUBFOLDER]`, `library updates [PATH] [--all]`, `library update PROJECT ITEM [--force]`, `library edit ITEM [PATH] [--number N] [-d D]`; `auto-snapshots [PATH]` with `--on` or `--off`, `--when scan\|save\|both`, `--keep N`, `--keep-days D`, `--max-size MB`; `prune [PATH] [--apply]` (exit 4 when something could not be removed). Writes only the library's `.solidseas` folder, the file a restore puts back and the copies the library and `check --fix` make (3.29) | `pdm_result` (provisional, section 5.20) |
 | `version` | | `version` |
 | `schema [KIND]` | `--data` | none: prints the JSON Schema of the kind's envelope (of its `data` alone with `--data`), or with no KIND the list of kinds |
 | `openapi` | `-o FILE`, `--force` | none: prints the service's OpenAPI description (8.19, provisional); with `-o`, writes it to FILE and prints `file_written` |

@@ -2119,6 +2119,8 @@ PDM_ACTIONS = (
     "library_updates",
     "library_update",
     "library_edit",
+    "auto_snapshots",
+    "prune",
 )
 
 
@@ -3580,6 +3582,26 @@ _CATALOG_SCAN_SCHEMA = _obj(
         "truncated": _BOOL,
         "truncated_reason": _STR_N,
         "cancelled": _BOOL,
+        "auto_snapshots": {
+            **_arr(
+                _obj(
+                    {
+                        "library": _STR,
+                        "taken": _INT,
+                        "unchanged": _INT,
+                        "skipped": _INT,
+                        "failed": _INT,
+                        "removed": _INT,
+                        "freed_bytes": _INT,
+                        "error": _ref_n("error"),
+                    }
+                )
+            ),
+            "description": (
+                "the automatic snapshots taken after the scan, one entry for each PDM library holding a "
+                "root that takes them at a catalog scan (docs/PDM.md 3.1)"
+            ),
+        },
     }
 )
 _CATALOG_FILE = {
@@ -4273,6 +4295,23 @@ _DEFS["library_link"] = _obj(
     },
     description="A record of a library item's copy in a project.",
 )
+_PDM_AUTOMATIC = {
+    "type": ["string", "null"],
+    "enum": ["scan", "save", None],
+    "description": (
+        "what took an automatic snapshot: scan (a catalog scan) or save (a save the viewer noticed); "
+        "null for any other version (docs/PDM.md 3.1)"
+    ),
+}
+_PDM_AUTO_RULE = _obj(
+    {
+        "on": _BOOL,
+        "when": {"type": "string", "enum": ["scan", "save", "both"]},
+        "keep": _INT,
+        "keep_days": _INT,
+        "max_mb": _INT,
+    }
+)
 _PDM_SCHEMA = _obj(
     {
         "action": {"type": "string", "enum": list(PDM_ACTIONS)},
@@ -4290,6 +4329,7 @@ _PDM_SCHEMA = _obj(
                         "ignore": _arr(_STR),
                         "who": _STR,
                         "skip_hidden": _BOOL,
+                        "auto_snapshots": _PDM_AUTO_RULE,
                     }
                 ),
                 "sections": _arr(_obj({"folder": _STR, "depth": _INT, "kind": _STR})),
@@ -4374,6 +4414,7 @@ _PDM_SCHEMA = _obj(
                             "sha256": _SHA256_N,
                             "available": _BOOL,
                             "note": _STR_N,
+                            "automatic": _PDM_AUTOMATIC,
                             "stored_by": _ref_n("checkin_brief"),
                             "labels": _arr(_ref("version_label")),
                             "checkins": _arr(_ref("checkin_brief")),
@@ -4390,6 +4431,7 @@ _PDM_SCHEMA = _obj(
                 "source": _STR,
                 "version": _ref("version"),
                 "note": _STR_N,
+                "automatic": _PDM_AUTOMATIC,
                 "stored_by": _ref_n("checkin_brief"),
                 "labels": _arr(_ref("version_label")),
                 "checkins": _arr(_ref("checkin_brief")),
@@ -4614,6 +4656,62 @@ _PDM_SCHEMA = _obj(
                 "changed": _BOOL,
             },
             nullable=True,
+        ),
+        "auto_snapshots": _obj(
+            {
+                "settings": _PDM_AUTO_RULE,
+                "changed": _BOOL,
+                "snapshots": _INT,
+                "files": _INT,
+                "used_bytes": _INT,
+            },
+            nullable=True,
+            description=(
+                "The library's automatic snapshots: the setting (changed: this command changed it), how "
+                "many there are, of how many files, and the bytes their own copies take"
+            ),
+        ),
+        "prune": _obj(
+            {
+                "applied": _BOOL,
+                "rule": _PDM_AUTO_RULE,
+                "snapshots": _INT,
+                "files": _INT,
+                "kept": _INT,
+                "newest_kept": _INT,
+                "removed": _arr(
+                    _obj(
+                        {
+                            "path": _STR,
+                            "version": _STR,
+                            "taken_utc": _STR,
+                            "trigger": {"type": "string", "enum": ["scan", "save"]},
+                            "size": _INT,
+                            "reason": {"type": "string", "enum": ["rule", "size_cap"]},
+                        }
+                    )
+                ),
+                "copies": _arr(
+                    _obj(
+                        {
+                            "sha256": _SHA256,
+                            "bytes": _INT,
+                            "reason": {"type": "string", "enum": ["unused", "library_holds"]},
+                        }
+                    )
+                ),
+                "freed_bytes": _INT,
+                "used_bytes": _INT,
+                "left_bytes": _INT,
+                "over_cap": _BOOL,
+                "warnings": _arr(_STR),
+                "failed": _arr(_obj({"path": _STR, "code": _STR, "message": _STR})),
+            },
+            nullable=True,
+            description=(
+                "What the retention rule removes from the automatic snapshots (applied false: a dry run "
+                "that changed nothing), and the bytes that frees"
+            ),
         ),
     }
 )
