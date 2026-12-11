@@ -9,12 +9,12 @@ show that a record no longer matches.
 
 - :func:`content_digest` is the SHA-256 of what a signature covers: the drawing's
   id, the model's identity (not where it was found), the frozen options, the
-  settings snapshot, the title fields, the features and their decisions, the
-  datums, the dimensions, the notes and the revision rows' marks, zones and
-  descriptions. Status, signatures, the accepted items, the outputs, the ids still
-  free, the laid-out sheet and the file's times are not covered: release fills the
-  revision row's date and approver and lays the sheet out again without changing
-  what was signed.
+  settings snapshot (of its limits only the memory and Draft quality bounds), the
+  title fields, the features and their decisions, the datums, the dimensions, the
+  notes and the revision rows' marks, zones and descriptions. Status, signatures,
+  the accepted items, the outputs, the ids still free, the laid-out sheet and the
+  file's times are not covered: release fills the revision row's date and approver
+  and lays the sheet out again without changing what was signed.
 - :func:`sign` records a signature on a row the settings name; signing CHECKED
   moves the status to CHECKED. The same person on a second row is a warning when the
   settings allow it and an error otherwise.
@@ -57,6 +57,7 @@ MAX_ZONES = 200
 _ZONE = re.compile(r"[A-Z]{1,2}[0-9]{1,3}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _COVERED = ("id", "model", "options", "settings", "title", "features", "datums", "dimensions", "notes")
+_LIMITS_COVERED = ("child_memory_mb", "draft_faces")
 _MODEL_COVERED = (
     "name",
     "format",
@@ -139,6 +140,12 @@ def content_digest(drawing: types.Drawing) -> str:
     values = member_values(drawing)
     covered: dict[str, Any] = {k: values[k] for k in _COVERED}
     covered["model"] = {k: values["model"].get(k) for k in _MODEL_COVERED}
+    snapshot = covered.get("settings")
+    if isinstance(snapshot, dict) and isinstance(snapshot.get("limits"), dict):
+        # the limits a run keeps to change nothing drawn; only the two settings that group
+        # held before every bound could be raised there stay covered, so older digests hold
+        kept = {k: v for k, v in snapshot["limits"].items() if k in _LIMITS_COVERED}
+        covered["settings"] = {**snapshot, "limits": kept}
     covered["revisions"] = [
         {"rev": r["rev"], "zones": r["zones"], "description": r["description"]} for r in values["revisions"]
     ]

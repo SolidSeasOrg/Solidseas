@@ -35,7 +35,7 @@ from typing import Any
 
 from solidseas.drawing import settings as drawing_settings
 from solidseas.drawing import standards
-from solidseas.drawing.limits import DEFAULT_LIMITS
+from solidseas.drawing.limits import DEFAULT_LIMITS, ceiling
 from solidseas.errors import InvalidArgumentError, SolidSeasError
 
 from .mail import refusal_reason, template_problem
@@ -114,6 +114,18 @@ METHOD_LABELS = (
     ("webmail", "Webmail in the browser"),
     ("show", "Just show me the file"),
 )
+
+
+def _limit_field(key: str, label: str) -> Field:
+    """A drawing limit's control, its help text the default and the most it may be
+    raised to."""
+
+    def text(value: float) -> str:
+        return f"{value:,}" if isinstance(value, int) else f"{value:g}"
+
+    tip = f"{key}: {text(getattr(DEFAULT_LIMITS, key))} as it comes, at most {text(ceiling(key))}."
+    return Field("limits", key, label, "number", tip=tip)
+
 
 PAGES: tuple[Page, ...] = (
     Page(
@@ -530,9 +542,28 @@ PAGES: tuple[Page, ...] = (
     ),
     Page(
         "Limits",
-        "",
+        "The most a drawing made on this computer may hold, and the seconds each stage may "
+        "take. Raise one when a large model is refused; each stops at the ceiling under it.",
         (
-            Field("limits", "child_memory_mb", "Memory a drawing's process may use (MB)", "number"),
+            _limit_field("bodies", "Bodies"),
+            _limit_field("instances", "Component instances"),
+            _limit_field("faces", "Faces"),
+            _limit_field("edges", "Edges"),
+            _limit_field("triangles", "Triangles"),
+            _limit_field("visibility_queries", "Hidden line tests"),
+            _limit_field("requirements", "Requirements"),
+            _limit_field("dimensions", "Dimensions"),
+            _limit_field("views", "Views"),
+            _limit_field("sheets", "Sheets"),
+            _limit_field("balloons", "Balloons on every instance"),
+            _limit_field("seconds_source", "Read (s)"),
+            _limit_field("seconds_tessellation", "Model (s)"),
+            _limit_field("seconds_features", "Features (s)"),
+            _limit_field("seconds_views", "Views (s)"),
+            _limit_field("seconds_plan", "Plan (s)"),
+            _limit_field("seconds_layout", "Layout (s)"),
+            _limit_field("seconds_total", "Total (s)"),
+            _limit_field("child_memory_mb", "Memory a drawing's process may use (MB)"),
             Field("limits", "draft_faces", "Draft quality above this many faces", "number"),
         ),
     ),

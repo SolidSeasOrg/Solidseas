@@ -59,7 +59,7 @@ from ..errors import DrawingInvalidError, InvalidArgumentError, OutputRefusedErr
 from . import display, numbers, standards, types
 from . import settings as settings_mod
 from .itemnumbers import ItemNumbers
-from .limits import DEFAULT_LIMITS, DrawingLimits
+from .limits import DEFAULT_LIMITS, SMALLER_DRAWING, DrawingLimits
 from .types import (
     Datum,
     Descriptor,
@@ -646,7 +646,11 @@ def dumps(drawing: types.Drawing, *, limits: DrawingLimits = DEFAULT_LIMITS) -> 
         elif k == "sheet":
             body = _encode(v, compact=True)
             if v is not None and len(body.encode("utf-8")) > limits.sheet_bytes:
-                raise limits.exceeded("sheet_bytes", "the laid-out sheet is larger than a drawing file holds")
+                raise limits.exceeded(
+                    "sheet_bytes",
+                    "the laid-out sheet is larger than a drawing file holds",
+                    remedy=SMALLER_DRAWING,
+                )
         else:
             body = _encode(v)
         lines.append(f"  {key}: {body}")
@@ -658,7 +662,9 @@ def dumps(drawing: types.Drawing, *, limits: DrawingLimits = DEFAULT_LIMITS) -> 
             "the drawing holds text that is not valid Unicode", detail={"parameter": "drawing"}
         ) from None
     if len(data) > limits.drawing_bytes:
-        raise limits.exceeded("drawing_bytes", "the drawing is larger than a drawing file holds")
+        raise limits.exceeded(
+            "drawing_bytes", "the drawing is larger than a drawing file holds", remedy=SMALLER_DRAWING
+        )
     return data
 
 
@@ -1141,7 +1147,8 @@ class _Reader:
                 if k == "configuration":
                     _opt(_text, v, self.limits.title_chars)
                 elif k == "bodies" and v is not None:
-                    if not isinstance(v, tuple) or len(v) > self.limits.bodies:
+                    # a part's body names, or an assembly's instance ids and body names
+                    if not isinstance(v, tuple) or len(v) > max(self.limits.bodies, self.limits.instances):
                         raise _Bad("it is not a list of body names")
                     for name in v:
                         _text(name, self.limits.title_chars)

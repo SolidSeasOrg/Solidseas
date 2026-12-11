@@ -33,8 +33,9 @@ from dataclasses import MISSING, dataclass, field, fields, replace
 from typing import Any
 
 from ..errors import InvalidArgumentError, SldLimitError
+from . import limits as limits_mod
 from . import standards
-from .limits import DEFAULT_LIMITS
+from .limits import DEFAULT_LIMITS, DrawingLimits
 
 SCHEMA = "solidseas.drawing-settings/1"
 FILE_NAME = "Drawing.json"
@@ -578,10 +579,57 @@ class Email:
     prefill_subject: bool = _f(True, _flag)
 
 
+def _limit(name: str, low: float = 1):
+    """A raisable bound of :class:`~.limits.DrawingLimits` as a setting: its default, and
+    from ``low`` up to its ceiling."""
+    whole = isinstance(getattr(DEFAULT_LIMITS, name), int)
+    return _f(getattr(DEFAULT_LIMITS, name), _number(low, limits_mod.ceiling(name), whole=whole))
+
+
 @dataclass(frozen=True)
 class Limits:
-    child_memory_mb: int = _f(3072, _number(256, 65_536, whole=True))  # the DrawingLimits ceiling
+    """The bounds of a drawing run on this computer (``docs/DRAWINGS.md`` 17.1): each
+    raisable bound of ``DrawingLimits`` up to its ceiling (:func:`drawing_limits`), and
+    the face count above which the viewer draws at Draft quality."""
+
+    bodies: int = _limit("bodies")
+    instances: int = _limit("instances")
+    faces: int = _limit("faces")
+    edges: int = _limit("edges")
+    triangles: int = _limit("triangles")
+    child_memory_mb: int = _limit("child_memory_mb", 256)
+    visibility_queries: int = _limit("visibility_queries")
+    seconds_source: float = _limit("seconds_source")
+    seconds_tessellation: float = _limit("seconds_tessellation")
+    seconds_features: float = _limit("seconds_features")
+    seconds_views: float = _limit("seconds_views")
+    seconds_plan: float = _limit("seconds_plan")
+    seconds_layout: float = _limit("seconds_layout")
+    seconds_total: float = _limit("seconds_total")
+    requirements: int = _limit("requirements")
+    dimensions: int = _limit("dimensions")
+    views: int = _limit("views")
+    sheets: int = _limit("sheets")
+    balloons: int = _limit("balloons")
     draft_faces: int = _f(2000, _number(1, DEFAULT_LIMITS.faces, whole=True))
+
+
+def drawing_limits(settings: DrawingSettings | None = None) -> DrawingLimits:
+    """The limits a drawing run on this computer keeps to: the defaults with each bound
+    Drawing Settings' limits set (every raisable one, up to its ceiling)."""
+    if settings is None:
+        return DEFAULT_LIMITS
+    group = getattr(settings, "limits", None)
+    if not isinstance(group, Limits):
+        return DEFAULT_LIMITS
+    values = {
+        name: getattr(group, name)
+        for name in limits_mod.RAISABLE
+        if getattr(group, name) != getattr(DEFAULT_LIMITS, name)
+    }
+    if not values:
+        return DEFAULT_LIMITS
+    return limits_mod.limits_from(values, parameter="settings")
 
 
 GROUPS: dict[str, type] = {
@@ -919,6 +967,7 @@ __all__ = [
     "SCHEMA",
     "DrawingSettings",
     "default_settings",
+    "drawing_limits",
     "dumps",
     "from_dict",
     "load_settings",

@@ -19,7 +19,10 @@ The stages and what each takes and returns (the contracts are in :mod:`.types`):
 | assemble | ``solidseas.drawing.document:new_drawing`` | the plan and sheet | ``Drawing`` |
 
 Each stage's seconds come from :class:`~.limits.DrawingLimits`; the run as a whole
-stops at ``seconds_total``.
+stops at ``seconds_total``. Every stage takes the run's limits as ``limits``, so a run
+given raised (or lowered) limits keeps to them from the source to the drawing; a
+stage a test or a branch drives itself (``stages``) is given them when it takes a
+``limits`` keyword.
 
 An assembly (:mod:`.assembly`) runs the same stages: its source holds the placed
 bodies of its instances, which the model stage tessellates once a part; it has no
@@ -32,6 +35,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -39,7 +43,7 @@ from typing import Any
 
 from ..errors import InvalidArgumentError, UnsupportedOperationError
 from .assembly import assembly_options, is_assembly
-from .limits import DEFAULT_LIMITS, DrawingLimits
+from .limits import DrawingLimits
 from .types import DrawingOptions, FeatureSet
 
 STAGES: tuple[tuple[str, str], ...] = (
@@ -78,6 +82,17 @@ def _for_process(features: Any, process: str) -> Any:
     from .features.turned import for_process
 
     return for_process(features, process)
+
+
+def takes_limits(fn: Callable[..., Any]) -> bool:
+    """Whether ``fn`` takes a ``limits`` keyword (or any keyword): every stage of
+    :data:`STAGES` does, and a stand-in may leave it out."""
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    named = (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return any(p.kind is p.VAR_KEYWORD or (p.name == "limits" and p.kind in named) for p in params)
 
 
 def stage_missing(name: str) -> UnsupportedOperationError:
@@ -140,23 +155,26 @@ def run(
     options: DrawingOptions | None = None,
     fields: Mapping[str, str] | None = None,
     settings: Any = None,
-    limits: DrawingLimits = DEFAULT_LIMITS,
+    limits: DrawingLimits | None = None,
     stages: Mapping[str, Callable[..., Any]] | None = None,
     until: str | None = None,
 ) -> Run:
     """Run the stages on ``part`` (a path or an open SOLIDWORKS ``Document``), stopping
     after ``until`` when it is given. ``stages`` replaces a stage by name with a
-    callable of the same signature (tests and branches drive their own stage)."""
-    from .settings import DrawingSettings
+    callable of the same signature (tests and branches drive their own stage).
+    ``limits`` default to those Drawing Settings' limits give (:func:`.settings.drawing_limits`)."""
+    from .settings import DrawingSettings, drawing_limits
 
     options = options or DrawingOptions()
     if not isinstance(options, DrawingOptions):
         raise InvalidArgumentError("options must be DrawingOptions", detail={"parameter": "options"})
-    if not isinstance(limits, DrawingLimits):
-        raise InvalidArgumentError("limits must be DrawingLimits", detail={"parameter": "limits"})
     settings = settings if settings is not None else DrawingSettings()
     if not isinstance(settings, DrawingSettings):
         raise InvalidArgumentError("settings must be DrawingSettings", detail={"parameter": "settings"})
+    if limits is None:
+        limits = drawing_limits(settings)
+    if not isinstance(limits, DrawingLimits):
+        raise InvalidArgumentError("limits must be DrawingLimits", detail={"parameter": "limits"})
     fields = dict(fields or {})
     for key, value in fields.items():
         if not isinstance(key, str) or not isinstance(value, str) or len(value) > limits.title_chars:
@@ -178,6 +196,13 @@ def run(
         if name in override:
             return override[name]
         return resolve(name, dict(STAGES)[name])
+
+    def bounded(name: str) -> Callable[..., Any]:
+        """Stage ``name`` given the run's limits, when it takes them."""
+        fn = stage(name)
+        if not takes_limits(fn):
+            return fn
+        return lambda *a, **k: fn(*a, limits=limits, **k)
 
     start = time.perf_counter()
     seconds: list[tuple[str, float]] = []
@@ -203,13 +228,13 @@ def run(
         "features": lambda: (
             FeatureSet()
             if is_assembly(made["source"]) and "features" not in override
-            else _for_process(stage("features")(made["model"]), options.process)
+            else _for_process(bounded("features")(made["model"]), options.process)
         ),
-        "views": lambda: stage("views")(made["model"], made["features"], options, settings),
+        "views": lambda: bounded("views")(made["model"], made["features"], options, settings),
         "plan": lambda: stage("plan")(
             made["source"], made["model"], made["features"], made["views"], options, settings, fields, limits
         ),
-        "assemble": lambda: stage("assemble")(made["source"], made["plan"], options, settings, fields),
+        "assemble": lambda: bounded("assemble")(made["source"], made["plan"], options, settings, fields),
     }
     for name in names:
         t0 = time.perf_counter()
@@ -220,9 +245,16 @@ def run(
         seconds.append((name, took))
         bound = STAGE_SECONDS.get(name)
         if bound is not None and took > getattr(limits, bound):
-            raise limits.exceeded(bound, f"the {name} stage took longer than a drawing allows")
-        if time.perf_counter() - start > limits.seconds_total:
-            raise limits.exceeded("seconds_total", "the drawing took longer than a drawing allows")
+            allowed = getattr(limits, bound)
+            raise limits.exceeded(
+                bound, f"the {name} stage took {took:.1f} s, longer than the {allowed:g} s a drawing allows"
+            )
+        spent = time.perf_counter() - start
+        if spent > limits.seconds_total:
+            allowed = limits.seconds_total
+            raise limits.exceeded(
+                "seconds_total", f"the drawing took {spent:.1f} s, longer than the {allowed:g} s it may take"
+            )
         if name == until:
             break
     done = getattr(made.get("plan"), "done", None)
@@ -256,11 +288,22 @@ def make_drawing(
     options: DrawingOptions | None = None,
     fields: Mapping[str, str] | None = None,
     settings: Any = None,
-    limits: DrawingLimits = DEFAULT_LIMITS,
+    limits: DrawingLimits | None = None,
 ) -> Any:
-    """A PRELIMINARY drawing of ``part`` (14). Until every stage is built this raises
-    ``not_implemented`` with rule ``stage_missing`` and the first missing stage."""
+    """A PRELIMINARY drawing of ``part`` (14), within ``limits`` (by default those
+    ``settings`` give). Until every stage is built this raises ``not_implemented`` with
+    rule ``stage_missing`` and the first missing stage."""
     return run(part, options=options, fields=fields, settings=settings, limits=limits).drawing
 
 
-__all__ = ["ENTRY_POINTS", "STAGES", "Run", "available", "make_drawing", "resolve", "run", "stage_missing"]
+__all__ = [
+    "ENTRY_POINTS",
+    "STAGES",
+    "Run",
+    "available",
+    "make_drawing",
+    "resolve",
+    "run",
+    "stage_missing",
+    "takes_limits",
+]

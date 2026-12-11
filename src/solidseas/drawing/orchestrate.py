@@ -146,8 +146,11 @@ def run(
             except UnsupportedOperationError:
                 make_views = None
         if moved and make_views is not None:
+            from .pipeline import takes_limits
+
             options = replace(options, front=choice.front, turn=choice.turn)
-            views = tuple(make_views(model, features, options, settings))
+            more = {"limits": limits} if takes_limits(make_views) else {}
+            views = tuple(make_views(model, features, options, settings, **more))
             ctx = replace(ctx, views=views, options=options, ids=ctx.ids)
     reused = planned is not None
     full = None  # every requirement, which a key-dimensions plan keeps from

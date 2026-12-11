@@ -80,8 +80,9 @@ _LAYOUT_ONLY = ("sheet", "scale")
 @dataclass
 class Live:
     """What laying a drawing out again needs, kept beside it in this process: the
-    run's source, model, features and views, and the last plan made for it with the
-    choices it was made from (``key``)."""
+    run's source, model, features and views, the last plan made for it with the
+    choices it was made from (``key``), and the limits the run kept to, which laying it
+    out again keeps to as well."""
 
     source: Any
     model: Any
@@ -90,6 +91,7 @@ class Live:
     view_key: Any = None
     planned: Any = None
     key: Any = None
+    limits: DrawingLimits = DEFAULT_LIMITS
 
 
 _LIVE: OrderedDict[str, Live] = OrderedDict()
@@ -166,7 +168,7 @@ def adopt(
     here, from the same plan, within the run's ``limits``. The sheet is the drawing's
     own from then on, so the plan stage's word on why it took a larger sheet is kept on
     the drawing (``larger_sheet``)."""
-    live = Live(source, model, features, tuple(done.views), _view_key(drawing.options))
+    live = Live(source, model, features, tuple(done.views), _view_key(drawing.options), limits=limits)
     live.planned, live.key = done.raw or done.planned, _plan_key(drawing)
     _keep(drawing.id, live)
     larger = getattr(done.result, "larger", None)
@@ -241,7 +243,7 @@ def attach(
         stages={"source": lambda *_a, **_k: src},
         until="views",
     )
-    live = Live(src, run.model, run.features, tuple(run.views), _view_key(drawing.options))
+    live = Live(src, run.model, run.features, tuple(run.views), _view_key(drawing.options), limits=limits)
     _keep(drawing.id, live)
     return live
 
@@ -500,19 +502,25 @@ def _apply(drawing: types.Drawing, planned: Any) -> tuple[Any, list[DimensionRec
     return Planned(new_plan, new_detail), records
 
 
-def relayout(
-    drawing: types.Drawing, *, limits: DrawingLimits = DEFAULT_LIMITS
-) -> tuple[types.Drawing, tuple]:
+def relayout(drawing: types.Drawing, *, limits: DrawingLimits | None = None) -> tuple[types.Drawing, tuple]:
     """``drawing`` laid out again from its model with its records applied (see the
     module notes), its invalidated signatures cleared, and its checks. Every operation
     ends here; the viewer calls it after Use Current Drawing Settings. Why a larger
     sheet was taken (the drawing's ``larger_sheet``) is the layout's word on an automatic
-    sheet, and is kept while the drawing's sheet stays the one it was said of."""
+    sheet, and is kept while the drawing's sheet stays the one it was said of. ``limits``
+    default to those of the run kept beside the drawing (:class:`Live`), so an edit of
+    a drawing made with raised limits keeps to them."""
     from . import orchestrate
     from .pipeline import STAGES, resolve
 
     _check(drawing)
     live = _need(drawing)
+    if limits is None:
+        limits = live.limits
+    elif not isinstance(limits, DrawingLimits):
+        raise InvalidArgumentError("limits must be DrawingLimits", detail={"parameter": "limits"})
+    else:
+        live.limits = limits
     settings = _settings(drawing)
     if live.view_key != _view_key(drawing.options):
         make_views = resolve("views", dict(STAGES)["views"])
@@ -611,6 +619,7 @@ def checks(drawing: types.Drawing, *, at_release: bool = False) -> tuple:
         drawing.options,
         _settings(drawing),
         _title(drawing),
+        live.limits,
         ids=tuple(f.id for f in drawing.features),
         decisions=_decisions(drawing),
         named=_named(drawing),

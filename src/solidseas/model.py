@@ -322,7 +322,7 @@ ERROR_CODES: dict[str, ErrorCode] = _codes(
 )
 
 # The only keys `detail` may carry: structured facts that are safe on every surface.
-DETAIL_KEYS = ("stream", "parameter", "rule", "component_index", "limit", "value", "usage")
+DETAIL_KEYS = ("stream", "parameter", "rule", "component_index", "limit", "value", "usage", "remedy")
 
 # Where a code covers cases a client would read differently, the message of a few rules
 # (detail["rule"]) says which case it is; every other error has its code's message.

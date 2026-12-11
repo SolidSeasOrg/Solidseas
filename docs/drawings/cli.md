@@ -27,6 +27,22 @@ read, and never writes a part. The examples use the fictional part
 (`docs/API.md` 3.24), or the file `--settings FILE` names, which must exist. The
 command line never writes Drawing Settings.
 
+Every action but `settings` keeps to the limits of `docs/DRAWINGS.md` 17.1: those
+of Drawing Settings (the `--settings` file's, or the user's own), then those of
+`--limits FILE`, then the switches below, a switch winning over the file and the
+file over Drawing Settings.
+
+| Option | Meaning |
+|---|---|
+| `--limits FILE` | a JSON object of limit names to numbers, such as `{"bodies": 512, "seconds_total": 900}`, at most 16 KiB; each name is a bound of 17.1 and each number at most its ceiling. An unknown name is a usage error with `detail.rule` `unknown_limit` and the names as `detail.value` |
+| `--max-bodies N` | the most bodies drawn (default 64, at most 1,024) |
+| `--max-instances N` | the most part instances of an assembly read (default 1,000, at most 10,000) |
+| `--max-seconds N` | the most seconds for the drawing (default 150, at most 3,600). Each stage whose seconds are still at their default gets the same share of N as of 150 s, at most its own ceiling: `--max-seconds 600` gives the views 360 s. A stage's seconds set in Drawing Settings or the file are kept |
+
+```text
+solidseas drawing new frame.SLDASM --out D:\Drawings --detail simplified --max-bodies 512 --max-seconds 900
+```
+
 ### `new`
 
 ```text
@@ -62,6 +78,7 @@ those of the table in 14:
 | `--balloon-style each\|leaders` | those lines' balloons: one on each instance (`each`), or one in each view with the quantity (`8X`) and a leader to each instance (`leaders`). Default: Drawing Settings', `each` unless changed |
 | `--item-numbers FILE` | a CSV lookup of the company's item numbers (columns File Name or Part Number, Item Number, and optionally Description) for an assembly's parts list; a bad file is refused naming its row. Default: the file Drawing Settings name |
 | `--settings FILE` | Drawing Settings to use instead of the user's |
+| `--limits FILE`, `--max-bodies N`, `--max-instances N`, `--max-seconds N` | the limits the drawing keeps to (above) |
 | `--out DIR` | the folder to write in; it must exist |
 | `--pdf`, `--dxf` | also write the PRELIMINARY exports |
 | `--allow-source-dir` | allow `--out` to be the part's folder or below it |
@@ -228,7 +245,7 @@ The builders are `model.build_drawing_result` and its parts
 | Code | Class | Base (what was raised before) | Exit | When |
 |---|---|---|---|---|
 | `drawing_invalid` | `DrawingInvalidError` | `InvalidArgumentError` | 1 | a `.ssdrw` refused whole (17.2): not a SolidSeas drawing, not strict JSON, a newer schema, ids or values outside their bounds; `document.DrawingFileError` derives from it and keeps `detail.rule` `drawing_invalid` with `detail.value` naming the check |
-| `drawing_too_complex` | `DrawingTooComplexError` | `SldLimitError` | 1 | a bound of `DrawingLimits` passed (`DrawingLimits.exceeded`): too many faces, edges or bodies before tessellating, a stage over its seconds, a file over its size; `detail.limit` names the bound |
+| `drawing_too_complex` | `DrawingTooComplexError` | `SldLimitError` | 1 | a bound of `DrawingLimits` passed (`DrawingLimits.exceeded`): too many faces, edges or bodies before tessellating, a stage over its seconds, a file over its size; `detail.limit` names the bound and `detail.remedy` what to do: the setting and switch that raise it, with its ceiling, or for a sheet or file too large, another `--sheet`, fewer `--views`, `--detail simplified` or `--exclude` |
 | `model_not_found` | `ModelNotFoundError` | `InvalidArgumentError` | 1 | `regenerate` found no model whose hash is the drawing's (`detail.rule` `model_not_found`) |
 | `drawing_released` | `DrawingReleasedError` | `InvalidArgumentError` | 3 | a change asked of a RELEASED drawing (`release.require_editable`, `detail.rule` `drawing_released`) |
 

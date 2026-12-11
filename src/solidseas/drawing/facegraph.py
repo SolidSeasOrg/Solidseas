@@ -321,7 +321,7 @@ def _chosen(transmits: Sequence[XtTransmit], body_types) -> list[tuple[int, Topo
 def _check_counts(counts: dict[str, int], limits: DrawingLimits) -> None:
     for name in ("bodies", "faces", "edges"):
         if counts[name] > getattr(limits, name):
-            raise limits.exceeded(name, limits.refuse(**{name: counts[name]}) or name)
+            raise limits.too_many(name, counts[name])
 
 
 def from_transmit(

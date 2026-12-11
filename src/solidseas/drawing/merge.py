@@ -48,7 +48,7 @@ from ..errors import InvalidArgumentError, ModelNotFoundError
 from . import document, match, release, types
 from . import settings as settings_mod
 from .assembly import same_file
-from .limits import DEFAULT_LIMITS, DrawingLimits
+from .limits import DrawingLimits
 
 GEOMETRY_UNCHANGED = "model file changed, geometry unchanged"
 MODEL_UNCHANGED = "the model is unchanged"
@@ -445,7 +445,7 @@ def regenerate(
     new: types.Drawing | None = None,
     drawing_path: str | os.PathLike | None = None,
     catalog: Any = None,
-    limits: DrawingLimits = DEFAULT_LIMITS,
+    limits: DrawingLimits | None = None,
     revision: str | None = None,
     revision_zones: Iterable[str] = (),
     drawn_by: str | None = None,
@@ -463,11 +463,16 @@ def regenerate(
     started first (``release.start_revision`` with ``revision`` as the description,
     ``revision_zones``, ``drawn_by`` and ``today``) and laid out with the model as
     found, so a released drawing whose model changed can be revised in one step (the
-    sheet of the revision is never left unstamped)."""
+    sheet of the revision is never left unstamped). ``limits`` default to those of the
+    drawing's settings snapshot (:func:`.settings.drawing_limits`)."""
     from . import locate, pipeline
     from .source import DrawingSource, open_source
 
     _check(drawing, "drawing")
+    if limits is None:
+        limits = settings_mod.drawing_limits(_settings(drawing))
+    if not isinstance(limits, DrawingLimits):
+        raise InvalidArgumentError("limits must be DrawingLimits", detail={"parameter": "limits"})
     opened = revision is not None
     if opened:
         drawing = release.start_revision(drawing, revision, revision_zones, drawn_by=drawn_by, today=today)

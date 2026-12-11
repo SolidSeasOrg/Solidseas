@@ -84,7 +84,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from solidseas.drawing.limits import DEFAULT_LIMITS, DrawingLimits
+from solidseas.drawing.limits import DEFAULT_LIMITS, SMALLER_DRAWING, DrawingLimits
 from solidseas.errors import InvalidArgumentError, SolidSeasError
 
 from .meshproc import _start
@@ -1569,7 +1569,9 @@ def _drawing_text(drawing: Any, limits: DrawingLimits) -> str:
         )
     data = bytes(drawing)
     if len(data) > limits.drawing_bytes:
-        raise limits.exceeded("drawing_bytes", "the drawing is larger than a drawing file holds")
+        raise limits.exceeded(
+            "drawing_bytes", "the drawing is larger than a drawing file holds", remedy=SMALLER_DRAWING
+        )
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
@@ -1646,6 +1648,22 @@ class DrawingWorker:
         _WORKERS.add(self)
 
     # -- the UI thread -----------------------------------------------------------------
+    def set_limits(self, limits: DrawingLimits) -> None:
+        """Hold the requests from the next one to ``limits`` (Drawing Settings were saved
+        with other limits). An idle child started with another memory limit is ended, so
+        the next request starts one with the new limit; a child at work keeps its own
+        until it is next started."""
+        if not isinstance(limits, DrawingLimits):
+            raise InvalidArgumentError("limits must be DrawingLimits", detail={"parameter": "limits"})
+        with self._lock:
+            self.limits = limits
+            self.time_limit = time_limit(limits, self.margin)
+            memory = memory_limit(limits)
+            if memory != self.memory:
+                self.memory = memory
+                if self._token is None:
+                    self._drop_locked()
+
     def cancel(self) -> bool:
         """End the request in progress at once, by ending the child; whether one was in
         progress. The request raises :class:`ProcessStopped` with reason ``cancelled``,
@@ -2015,7 +2033,7 @@ class DrawingWorker:
             if header.get("too_large") is True:
                 with self._lock:
                     self._drop_locked()
-                raise ProcessStopped("too_large", detail=self._memory_detail())
+                raise self._too_large()
             self._checked(lambda: _raise_error(header.get("error")))
         return header["result"], frames, extra
 
@@ -2035,17 +2053,26 @@ class DrawingWorker:
                 reason = "stopped"
             self._drop_locked()
         if reason == "timeout":
-            raise ProcessStopped(
-                "timeout",
-                f"The drawing process did not finish within {self.time_limit:g} seconds and was ended.",
-                detail={"limit": "seconds_total", "value": int(math.ceil(self.time_limit))},
-            ) from None
+            detail = {"limit": "seconds_total", "value": int(math.ceil(self.time_limit))}
+            words = f"The drawing process did not finish within {self.time_limit:g} seconds and was ended."
+            remedy = self.limits.remedy("seconds_total")
+            if remedy:
+                detail["remedy"] = remedy
+                words = f"{words[:-1]}; {remedy}."
+            raise ProcessStopped("timeout", words, detail=detail) from None
         if reason == "too_large":
-            raise ProcessStopped("too_large", detail=self._memory_detail()) from None
+            raise self._too_large() from None
         raise ProcessStopped(reason) from None
 
-    def _memory_detail(self) -> dict[str, Any]:
-        return {"limit": "child_memory_mb", "value": self.memory >> 20}
+    def _too_large(self) -> ProcessStopped:
+        """The child went past its memory limit: what raises the limit, if it can be."""
+        detail: dict[str, Any] = {"limit": "child_memory_mb", "value": self.memory >> 20}
+        words = REASONS["too_large"][1]
+        remedy = self.limits.remedy("child_memory_mb")
+        if remedy:
+            detail["remedy"] = remedy
+            words = f"{words[:-1]}; {remedy}."
+        return ProcessStopped("too_large", words, detail=detail)
 
     def _launch(self) -> None:
         """Start a child and wait until it says it is ready (it has taken its end of the

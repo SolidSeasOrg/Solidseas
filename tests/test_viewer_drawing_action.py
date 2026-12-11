@@ -89,6 +89,9 @@ class Worker:
         self.limits = limits
         self.closed = False
 
+    def set_limits(self, limits) -> None:
+        self.limits = limits
+
     def close(self) -> None:
         self.closed = True
 
@@ -581,6 +584,21 @@ def test_the_wizard_hands_the_drawing_it_wrote_to_the_editor(viewer, models, tmp
     wizard.drawing_written.emit(path, True)
     assert len(v.editors) == 1 and editor.raised == 1
     assert len(v.workers) == 1  # one drawing process for the window
+
+
+def test_the_drawing_process_keeps_to_the_limits_drawing_settings_set(viewer):
+    from solidseas.drawing import settings as drawing_settings
+
+    v = viewer()
+    c = v.controller
+    settings, _problems = c.load_settings()
+    raised = drawing_settings.with_value(settings, "limits", "bodies", 512)
+    worker = c.ensure_worker(raised)
+    assert worker.limits.bodies == 512 and len(v.workers) == 1
+    longer = drawing_settings.with_value(raised, "limits", "seconds_total", 900.0)
+    assert c.ensure_worker(longer) is worker and len(v.workers) == 1
+    assert (worker.limits.bodies, worker.limits.seconds_total) == (512, 900.0)
+    assert c.ensure_worker() is worker and worker.limits.seconds_total == 900.0, "no settings, no change"
 
 
 def test_open_drawing_opens_a_drawing_in_the_editor_once(viewer, tmp_path):

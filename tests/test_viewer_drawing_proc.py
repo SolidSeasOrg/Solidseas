@@ -234,7 +234,10 @@ def test_a_part_over_the_bounds_is_refused_on_page_one():
     worker = DrawingWorker(DrawingLimits(faces=5))
     try:
         p = worker.probe(fixture_path("o11_curved.SLDPRT"))
-        assert p.refused == "the part has 12 faces, more than the 5 a drawing takes"
+        assert p.refused == (
+            "the part has 12 faces, more than the 5 a drawing takes; "
+            "raise faces (at most 200,000) in Drawing Settings > Limits or with --limits"
+        )
         assert p.refused_code == "drawing_too_complex" and p.refused_rule == "faces"
         assert p.size_m is not None  # read all the same, from the topology alone
         with pytest.raises(DrawingTooComplexError) as info:  # and the library refuses it too
@@ -513,6 +516,25 @@ def test_a_cancel_during_a_make_ends_the_child(place):
     assert "start" in again.seconds and again.seconds["wall"] >= again.seconds["start"]
 
 
+def test_new_limits_hold_from_the_next_request():
+    worker = DrawingWorker()
+    try:
+        worker.set_limits(DrawingLimits(seconds_total=300.0))
+        assert worker.limits.seconds_total == 300.0
+        assert worker.time_limit == drawingproc.time_limit(worker.limits, worker.margin)
+        worker.warm()
+        assert worker.running
+        worker.set_limits(DrawingLimits(seconds_total=300.0, bodies=512))
+        assert worker.running, "the same memory limit keeps the child"
+        worker.set_limits(DrawingLimits(child_memory_mb=4096))
+        assert worker.memory == drawingproc.memory_limit(worker.limits)
+        assert not worker.running, "an idle child started with another memory limit is ended"
+        with pytest.raises(InvalidArgumentError):
+            worker.set_limits({"bodies": 512})
+    finally:
+        worker.close()
+
+
 def test_a_request_past_the_time_limit_ends_the_child(place):
     worker = DrawingWorker(DrawingLimits(seconds_total=0.001), margin=0.0)
     try:
@@ -525,7 +547,10 @@ def test_a_request_past_the_time_limit_ends_the_child(place):
             worker.make(place.part("plate.SLDPRT"))
         if isinstance(info.value, ProcessStopped):
             assert info.value.reason == "timeout" and info.value.code == "timeout"
-            assert info.value.detail == {"limit": "seconds_total", "value": 1}
+            remedy = DrawingLimits().remedy("seconds_total")
+            assert remedy.startswith("raise seconds_total (at most 3,600 s) in Drawing Settings > Limits")
+            assert info.value.detail == {"limit": "seconds_total", "value": 1, "remedy": remedy}
+            assert str(info.value).endswith(f"; {remedy}.")
             assert not worker.running
         else:
             assert (
@@ -549,7 +574,8 @@ def test_the_drawing_process_is_held_to_its_memory_limit(place):  # pragma: no c
         with pytest.raises(ProcessStopped) as info:
             worker.make(place.part("plate.SLDPRT"))
         assert info.value.reason == "too_large" and worker.contained
-        assert info.value.detail == {"limit": "child_memory_mb", "value": 24}
+        remedy = "raise child_memory_mb (at most 65,536 MB) in Drawing Settings > Limits"
+        assert info.value.detail == {"limit": "child_memory_mb", "value": 24, "remedy": remedy}
     finally:
         worker.close()
 

@@ -192,6 +192,19 @@ use. Millimetre General Tolerance is shown greyed out: millimetre drawings use
 the millimetre block for now, and an ISO 2768 class will be offered there once
 drawings apply it.
 
+**Limits** holds the most a drawing made on this computer may hold and the time
+each stage may take: bodies (64 as it comes), component instances, faces,
+edges, triangles, hidden line tests, requirements, dimensions, views, sheets,
+the balloons an assembly drawing may add on every instance (500),
+the seconds for reading, the model, features, views, planning and layout, the
+seconds in all (150), and the memory the drawing process may use. Each stops at
+a ceiling, which its help text gives (1,024 bodies, 3,600 seconds in all). A
+model over a limit is refused with a message that names the limit to raise and
+its ceiling; raise it here and make the drawing again. A drawing whose sheet
+holds more than a drawing file can is refused with what makes it smaller:
+another sheet size, fewer views, the Simplified detail level or components left
+out.
+
 ## From the command line
 
 ```bash
@@ -200,4 +213,11 @@ solidseas drawing new bracket.SLDPRT --out DIR --pdf --dxf
 
 makes the same drawing from the command line ([cli.md](../drawings/cli.md)).
 The drawing work runs in a process of its own, so the window keeps answering
-while a large part is drawn.
+while a large part is drawn. The command line keeps to the limits of Drawing
+Settings, and raises them for one drawing with `--max-bodies N`,
+`--max-instances N`, `--max-seconds N` or a `--limits FILE` of limit names and
+numbers:
+
+```bash
+solidseas drawing new frame.SLDASM --out DIR --max-bodies 512 --max-seconds 900
+```
