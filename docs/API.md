@@ -4841,7 +4841,10 @@ None takes the process's default), `units` (`part`, `in`, `mm`), `views`
 (`auto` or names), `front` and `turn`, `hidden`, `tangent`, `sheet` (`auto`, `A`
 to `E`), `scale` (`auto` or `(sheet, model)` such as `(1, 2)`), `arrangement`
 (`(("v-1/x", "ordinate"),)`), `bodies`, `quality` (`normal`, `draft`, `fine`),
-`configuration`.
+`configuration`; for an assembly, `exclude` and `simplify` (tuples of name
+patterns such as `("*REF*",)`: the components left out, and the sub-assemblies
+drawn as one box each) and `show_hidden` (draw what the model hides), described
+in `docs/drawings/assemblies.md`.
 
 **`DrawingLimits`** holds every bound of `docs/DRAWINGS.md` 17.1 (faces 50,000,
 edges 150,000, triangles 400,000, 150 s in all, and the rest). A caller may
@@ -4867,7 +4870,8 @@ user's answer. The groups are those of `docs/DRAWINGS.md` 7.2: `company`,
 default), `email` and `limits`.
 
 **The source** (`solidseas.drawing.source.open_source(path_or_document, *,
-configuration=None, bodies=None, units=None, title_names=(), limits)`): reads a
+configuration=None, bodies=None, units=None, title_names=(), limits, exclude=(),
+simplify=(), show_hidden=False)`): reads a
 SOLIDWORKS part or assembly read-only, or a part in a STEP, Parasolid or Alibre
 Design file (`MODEL_FORMATS`; a path, or a `ModelDocument` already open), whose
 bodies its reader hands over as Parasolid transmits. Such a part has no

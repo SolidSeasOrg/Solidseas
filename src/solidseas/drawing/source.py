@@ -228,12 +228,12 @@ def _sizes(topo: Topology, geom: Geometry, edges) -> list[float]:
     return out
 
 
-def _body_records(all_bodies, bodies: tuple[str, ...] | None):
+def _body_records(all_bodies, bodies: tuple[str, ...] | None, show_hidden: bool = False):
     """``(records, signatures, sizes)`` of a part's bodies: each body's record (its face
     count, whether it is drawn and whether SOLIDWORKS hides it), every face's signature
     for the geometry digest, and the sizes a unit is guessed from. ``bodies`` names the
-    bodies to draw (None: every solid body that is not hidden); a name the part does
-    not have is refused."""
+    bodies to draw (None: every solid body that is not hidden, or with ``show_hidden``
+    every solid body); a name the part does not have is refused."""
     from ..tessellate import shown_bodies
 
     shown, _hidden = shown_bodies(all_bodies)
@@ -258,7 +258,8 @@ def _body_records(all_bodies, bodies: tuple[str, ...] | None):
                 signatures.append(_face_signature(topo, geom, face, snode, edges, keys.DIGEST_TOLERANCE))
                 sizes.extend(_sizes(topo, geom, edges))
         hidden = id(b) not in shown_ids
-        selected = (b.name in bodies) if bodies is not None else (b.body_type == "solid" and not hidden)
+        shown = show_hidden or not hidden
+        selected = (b.name in bodies) if bodies is not None else (b.body_type == "solid" and shown)
         records.append(SourceBody(b.name, b.body_type or "unknown", count, selected, hidden))
     return records, signatures, sizes
 
@@ -293,13 +294,19 @@ def open_source(
     units: str | None = None,
     title_names: tuple[str, ...] = (),
     limits: DrawingLimits = DEFAULT_LIMITS,
+    exclude: tuple[str, ...] = (),
+    simplify: tuple[str, ...] = (),
+    show_hidden: bool = False,
 ) -> DrawingSource:
     """Read a part or a SOLIDWORKS assembly for a drawing (6.2): a path, an open
     SOLIDWORKS ``Document`` or an open model document of :data:`MODEL_FORMATS`.
     ``bodies`` names the bodies to draw (None: every solid body SOLIDWORKS shows; an
     assembly's instances by id); ``units`` (``in`` or ``mm``) is the user's choice and
     overrides what the part states; ``title_names`` are the property names the title
-    block reads, which the properties digest covers."""
+    block reads, which the properties digest covers. ``exclude`` and ``simplify`` name
+    an assembly's components to leave out and its sub-assemblies to draw as one box
+    each (:mod:`.shown`); a part has none. ``show_hidden`` draws what the model hides:
+    an assembly's hidden components, and the bodies a SOLIDWORKS part hides."""
     from ..formats import registry
     from ..formats.base import ModelDocument, open_model
     from ..formats.solidworks import open_document
@@ -309,6 +316,7 @@ def open_source(
     if units not in (None, "in", "mm"):
         raise InvalidArgumentError("units must be 'in', 'mm' or None", detail={"parameter": "units"})
     kw = {"configuration": configuration, "bodies": bodies, "units": units, "title_names": title_names}
+    chosen = {"exclude": tuple(exclude), "simplify": tuple(simplify), "show_hidden": bool(show_hidden)}
     own = False
     if isinstance(path_or_document, (str, os.PathLike)):
         path = os.fspath(path_or_document)
@@ -318,7 +326,7 @@ def open_source(
                 "drawing", "a drawing is made from a part or an assembly; this is a drawing", ext[1:]
             )
         if ext in SOLIDWORKS_ASSEMBLIES:
-            return open_assembly(path, limits=limits, **kw)
+            return open_assembly(path, limits=limits, **kw, **chosen)
         if ext in SOLIDWORKS_PARTS:
             doc = open_document(path)
         else:
@@ -337,7 +345,7 @@ def open_source(
             return _model_source(doc, path, limits=limits, **kw)
         doc_type = doc.doc_type
         if doc_type == "assembly":
-            return open_assembly(doc, limits=limits, **kw)
+            return open_assembly(doc, limits=limits, **kw, **chosen)
         if doc_type == "drawing":
             raise _refuse(
                 "drawing", "a drawing is made from a part or an assembly; this is a drawing", doc_type
@@ -347,7 +355,7 @@ def open_source(
         warnings = [str(w) for w in doc.warnings]
         cfg_name, all_bodies, body_warnings, _n = bodies_of(doc, configuration)
         warnings += [str(w) for w in body_warnings]
-        records, signatures, sizes = _body_records(all_bodies, bodies)
+        records, signatures, sizes = _body_records(all_bodies, bodies, chosen["show_hidden"])
         stated_raw = (doc.units or {}).get("length") if isinstance(doc.units, dict) else None
         stated = LENGTH_UNITS.get(stated_raw) if isinstance(stated_raw, str) else None
         unit_info = _unit_info(units, stated, sizes)

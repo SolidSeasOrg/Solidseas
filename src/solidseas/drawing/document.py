@@ -145,6 +145,9 @@ OPTION_KEYS = (
     "balloons",
     "mode",
     "view_sheets",
+    "exclude",
+    "simplify",
+    "show_hidden",
 )
 DIMENSION_KEYS = (
     "key",
@@ -387,6 +390,14 @@ def _options_out(o: DrawingOptions, settings: Any) -> dict:
         out["mode"] = o.mode
     if o.view_sheets:  # likewise: the views put on a sheet after the first, {view: sheet}
         out["view_sheets"] = {view: number for view, number in o.view_sheets}
+    # likewise: an assembly's components left out and sub-assemblies drawn as one box, by
+    # name pattern, and whether what the model hides is drawn
+    if o.exclude:
+        out["exclude"] = list(o.exclude)
+    if o.simplify:
+        out["simplify"] = list(o.simplify)
+    if o.show_hidden:
+        out["show_hidden"] = True
     return out
 
 
@@ -1100,6 +1111,11 @@ class _Reader:
         if "view_sheets" in raw:
             v = raw["view_sheets"]
             found["view_sheets"] = tuple(v.items()) if isinstance(v, dict) else v
+        for k in ("exclude", "simplify"):
+            if k in raw:
+                found[k] = seq(raw[k])
+        if "show_hidden" in raw:
+            found["show_hidden"] = raw["show_hidden"]
         if "balloons" in raw:
             b = raw["balloons"]
             if isinstance(b, dict) and all(isinstance(v, list) and len(v) == 2 for v in b.values()):

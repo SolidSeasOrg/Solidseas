@@ -24,6 +24,12 @@ for its configuration, a placement that scales or shears) is left out and said i
 the warnings; when none can be drawn the assembly is refused with
 ``not_implemented``, rule ``no_instances``. An instance excluded from the bill of
 materials is drawn and gets no balloon.
+
+What the model hides is left out unless ``show_hidden`` says to draw it; the
+components ``exclude`` names are left out unread, and each sub-assembly ``simplify``
+names is drawn as one box (:mod:`.shown`). None of these is drawn, ballooned or
+listed as it was: the parts list loses their lines and is numbered again, and a box
+keeps its sub-assembly's line.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ from typing import Any
 from ..errors import InvalidArgumentError, SolidSeasError, UnsupportedOperationError
 from . import keys, numbers
 from .limits import DEFAULT_LIMITS, DrawingLimits
-from .types import BomLine, DrawingOptions
+from .types import BomLine, DrawingOptions, check_patterns
 
 FORMAT = "sldasm"
 BOM_TYPE = "top"  # SOLIDWORKS' own default for a new BOM table
@@ -97,6 +103,8 @@ class AssemblyContents:
     bom_complete: bool = True
     # every type's BOM (solidseas.bom.Bom by type), for a parts list the BOM editor set
     boms: tuple[tuple[str, Any], ...] = ()
+    # the sub-assemblies drawn as one box each: (instance id, where the box came from)
+    simplified: tuple[tuple[str, str], ...] = ()
 
     def bom_of(self, bom_type: str) -> Any:
         """The :class:`~solidseas.bom.Bom` of ``bom_type``, None when it was not built."""
@@ -225,9 +233,12 @@ class _Part:
         self.sizes: list[float] = []
         self.why: str | None = None
         self.warnings: list[str] = []
+        self.hidden = 0  # its bodies SOLIDWORKS hides, left out
 
 
-def _read_part(doc: Any, path: str | None, nested: tuple[str, ...], configuration: str | None) -> _Part:
+def _read_part(
+    doc: Any, path: str | None, nested: tuple[str, ...], configuration: str | None, show_hidden: bool = False
+) -> _Part:
     from ..formats.solidworks import open_document
     from ..tessellate import bodies_of, shown_bodies
     from ..tessellate.surfaces import Geometry
@@ -254,10 +265,15 @@ def _read_part(doc: Any, path: str | None, nested: tuple[str, ...], configuratio
             cfg_name, bodies, warnings, _n = bodies_of(part, configuration)
             out.configuration = cfg_name
             out.warnings = [str(w) for w in warnings if getattr(w, "code", "") != "no_stored_bodies"]
-            shown, _hidden = shown_bodies(bodies)
+            shown, hidden = (bodies, 0) if show_hidden else shown_bodies(bodies)
             out.bodies = [b for b in shown if b.body_type == "solid"]
+            out.hidden = sum(1 for b in bodies if b.body_type == "solid") - len(out.bodies)
             if not out.bodies:
-                out.why = f"its part stores no solid body for configuration {cfg_name!r}"
+                out.why = (
+                    "every solid body of its part is hidden"
+                    if hidden and out.hidden
+                    else f"its part stores no solid body for configuration {cfg_name!r}"
+                )
                 return out
             signatures: list[str] = []
             for b in out.bodies:
@@ -280,6 +296,158 @@ def _read_part(doc: Any, path: str | None, nested: tuple[str, ...], configuratio
         out.why = f"its part could not be read: {exc}"
     except OSError as exc:
         out.why = f"its part could not be read: {exc.strerror or exc}"
+    return out
+
+
+STORED_BOX = "the box its assembly stores of it"
+MESH_BOX = "the box round its parts' display meshes, its assembly storing none"
+
+
+class _Choice:
+    """Which components a drawing leaves out and which sub-assemblies it draws as one box
+    (:mod:`.shown`): asked of each instance as the assembly is read
+    (:meth:`leave_out`), then the boxes made and the bills of materials trimmed."""
+
+    def __init__(self, exclude: tuple[str, ...], simplify: tuple[str, ...]) -> None:
+        self.exclude, self.simplify = exclude, simplify
+        self.boxed: dict[str, Any] = {}  # simplified from the box the assembly stores: id -> info
+        self.measured: dict[str, Any] = {}  # simplified, no box stored: from its parts' meshes
+        self.boxes: dict[str, tuple[Any, str]] = {}  # id -> (box in its own axes, how it was found)
+        self.gone: set[str] = set()  # left out on purpose: excluded or hidden
+
+    @property
+    def active(self) -> bool:
+        return bool(self.exclude or self.simplify)
+
+    def leave_out(self, c: Any) -> str | None:
+        from . import shown
+
+        hit = shown.matching(self.exclude, c) if self.exclude else None
+        if hit is not None:
+            return f"it is excluded by the pattern {hit!r}"
+        if c.doc_type != "assembly" or not self.simplify or shown.inside(c.id, self.measured):
+            return None
+        hit = shown.matching(self.simplify, c)
+        if hit is None:
+            return None
+        if shown.usable_box(c.box) and c.placement is not None:
+            self.boxed[c.id] = c
+            return f"it is drawn as one box ({hit!r})"
+        self.measured[c.id] = c  # read as usual, for its parts' boxes
+        return None
+
+    def read(self, g: Any, left_out: list[tuple[str, str]]) -> None:
+        """After the assembly's instances are read: what was left out on purpose, and
+        the box of each simplified sub-assembly its assembly stores none of."""
+        from . import shown
+
+        for s in g.left_out:
+            if s.id in self.boxed:
+                continue
+            self.gone.add(s.id)
+            if not shown.inside(s.id, self.measured):  # one inside a box is not named
+                left_out.append((s.id, s.message))
+        for ident, c in self.boxed.items():
+            self.boxes[ident] = (c.box, STORED_BOX)
+        held: dict[str, list] = {}
+        for inst in g.instances:
+            m = shown.container(inst.id, self.measured)
+            if m is not None:
+                held.setdefault(m, []).append((inst.placement, g.mesh_box(inst.mesh)))
+        for s in g.skipped:  # a part not read still has the box its assembly stores
+            m = shown.container(s.id, self.measured)
+            if m is not None and s.placement is not None and shown.usable_box(s.box):
+                held.setdefault(m, []).append((s.placement, s.box))
+        for ident, c in self.measured.items():
+            box = shown.frame_box(c.placement, held.get(ident, ())) if c.placement is not None else None
+            if shown.usable_box(box):
+                self.boxes[ident] = (box, MESH_BOX)
+            else:
+                left_out.append(
+                    (
+                        ident,
+                        "it is to be drawn as one box, and neither does its assembly store "
+                        "its box nor could any of its parts be read",
+                    )
+                )
+                self.gone.add(ident)
+
+    def holds(self, instance: str) -> bool:
+        """Whether ``instance`` is a part inside a simplified sub-assembly, not drawn itself."""
+        from . import shown
+
+        return shown.inside(instance, self.measured)
+
+    def trim(self, boms: dict | None) -> dict | None:
+        """The bills of materials without what is left out and what simplified
+        sub-assemblies hold (:func:`.shown.trimmed`)."""
+        from . import shown
+
+        if not boms or not (self.gone or self.boxed or self.measured):
+            return boms
+        simplified = {**self.boxed, **self.measured}
+        return {
+            t: shown.trimmed(b, self.gone, simplified, [o for k, o in boms.items() if k != t])
+            for t, b in boms.items()
+        }
+
+    def numbered(self, lines: tuple[BomLine, ...], before: int) -> tuple[BomLine, ...]:
+        """The top-level lines numbered from 1 again when some were taken out."""
+        if len(lines) == before:
+            return lines
+        return tuple(replace(line, item=str(k)) for k, line in enumerate(lines, 1))
+
+    def info(self, ident: str) -> Any:
+        return self.boxed.get(ident) or self.measured.get(ident)
+
+
+def _box_text(box: Any) -> str:
+    q = keys.DIGEST_TOLERANCE
+    return ",".join(str(keys.q(float(v), q)) for v in (*box[0], *box[1]))
+
+
+def _boxes(
+    choice: _Choice,
+    lines: tuple[BomLine, ...],
+    wanted: set[str] | None,
+    seen_names: set[str],
+    records: list,
+    placed: list[PlacedBody],
+    instances: list[AssemblyInstance],
+    signatures: list[str],
+    left_out: list[tuple[str, str]],
+) -> list[tuple[str, str]]:
+    """Each simplified sub-assembly as one solid box in its own axes, placed where the
+    instance is, added to ``records``, ``placed``, ``instances`` and ``signatures`` as a
+    part's bodies are; one body serves every instance with the same box, as a part's
+    bodies serve its instances. Returns (instance id, where its box came from) for each."""
+    from .shown import BOX_BODY, box_body
+    from .source import SourceBody
+
+    made: dict[Any, Any] = {}
+    out = []
+    for ident, (box, how) in choice.boxes.items():
+        c = choice.info(ident)
+        if not _rigid(c.placement):
+            left_out.append((ident, "it is placed scaled or sheared, which a drawing cannot draw"))
+            continue
+        body = made.get(box)
+        if body is None:
+            body = made[box] = box_body(box[0], box[1])
+        name = f"{ident}/{BOX_BODY}"
+        seen_names.update((name, ident))
+        chosen = wanted is None or name in wanted or ident in wanted
+        records.append(SourceBody(name, "solid", 6, chosen))
+        if not chosen:
+            continue
+        instances.append(
+            AssemblyInstance(
+                ident, c.name, c.file_name or "", c.configuration, _item_of(ident, lines), (len(placed),)
+            )
+        )
+        placed.append(PlacedBody(body, name, c.placement, ident))
+        signatures.append(f"{ident}|box:{_box_text(box)}|{_placement_text(c.placement)}")
+        out.append((ident, how))
     return out
 
 
@@ -341,11 +509,17 @@ def open_assembly(
     units: str | None = None,
     title_names: tuple[str, ...] = (),
     limits: DrawingLimits = DEFAULT_LIMITS,
+    exclude: tuple[str, ...] = (),
+    simplify: tuple[str, ...] = (),
+    show_hidden: bool = False,
 ):
     """Read a SOLIDWORKS assembly for a drawing. ``bodies`` names what to draw, by
     instance id or by a body's name in the drawing (None: every instance);
     ``units``, ``title_names`` and ``limits`` as for a part
-    (:func:`~solidseas.drawing.source.open_source`)."""
+    (:func:`~solidseas.drawing.source.open_source`). ``exclude`` and ``simplify`` are
+    name patterns (:mod:`.shown`): the components ``exclude`` names are left out, and
+    the sub-assemblies ``simplify`` names are drawn as one box each; ``show_hidden``
+    draws the components and bodies the model hides."""
     from ..bom import BOM_TYPES, build_boms
     from ..formats.solidworks import open_document
     from ..geometry import display_geometry
@@ -354,6 +528,8 @@ def open_assembly(
 
     if units not in (None, "in", "mm"):
         raise InvalidArgumentError("units must be 'in', 'mm' or None", detail={"parameter": "units"})
+    choice = _Choice(check_patterns(tuple(exclude), "exclude"), check_patterns(tuple(simplify), "simplify"))
+    show_hidden = bool(show_hidden)
     own = False
     if isinstance(path_or_document, (str, os.PathLike)):
         path = os.fspath(path_or_document)
@@ -379,9 +555,12 @@ def open_assembly(
             max_instances=limits.instances,
             max_brep_seconds=limits.seconds_source,
             brep_options={"body_types": ("solid",)},
+            include_hidden=show_hidden,
+            leave_out=choice.leave_out if choice.active else None,
         )
         warnings += [str(w) for w in g.warnings]
         left_out: list[tuple[str, str]] = [(s.id, s.message) for s in g.skipped]
+        choice.read(g, left_out)
         # every type at once (one pass reads the files): a parts list the BOM editor set
         # may be parts only or indented
         boms = build_boms(
@@ -393,8 +572,11 @@ def open_assembly(
             allow_outside_roots=outside,
             max_seconds=limits.seconds_source,
         )
+        read_rows = len(boms[BOM_TYPE].rows) if boms and BOM_TYPE in boms else 0
+        boms = choice.trim(boms)
         bom = boms.get(BOM_TYPE) if boms else None
         lines = tuple(_line_of(r) for r in bom.rows) if bom is not None else ()
+        lines = choice.numbered(lines, read_rows)
         bom_complete = bool(bom is not None and bom.complete)
         if bom is not None:
             warnings += [str(w) for w in bom.warnings]
@@ -408,12 +590,20 @@ def open_assembly(
         wanted = set(bodies) if bodies is not None else None
         seen_names: set[str] = set()
         for inst in g.instances:
+            if choice.holds(inst.id):  # inside a sub-assembly drawn as one box
+                continue
             src = g.meshes[inst.mesh]
             key = (src.path, tuple(src.nested), inst.configuration)
             part = parts.get(key)
             if part is None:
-                part = parts[key] = _read_part(doc, src.path, tuple(src.nested), inst.configuration)
+                part = parts[key] = _read_part(
+                    doc, src.path, tuple(src.nested), inst.configuration, show_hidden
+                )
                 warnings += [f"{inst.name}: {w}" for w in part.warnings]
+                if part.hidden and part.why is None:
+                    n = part.hidden
+                    which = "body is" if n == 1 else "bodies are"
+                    warnings.append(f"{inst.name}: {n} {which} hidden in its part and not drawn")
                 sizes.extend(part.sizes)
             if part.why is not None:
                 left_out.append((inst.id, part.why))
@@ -443,6 +633,9 @@ def open_assembly(
                 )
             )
             signatures.append(f"{inst.id}|{part.digest}|{_placement_text(inst.placement)}")
+        simplified = _boxes(
+            choice, lines, wanted, seen_names, records, placed, instances, signatures, left_out
+        )
         if wanted is not None:
             missing = sorted(wanted - seen_names)
             if missing:
@@ -454,6 +647,9 @@ def open_assembly(
             warnings.append(f"{ident} is not drawn: {why}")
         if len(left_out) > MAX_LEFT_OUT:
             warnings.append(f"{len(left_out) - MAX_LEFT_OUT} more instances are not drawn")
+        warnings += [f"{ident} is drawn as one box: {how}" for ident, how in simplified[:MAX_LEFT_OUT]]
+        if len(simplified) > MAX_LEFT_OUT:
+            warnings.append(f"{len(simplified) - MAX_LEFT_OUT} more sub-assemblies are drawn as one box")
         if not placed:
             reasons = "; ".join(f"{i}: {w}" for i, w in left_out[:3])
             raise UnsupportedOperationError(
@@ -504,6 +700,7 @@ def open_assembly(
                 tuple(left_out),
                 bom_complete,
                 tuple((boms or {}).items()),
+                tuple(simplified),
             ),
         )
     finally:
