@@ -2571,6 +2571,38 @@ def _drawing_options(args: argparse.Namespace):
     )
 
 
+def _parts_list_options(args: argparse.Namespace, options, settings, problems: list[str]):
+    """``options`` with ``--balloon-each``, ``--balloon-style`` and ``--item-numbers``
+    (docs/drawings/assemblies.md). Without ``--item-numbers`` an assembly takes the file
+    Drawing Settings name, and one that cannot be read is said in ``problems``."""
+    from dataclasses import replace
+
+    from .drawing import itemnumbers
+
+    each = tuple(args.balloon_each) if args.balloon_each else None
+    flags = (
+        ("balloon-each", each),
+        ("balloon-style", args.balloon_style),
+        ("item-numbers", args.item_numbers),
+    )
+    given = [flag for flag, value in flags if value is not None]
+    if given and not itemnumbers.is_assembly_path(args.path):
+        raise InvalidArgumentError(
+            f"--{given[0]} is for an assembly's drawing: a part's drawing has no balloons or parts list",
+            detail={"parameter": given[0]},
+        )
+    options = replace(options, balloon_each=each, balloon_style=args.balloon_style)
+    if args.item_numbers is None:
+        options, said = itemnumbers.settings_lookup(options, settings, args.path)
+        problems.extend(said)
+        return options
+    try:
+        numbers = itemnumbers.read_item_numbers(args.item_numbers)
+    except InvalidArgumentError as exc:
+        raise InvalidArgumentError(str(exc), detail={"parameter": "item-numbers"}) from None
+    return replace(options, item_numbers=numbers)
+
+
 def _drawing_settings(path: str | None) -> tuple[Any, list[str], str, bool]:
     """(settings, the fallbacks, the file read, whether it was there): ``--settings FILE``,
     which must exist, or the user's Drawing.json, whose absence gives the defaults."""
@@ -3004,6 +3036,7 @@ def _drawing_new(args: argparse.Namespace) -> int:
     if getattr(args, "detail", None) is None:
         args.detail = settings.defaults.detail
     options = _drawing_options(args)
+    options = _parts_list_options(args, options, settings, problems)
     answers = _thread_answers(args.confirm_threads) if args.confirm_threads else None
     fields = {key: getattr(args, key) for key, _flag in TITLE_FLAGS if getattr(args, key) is not None}
     made = _make(args.path, options, settings, fields, answers=answers, refuse_guess=True)
@@ -4939,6 +4972,29 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help='a JSON object of thread answers such as {"f-3": "M6 x 1", "f-5": null} (drawing check lists '
         "the candidates)",
+    )
+    ap.add_argument(
+        "--balloon-each",
+        metavar="PATTERN",
+        action="append",
+        default=None,
+        help="an assembly's parts list lines to balloon on every instance, such as 9*A* or *SHCS*: "
+        "matched on the file name, part number, description or item number, case ignored (repeat for "
+        "more; default: Drawing Settings')",
+    )
+    ap.add_argument(
+        "--balloon-style",
+        choices=("each", "leaders"),
+        default=None,
+        help="those lines' balloons: one on each instance (each), or one per view with the quantity and "
+        "a leader to each instance (leaders); default: Drawing Settings', each unless changed",
+    )
+    ap.add_argument(
+        "--item-numbers",
+        metavar="FILE",
+        default=None,
+        help="a CSV of item numbers (columns File Name or Part Number, Item Number, and optionally "
+        "Description) for an assembly's parts list; default: the file Drawing Settings name",
     )
     settings_flag(ap)
     ap.add_argument("--out", metavar="DIR", required=True, help="the folder to write in (it must exist)")
