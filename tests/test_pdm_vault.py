@@ -1410,6 +1410,11 @@ def test_a_check_in_index_that_does_not_hold_up_is_made_again(lib, monkeypatch, 
     assert reads == []
 
 
+# Windows looks at each new file the first time it is opened: on a Windows VM most of this
+# test's 85 s went on opening the 10,000 records it had just written, which a vault's
+# records, written an hour apart, never meet. Run beside other tests it needs longer than
+# the suite's five minutes a test.
+@pytest.mark.timeout(900)
 def test_log_and_status_stay_quick_with_10000_check_ins(lib, monkeypatch):
     """Hourly scans write up to 8,760 check-in records a year. Once the index holds them,
     a status (which looks for gone files' removals) and a log read none of them."""
@@ -1445,7 +1450,7 @@ def test_log_and_status_stay_quick_with_10000_check_ins(lib, monkeypatch):
     assert reads == [] and st.counts["gone"] == 1 and st.damaged_checkins == []
     assert [v["note"] for v in log["versions"]] == ["first"]
     assert again < 10  # about 0.1 s on the development VM, against 1.6 s for each before the index
-    assert first < within(60)  # a guard against a hang: 101 s on a hosted Windows runner
+    assert first < within(60)  # a guard against a hang
 
 
 # --------------------------------------------------------------------------- damaged check-in records

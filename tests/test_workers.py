@@ -498,8 +498,31 @@ def test_a_worker_its_own_job_refuses_does_not_run(stand_in_jobs):
     pool_job, own = stand_in_jobs.made
     (pid,) = pool_job.pids
     assert own.closed and own.pids == []
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)  # killed and reaped
+    if WINDOWS:  # os.kill there ends a process rather than looking for it
+        assert not _running_on_windows(pid)
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)  # killed and reaped
+
+
+def _running_on_windows(pid: int) -> bool:
+    """Whether ``pid`` is a process that has not ended: one that ended is still there
+    while a handle to it is open, with its exit code."""
+    import ctypes
+
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+    k32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+    k32.CloseHandle.argtypes = (ctypes.c_void_p,)
+    handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong(0)
+        return bool(k32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(handle)
 
 
 # --------------------------------------------------------------------------- what a job may open

@@ -526,7 +526,9 @@ def test_new_limits_hold_from_the_next_request():
         assert worker.running
         worker.set_limits(DrawingLimits(seconds_total=300.0, bodies=512))
         assert worker.running, "the same memory limit keeps the child"
-        worker.set_limits(DrawingLimits(child_memory_mb=4096))
+        # Below the default: a larger limit is held to half the PC's memory, which on a
+        # 6 GB machine is under the default already, so it would not change.
+        worker.set_limits(DrawingLimits(child_memory_mb=1024))
         assert worker.memory == drawingproc.memory_limit(worker.limits)
         assert not worker.running, "an idle child started with another memory limit is ended"
         with pytest.raises(InvalidArgumentError):

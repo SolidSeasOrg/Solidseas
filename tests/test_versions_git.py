@@ -807,7 +807,9 @@ def test_a_chain_of_deltas_reads_back_and_its_rebuild_has_a_time_budget(tmp_path
         for oid, data in objects:
             assert repo.read_blob(oid, limit=1 << 20) == data
     with _open(git_dir) as repo:
-        repo.object_seconds = 0.0
+        # Spent before the read starts: a budget of 0 can outlast a short chain on Windows,
+        # whose monotonic clock moves in steps of about 16 ms.
+        repo.object_seconds = -1.0
         assert repo.read_blob(objects[0][0], limit=1 << 20) == objects[0][1]
         with pytest.raises(Exception) as err:
             repo.read_blob(objects[-1][0], limit=1 << 20)

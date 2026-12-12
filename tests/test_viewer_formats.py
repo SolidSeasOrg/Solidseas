@@ -960,6 +960,7 @@ if __name__ == "__main__":
 
 
 @needs_qt
+@pytest.mark.timeout(900)  # the self-test may take its 600 s, past the suite's limit a test
 def test_the_formats_self_test_offscreen(tmp_path):
     """Without OpenGL: every format lists, previews and exports (the 3D view is the
     display test below)."""
@@ -991,6 +992,7 @@ def test_the_formats_self_test_offscreen(tmp_path):
 
 
 @needs_qt
+@pytest.mark.timeout(900)  # the self-test may take its 600 s, past the suite's limit a test
 def test_the_formats_self_test_on_the_display(tmp_path):
     """On the real display, with OpenGL: each sample drawn and read back, an assembly's
     instance picked by a click, exploded and hidden (``gl_support.run_self_test``)."""

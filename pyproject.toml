@@ -68,6 +68,7 @@ testpaths = ["tests"]
 pythonpath = ["src", "research"]
 markers = [
     "occt: the opt-in OCCT oracle; skipped unless SOLIDSEAS_OCCT_PYTHON names an interpreter where OCP imports (tests/README.md)",
+    "timeout(seconds): a longer limit than the run's --timeout for one slow test (pytest-timeout)",
 ]
 
 [tool.ruff]

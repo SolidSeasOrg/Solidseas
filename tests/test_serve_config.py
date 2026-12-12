@@ -19,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from serve_support import TOKEN
+from serve_support import TOKEN, wait_for
 from solidseas import cli
 from solidseas.errors import InvalidArgumentError, PathRefusedError
 from solidseas.serve import load_serve_config
 from solidseas.serve import tokens as token_mod
-from support import fixture_path
+from support import fixture_path, within
 
 pytestmark = pytest.mark.usefixtures("outbound_guard")
 WINDOWS = sys.platform == "win32"
@@ -336,9 +336,16 @@ def test_the_service_runs_from_its_file_alone(tmp_path):
         port = json.loads(proc.stdout.readline())["data"]["port"]
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         auth = {"Authorization": f"Bearer {TOKEN}"}
-        conn.request("GET", "/v1/document?root=jobs&path=a.SLDPRT", headers=auth)
-        r = conn.getresponse()
-        assert r.status == 200 and json.loads(r.read())["data"]["doc_type"] == "part"
+        answer: list = []
+
+        def read() -> bool:  # 503 busy while the root's index is being built: asked again
+            conn.request("GET", "/v1/document?root=jobs&path=a.SLDPRT", headers=auth)
+            r = conn.getresponse()
+            answer[:] = [r.status, r.read()]
+            return r.status != 503
+
+        assert wait_for(read, within(30), step=0.2)
+        assert answer[0] == 200 and json.loads(answer[1])["data"]["doc_type"] == "part"
         conn.close()
         proc.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
         assert proc.wait(15) == 0

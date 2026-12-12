@@ -43,11 +43,21 @@ def _cells(rotation, translation) -> str:
     return " ".join(repr(float(v)) for v in [r[j][i] for i in range(3) for j in range(3)] + list(t))
 
 
+def zip_entry(name: str, method: int = zipfile.ZIP_DEFLATED) -> zipfile.ZipInfo:
+    """A member dated 1980-01-01 rather than now, so a package built while the tests are
+    collected is the same bytes in every pytest-xdist worker (a test's id carries them,
+    and workers that collect different ids stop the run)."""
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = method
+    info.external_attr = 0o600 << 16
+    return info
+
+
 def _zip(parts: dict[str, bytes], *, method=zipfile.ZIP_DEFLATED) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=method) as z:
         for name, data in parts.items():
-            z.writestr(name, data)
+            z.writestr(zip_entry(name, method), data)
     return buf.getvalue()
 
 

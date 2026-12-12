@@ -110,7 +110,7 @@ def test_extensions_and_select():
 def _zip(first: str, data: bytes = b"x") -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr(first, data)
+        z.writestr(mw.zip_entry(first, zipfile.ZIP_STORED), data)
     return buf.getvalue()
 
 
@@ -474,7 +474,7 @@ def _zip_bytes(members: dict[str, bytes], method=zipfile.ZIP_DEFLATED) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=method) as z:
         for n, d in members.items():
-            z.writestr(n, d)
+            z.writestr(mw.zip_entry(n, method), d)
     return buf.getvalue()
 
 
