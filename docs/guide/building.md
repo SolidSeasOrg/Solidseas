@@ -173,7 +173,9 @@ stops when the tag and the version differ.
    `## [Unreleased]` in `CHANGELOG.md` to a new section below it,
    `## [X.Y.Z] - YYYY-MM-DD`, and leave `## [Unreleased]` empty above it.
    Commit both files together: the pre-commit hook leaves the version alone in
-   a commit that changes it. Run the checks, build the Python package and run
+   a commit that changes it. When the version is already X.Y.Z, the commit
+   changes only `CHANGELOG.md` and the hook would move the version on, so make
+   it with `git commit --no-verify`. Run the checks, build the Python package and run
    `scripts/smoke-wheel.sh` on it as above.
 2. Build the extension packages from that commit:
    `scripts\build-extensions.ps1 -Venv .venv` (with `-FfmpegFolder`, `-FfmpegSource` and,
