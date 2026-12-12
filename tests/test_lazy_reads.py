@@ -10,7 +10,7 @@ import pytest
 from builders import build_cfb, wrap_zlb
 from solidseas.formats.solidworks import SldFormatError, open_container, open_document
 from solidseas.formats.solidworks import container as container_mod
-from solidseas.formats.solidworks._io import ReadOnlyFile, pread
+from solidseas.formats.solidworks._io import FIRST_READ_BYTES, ReadOnlyFile, pread
 from support import NATIVE, fixture_path
 
 
@@ -71,6 +71,36 @@ def test_read_only_file_returns_whole_reads_from_short_raw_reads():
         pread(f, 90, 20)  # past the end: an error, never a short answer
     f.close()
     assert f.closed
+
+
+class Asked(Trickle):
+    """A raw file that keeps what each read asked for and answers it whole."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.asked: list[int] = []
+
+    def read(self, n=-1):
+        self.asked.append(n)
+        out = self.data[self.pos : self.pos + n] if n >= 0 else self.data[self.pos :]
+        self.pos += len(out)
+        return out
+
+
+def test_a_read_up_to_a_large_limit_asks_for_little_from_a_small_file():
+    """Windows allocates the whole of each raw request, so a read up to a record's 32 MiB
+    limit asks the file for no more than FIRST_READ_BYTES of a 300-byte record, and asks
+    for more only as a larger file fills each request."""
+    small = Asked(b"r" * 300)
+    assert ReadOnlyFile(small).read((32 << 20) + 1) == b"r" * 300
+    assert max(small.asked) <= FIRST_READ_BYTES
+    data = bytes(range(256)) * (12 << 10)  # 3 MiB
+    big = Asked(data)
+    assert ReadOnlyFile(big).read((32 << 20) + 1) == data
+    assert big.asked[0] == FIRST_READ_BYTES and len(big.asked) <= 6
+    assert all(b == 2 * a for a, b in zip(big.asked[:-2], big.asked[1:-1], strict=True))
+    exact = Asked(data)
+    assert ReadOnlyFile(exact).read(len(data)) == data and sum(exact.asked) == len(data)
 
 
 # --------------------------------------------------------------------------- the modern container

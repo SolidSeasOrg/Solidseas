@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Changed
+
+- On Windows, a PDM library reads its records far sooner. Each check-in, snapshot and library record was read with room for the largest record allowed, 32 MiB, and Windows set that much memory aside for every read, about 10 ms a record however small it was. The first status or log of a library with 10,000 check-ins, which reads them all to build its index, spent 107 s on those reads and now spends under 1 s.
+
 ## [0.2.617] - 2026-12-12
 
 ### Added

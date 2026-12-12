@@ -89,6 +89,9 @@ def lock_error(exc: OSError, what: str = "byte range locked by another process")
     return None
 
 
+FIRST_READ_BYTES = 256 << 10  # the most the first raw read of ReadOnlyFile.read asks for
+
+
 class ReadOnlyFile:
     """An unbuffered, read-only file whose ``read(n)`` returns ``n`` bytes unless the
     file ends first (a raw read may legally return fewer). It offers what the
@@ -101,16 +104,23 @@ class ReadOnlyFile:
     def read(self, size: int = -1) -> bytes:
         if size is None or size < 0:
             return self._raw.read()  # read to the end; FileIO loops until EOF itself
-        first = self._raw.read(size)
+        # A raw read allocates all it asks for. Callers ask for a whole limit (a record's
+        # MAX_..._BYTES + 1) to see that a file is not larger, and on Windows a request
+        # past about 512 KiB maps fresh memory each time: 10 ms to read a 300-byte record
+        # in a 32 MiB request, against 0.07 ms in a small one. So the first read asks for
+        # FIRST_READ_BYTES at most, and each later one for twice the one before it filled.
+        ask = min(size, FIRST_READ_BYTES)
+        first = self._raw.read(ask)
         if not first or len(first) >= size:
             return first or b""
-        parts, got = [first], len(first)
+        parts, got, last = [first], len(first), first
         while got < size:
-            more = self._raw.read(size - got)
-            if not more:
+            ask = min(size - got, ask * 2 if len(last) >= ask else ask)
+            last = self._raw.read(ask)
+            if not last:
                 break
-            parts.append(more)
-            got += len(more)
+            parts.append(last)
+            got += len(last)
         return b"".join(parts)
 
     def seek(self, offset: int, whence: int = 0) -> int:
