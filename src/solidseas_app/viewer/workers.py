@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QRunnable, Qt, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QDataStream, QIODevice, QObject, QRunnable, Qt, Signal
 from PySide6.QtGui import QImage, QImageReader
 
 from solidseas import model, scan
@@ -66,12 +66,15 @@ def _decode(image: bytes, width: int, height: int) -> QImage:
 
     Through ``QImageReader``, whose ``read`` lets go of the interpreter lock:
     ``QImage.fromData`` keeps it, and an 8000 x 8000 preview decoding in a worker
-    then held the window for half a second."""
-    buf = QBuffer()
-    buf.setData(QByteArray(image))
-    if not buf.open(QIODevice.OpenModeFlag.ReadOnly):
-        return QImage()
-    reader = QImageReader(buf)
+    then held the window for half a second.
+
+    The reader reads the buffer a ``QDataStream`` makes for itself, never a ``QBuffer``
+    made here. Qt finds the image's format under a lock of its own, reading the device as
+    it does, and the first call of each of its methods into a QBuffer made in Python takes
+    the interpreter lock. With PySide6 6.12.1 that deadlocked: the UI thread, painting an
+    icon for the first time, held the interpreter lock and waited for Qt's."""
+    stream = QDataStream(QByteArray(image))  # owns the device, so it lives until the read ends
+    reader = QImageReader(stream.device())
     size = reader.size()  # from the header, without decoding
     if size.isValid() and (size.width() > width or size.height() > height):
         reader.setScaledSize(size.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio))

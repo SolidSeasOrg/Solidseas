@@ -3609,11 +3609,16 @@ class SelfTest(QObject):
             self.window.details.select_instance("")
             pane.set_pick(None)
             self._settle()
+            # The view keeps its size until the reset is checked: a label beside it that
+            # grows with a look moved the splitter by a few pixels on one Windows machine,
+            # and a view of another size draws other pixels.
             self.look_start = {
                 "image": view.grabFramebuffer(),  # type: ignore[union-attr]
                 "camera": view.camera_state(),  # type: ignore[union-attr]
                 "explode": pane.explode_value,
+                "limits": (view.minimumSize(), view.maximumSize()),  # type: ignore[union-attr]
             }
+            view.setFixedSize(view.size())  # type: ignore[union-attr]
         if not self.look_queue:
             self._look_reset(doc)
             return False
@@ -3658,6 +3663,9 @@ class SelfTest(QObject):
         view.set_camera_state(start["camera"])  # type: ignore[union-attr]
         self._settle()
         after = view.grabFramebuffer()  # type: ignore[union-attr]
+        least, most = start["limits"]
+        view.setMinimumSize(least)  # type: ignore[union-attr]
+        view.setMaximumSize(most)  # type: ignore[union-attr]
         a, b = _rgb(start["image"]), _rgb(after)
         if a[:2] != b[:2]:
             doc["looks_reset"] = {"pixels": a[0] * a[1], "resized": [list(a[:2]), list(b[:2])]}
