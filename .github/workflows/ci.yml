@@ -73,7 +73,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # One test at a time the suite took over an hour on the Windows runner, so it runs on
     # every core, each module on one worker (--dist loadfile), since some modules share
-    # one running service across their tests.
+    # one running service across their tests. A test still running after five minutes is
+    # stopped and reported with its stack (pytest-timeout), so one stuck test fails the
+    # job by name instead of holding it until the time limit.
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -105,4 +107,4 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q -n auto --dist loadfile
+        run: python -m pytest -q -n auto --dist loadfile --timeout 300 --durations 15
