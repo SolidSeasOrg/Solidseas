@@ -1,6 +1,7 @@
 """Hostile STEP files: each ends in a documented exception, or a face or an item left out
 with a reason, within a short time (``docs/formats/step.md``, ``docs/API.md`` 3.20.7)."""
 
+import gc
 import io
 import time
 import zipfile
@@ -414,18 +415,25 @@ def test_the_scene_keeps_what_it_did_when_mapping_runs_out_of_time():
         return f.bspline_surface(1, 1, grid, mults, knots, mults, knots), True
 
     data = W.part_file(lambda f: [W.box_brep(f, top=top)])[0].bytes()
+
+    def timed(**kwargs):
+        # Without the garbage collector while timed: in a worker that has run many tests
+        # one full collection can take longer than the bounded scene itself.
+        gc.collect()
+        gc.disable()
+        try:
+            with _open(data) as doc:
+                doc.tree()
+                t0 = time.process_time()
+                scene = doc.scene(**kwargs)
+                return scene, time.process_time() - t0
+        finally:
+            gc.enable()
+
     # The whole scene first, so what the first scene of a process costs once (modules
     # imported on first use) falls on it and not on the bounded one.
-    with _open(data) as doc:
-        doc.tree()
-        t0 = time.process_time()
-        doc.scene()
-        whole = time.process_time() - t0
-    with _open(data) as doc:
-        doc.tree()
-        t0 = time.process_time()
-        s = doc.scene(max_seconds=0.05)
-        bounded = time.process_time() - t0
+    _, whole = timed()
+    s, bounded = timed(max_seconds=0.05)
     assert s.items == () and [x.reason for x in s.skipped] == ["max_seconds"]
     assert "faces_left_out" in {w.code for w in s.warnings}
     assert bounded < 0.5 * whole  # the mapping stopped near the bound, not at its end
