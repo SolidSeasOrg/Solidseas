@@ -13,6 +13,7 @@ while the project takes shape.
 ### Fixed
 
 - The viewer no longer freezes with PySide6 6.12.1 when it makes a thumbnail or a preview image while it paints an icon or loads an image for the first time. The two waited on each other for good: the thumbnail's decoding held Qt's lock on its image formats and waited for Python's, while painting held Python's and waited for Qt's. The decoding now reads a buffer Qt makes, so it never waits for Python.
+- On Windows, a folder's Re-index is kept even when the old index was still being read as the new one was saved, by this window or another. The save was dropped, and the folder opened next time with its old list. The new index now waits a moment for the reader to let go.
 - The viewer's self-test no longer reports Reset appearance as failed when the window moves its panes by a few pixels during the transparency, hide and isolate checks. The 3D view keeps its size until the reset is checked.
 - The viewer's self-test no longer reports its view cube checks as failed on Windows. It looked for the Home set with Set Current View as Home where the viewer no longer keeps it, and it sent the moves of a drag that started on the cube and left it to the 3D view, where a real drag's moves stay with the cube.
 

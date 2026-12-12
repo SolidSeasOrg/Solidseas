@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import threading
 
 from solidseas_app.viewer import savedindex as SI
 
@@ -29,6 +30,24 @@ def test_a_saved_index_comes_back_in_order_with_its_age(tmp_path):
     assert [n for n in os.listdir(root) if n.startswith(".index-")] == []
     SI.forget(folder, "all", (128, 96), root=root)
     assert SI.load(folder, "all", (128, 96), root=root) is None
+
+
+def test_an_index_saved_while_the_old_one_is_open_replaces_it_once_it_is_let_go(tmp_path):
+    """On Windows a file another handle holds cannot be replaced: a Re-index whose save
+    met the window still reading the old index kept the old one."""
+    root = str(tmp_path / "idx")
+    folder = str(tmp_path / "Jobs")
+    old = SI.save(folder, "all", (128, 96), ROWS[:3], root=root)
+    reader = open(old, "rb")  # noqa: SIM115 - held open by another reader, let go below
+    reader.read(16)
+    letting_go = threading.Timer(0.4, reader.close)
+    letting_go.start()
+    try:
+        SI.save(folder, "all", (128, 96), ROWS[:5], root=root)  # on Windows, waits for the reader
+    finally:
+        letting_go.join()
+    assert SI.load(folder, "all", (128, 96), root=root).rows == 5
+    assert [n for n in os.listdir(root) if n.startswith(".index-")] == []
 
 
 def test_an_index_is_kept_for_the_extension_formats_that_were_readable(tmp_path):

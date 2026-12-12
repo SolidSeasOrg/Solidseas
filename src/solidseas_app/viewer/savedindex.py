@@ -33,6 +33,9 @@ from typing import Any
 
 VERSION = 1
 MAX_ROWS = 2_000_000
+# Windows refuses to replace a file another handle has open (the window reading the old
+# index, another window, a test), so the new one is put in its place again for a while.
+REPLACE_TRIES, REPLACE_PAUSE_S = 60, 0.05
 
 
 def index_folder() -> str:
@@ -112,6 +115,19 @@ class SavedIndex:
             con.close()
 
 
+def _put_in_place(temp: str, target: str) -> None:
+    """``os.replace(temp, target)``, tried again while the old index is open elsewhere
+    (:data:`REPLACE_TRIES`); the last refusal is raised."""
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(temp, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_PAUSE_S)
+
+
 def save(
     folder: str,
     formats: str,
@@ -165,7 +181,7 @@ def save(
             con.close()
         with open(temp, "rb+") as fh:
             os.fsync(fh.fileno())
-        os.replace(temp, target)
+        _put_in_place(temp, target)
         return target
     except BaseException:
         try:
