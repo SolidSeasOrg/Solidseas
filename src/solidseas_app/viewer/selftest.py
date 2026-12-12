@@ -264,6 +264,7 @@ from solidseas import cli as _cli
 from . import printing, viewcube, viewmath
 from .details import KEY_ROLE, OPEN, PARENT_ROLE, TABS
 from .explode import TOP, group_of, held_by
+from .lookstore import document_id
 from .preview import IMAGE, MODEL
 from .viewcube import STEPS
 from .viewmath import DEGREES_PER_PIXEL, FREE, PITCH_LIMIT, SOLIDWORKS, WHEEL_STEP
@@ -1304,19 +1305,31 @@ MOVE_TIMEOUT_S = 5.0  # a camera move takes half a second at most
 SILHOUETTE_PX = 2  # a box part's drawn size against its box seen from there, in device pixels
 
 
+# The widget the last press went to: it takes the moves and the release that follow,
+# wherever they land, as Qt's implicit grab of the mouse gives them to it.
+_grabbed: list[QWidget] = []
+
+
 def deliver(view: QWidget, kind: QEvent.Type, point: tuple[float, float], button=None, mods=None) -> None:
     """Send the 3D view a mouse event as Qt routes a real one: to the child under ``point``
     (the view cube, the legend), mapped to it, which passes on to the view what it does not
-    take; else to the view itself."""
+    take; else to the view itself. From a press to its release every event goes where the
+    press went, so a drag that starts on the cube and leaves it stays the cube's."""
     button = button or Qt.MouseButton.LeftButton
     mods = mods or Qt.KeyboardModifier.NoModifier
     x, y = point
-    child = view.childAt(QPoint(int(x), int(y)))
-    target = child if child is not None else view
-    local = target.mapFrom(view, QPointF(x, y)) if child is not None else QPointF(x, y)
+    if _grabbed and kind != QEvent.Type.MouseButtonPress:
+        target = _grabbed[0]
+    else:
+        target = view.childAt(QPoint(int(x), int(y))) or view
+    local = target.mapFrom(view, QPointF(x, y)) if target is not view else QPointF(x, y)
     held = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseButtonRelease else button
     pressed = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseMove else button
     event = QMouseEvent(kind, local, view.mapToGlobal(QPointF(x, y)), pressed, held, mods)
+    if kind == QEvent.Type.MouseButtonPress:
+        _grabbed[:] = [target]
+    elif kind == QEvent.Type.MouseButtonRelease:
+        _grabbed.clear()
     QApplication.sendEvent(target, event)
 
 
@@ -1652,7 +1665,8 @@ class NavCheck:
         if why:
             rec.setdefault("problems", []).append(why)
             return
-        kept = self.pane._homes_by_document.get(self.pane.document_key)
+        stored = self.pane.view_store.get(document_id(self.pane.document_key)) or {}
+        kept = stored.get("home")
         if not same_camera(view.home, state) or not same_camera(kept, state):
             rec.setdefault("problems", []).append("Home is not the view set")
         self._home(rec)
