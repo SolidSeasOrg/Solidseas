@@ -327,6 +327,14 @@ def test_a_read_document_takes_its_pending_row_s_place_even_in_the_same_batch(ap
 
 
 # --------------------------------------------------------------------------- the window
+def test_the_window_tests_run_on_qts_main_thread():
+    """conftest.py makes this process's main thread Qt's before the job tests above make
+    thumbnails in threads; otherwise, on Windows, closing a window below waits for good."""
+    from PySide6.QtCore import QThread
+
+    assert QThread.isMainThread()
+
+
 class SlowPool:
     """A listing pool whose listing reads wait until :attr:`go` is set, then read in this
     process; the details panel's reads run in this process at once."""

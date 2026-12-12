@@ -30,10 +30,18 @@ the run's time-out (``modalguard``). On Windows, with ``SOLIDSEAS_TEST_HANG_DIR`
 (the hosted CI sets it), a test still running past its ``--timeout`` limit has its
 stacks written to that folder and its process ended from outside Python
 (``hangguard``).
+
+Qt's main thread is the test process's own, set as this file loads. On Windows Qt
+takes the first thread that uses it for its main thread, and a test that made
+thumbnails in threads before any window existed (the listing's job, read in its
+threads) left the window tests that followed with a main thread Qt did not
+recognise: closing a window there waited for good on a thread that runs no event
+loop.
 """
 
 import gc
 import hashlib
+import importlib.util
 import os
 import re
 import sys
@@ -45,6 +53,11 @@ import hangguard
 import modalguard
 from netguard import no_outbound_connections
 from support import FIXTURES, PRIVATE_PRESENT
+
+if importlib.util.find_spec("PySide6") is not None:  # Qt's main thread is this one (see the notes)
+    from PySide6.QtCore import QThread
+
+    QThread.currentThread()
 
 # A test module that names a SOLIDWORKS fixture needs the private fixtures (support.py).
 _NEEDS_PRIVATE = re.compile(
