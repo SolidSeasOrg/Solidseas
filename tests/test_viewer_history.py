@@ -49,6 +49,7 @@ def _state(folder: Path) -> list[tuple]:
 
 
 # --------------------------------------------------------------------------- the rows and the words
+@needs_qt
 def test_rows_of_a_file_with_no_history_are_its_working_copy(tmp_path):
     from solidseas_app.viewer import history
 
@@ -60,6 +61,7 @@ def test_rows_of_a_file_with_no_history_are_its_working_copy(tmp_path):
     assert not history.working_comparable(rows, 0, True)
 
 
+@needs_qt
 def test_rows_of_snapshots_newest_first_with_the_working_copy_on_top(tmp_path):
     from solidseas_app.viewer import history
 
@@ -81,6 +83,7 @@ def test_rows_of_snapshots_newest_first_with_the_working_copy_on_top(tmp_path):
     assert not history.working_comparable(rows, 1, False)  # the file is gone
 
 
+@needs_qt
 def test_the_differences_in_words(tmp_path):
     from solidseas_app.viewer import history
 
@@ -101,6 +104,7 @@ def test_the_differences_in_words(tmp_path):
     assert history.diff_caption(same).endswith("The two versions are the same file.")
 
 
+@needs_qt
 def test_a_source_of_rows_can_be_given(tmp_path):
     """The tab's one source of rows can be replaced: by a list of rows, or by a
     FileHistory with its warnings and library."""
@@ -170,6 +174,7 @@ class _Workers:
         return self.answer
 
 
+@needs_qt
 def test_a_version_s_preview_in_words_when_there_is_none(tmp_path):
     from solidseas.errors import WorkerJobError, WorkerTimeoutError
     from solidseas.workers import WorkerResult

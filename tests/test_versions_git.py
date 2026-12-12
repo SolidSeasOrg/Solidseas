@@ -817,13 +817,14 @@ def test_a_chain_of_deltas_reads_back_and_its_rebuild_has_a_time_budget(tmp_path
 def test_a_long_chain_that_copies_its_base_again_and_again_stops_near_its_budget(tmp_path):
     """2,000 deltas over a 1 MiB base would copy about 2 GB to rebuild the last object (the
     second security review's 74 KB pack took 14.6 s for one object); the read stops once
-    its budget is spent, one delta later at most."""
+    its budget is spent, one delta later at most. A fast machine rebuilds the whole chain
+    in well under 0.2 s, so the budget here is far below that."""
     git_dir = tmp_path / "long" / ".git"
     objects = _chained_pack(git_dir, bytes(1 << 20), 2_000)
     with _open(git_dir) as repo:
-        repo.object_seconds = 0.2
+        repo.object_seconds = 0.01
         started = time.monotonic()
         with pytest.raises(Exception) as err:
             repo.read_blob(objects[-1][0], limit=8 << 20)
-        assert time.monotonic() - started < 0.2 + within(1.0)
+        assert time.monotonic() - started < 0.01 + within(1.0)
     assert model.error_code(err.value) == "limit_exceeded" and err.value.detail == {"limit": "seconds"}

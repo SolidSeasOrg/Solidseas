@@ -414,6 +414,13 @@ def test_the_scene_keeps_what_it_did_when_mapping_runs_out_of_time():
         return f.bspline_surface(1, 1, grid, mults, knots, mults, knots), True
 
     data = W.part_file(lambda f: [W.box_brep(f, top=top)])[0].bytes()
+    # The whole scene first, so what the first scene of a process costs once (modules
+    # imported on first use) falls on it and not on the bounded one.
+    with _open(data) as doc:
+        doc.tree()
+        t0 = time.process_time()
+        doc.scene()
+        whole = time.process_time() - t0
     with _open(data) as doc:
         doc.tree()
         t0 = time.process_time()
@@ -421,11 +428,6 @@ def test_the_scene_keeps_what_it_did_when_mapping_runs_out_of_time():
         bounded = time.process_time() - t0
     assert s.items == () and [x.reason for x in s.skipped] == ["max_seconds"]
     assert "faces_left_out" in {w.code for w in s.warnings}
-    with _open(data) as doc:
-        doc.tree()
-        t0 = time.process_time()
-        doc.scene()
-        whole = time.process_time() - t0
     assert bounded < 0.5 * whole  # the mapping stopped near the bound, not at its end
 
 

@@ -19,7 +19,7 @@ from solidseas import cli, model, pdm, versions
 from solidseas.errors import InvalidArgumentError, LinkRefusedError, OutputRefusedError, PathRefusedError
 from solidseas.pdm.checkins import parse_checkin
 from solidseas.versions import snapstore
-from support import FIXTURES
+from support import FIXTURES, within
 
 XB_A = FIXTURES / "o02_boxA.x_b"  # SOLIDWORKS' own Parasolid exports, public fixtures
 XB_B = FIXTURES / "o07_boxB_h31.x_b"
@@ -1445,7 +1445,7 @@ def test_log_and_status_stay_quick_with_10000_check_ins(lib, monkeypatch):
     assert reads == [] and st.counts["gone"] == 1 and st.damaged_checkins == []
     assert [v["note"] for v in log["versions"]] == ["first"]
     assert again < 10  # about 0.1 s on the development VM, against 1.6 s for each before the index
-    assert first < 60
+    assert first < within(60)  # a guard against a hang: 101 s on a hosted Windows runner
 
 
 # --------------------------------------------------------------------------- damaged check-in records

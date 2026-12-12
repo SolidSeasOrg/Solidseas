@@ -375,7 +375,9 @@ def test_a_balloon_with_several_leaders_moves_with_them():
     (group,) = [b for b in balloons(d, "3") if b.more][:1]
     moved, _checks = edit.move_balloon(d, group.name, -20.0, 30.0)
     (now,) = [b for b in balloons(moved) if b.name == group.name]
-    assert [p for p, _e in leaders(now)] == pytest.approx([p for p, _e in leaders(group)])
+    # flat, since pytest.approx takes no nested sequences
+    was = [c for p, _e in leaders(group) for c in p]
+    assert [c for p, _e in leaders(now) for c in p] == pytest.approx(was)
     for _p, end in leaders(now):
         assert math.hypot(end[0] - now.centre[0], end[1] - now.centre[1]) == pytest.approx(now.radius)
 

@@ -54,6 +54,7 @@ def library(tmp_path: Path, *, make: bool = True) -> Path:
 
 
 # --------------------------------------------------------------------------- without a window
+@needs_qt
 def test_a_library_file_lists_its_check_ins(tmp_path):
     from solidseas_app.viewer import history
 
@@ -85,6 +86,7 @@ def test_a_library_file_lists_its_check_ins(tmp_path):
     assert history.diff_caption(diff, library=True).startswith("Changes from v1 (library version, ")
 
 
+@needs_qt
 def test_a_library_file_with_no_check_in_lists_its_working_copy(tmp_path):
     from solidseas_app.viewer import history
 
@@ -94,6 +96,7 @@ def test_a_library_file_with_no_check_in_lists_its_working_copy(tmp_path):
     assert got.library == str(cad)
 
 
+@needs_qt
 def test_a_project_store_s_snapshots_are_listed_with_the_user_s(tmp_path):
     from solidseas_app.viewer import history
 
@@ -118,6 +121,7 @@ def test_a_project_store_s_snapshots_are_listed_with_the_user_s(tmp_path):
     assert history.previous_of(rows, 0) is rows[1]
 
 
+@needs_qt
 def test_the_words(tmp_path):
     from solidseas_app.viewer import pdmaction
 
@@ -680,6 +684,7 @@ def _texts(menu) -> list[str]:
     return [a.text() for a in menu.actions()]
 
 
+@needs_qt
 def test_the_library_words():
     from solidseas_app.viewer import pdmlibrary
 
@@ -1109,6 +1114,7 @@ def test_the_projects_view_outside_a_library_says_so(app, window, tmp_path):
     assert not w.projects.search.isEnabled()
 
 
+@needs_qt
 def test_the_left_pane_s_view_is_remembered(tmp_path):
     from solidseas_app.viewer.settings import Session, SettingsStore
 
@@ -1118,6 +1124,7 @@ def test_the_left_pane_s_view_is_remembered(tmp_path):
     assert SettingsStore(tmp_path / "settings.ini").load_session().pane == "projects"
 
 
+@needs_qt
 def test_the_projects_are_read_by_a_child_process_or_in_the_thread(tmp_path):
     from solidseas_app.viewer import pdmprojects
 
@@ -1135,6 +1142,7 @@ def test_the_projects_are_read_by_a_child_process_or_in_the_thread(tmp_path):
     assert not got["ok"] and got["error"]["code"]  # not a library: the thread says why
 
 
+@needs_qt
 def test_a_child_that_gives_no_answer_is_tried_again_then_the_thread_reads(tmp_path, monkeypatch):
     from solidseas_app.viewer import pdmprojects
 

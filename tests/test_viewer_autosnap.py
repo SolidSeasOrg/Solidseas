@@ -32,6 +32,7 @@ def _later(path, seconds: float = 2.0) -> None:
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + int(seconds * 1e9)))
 
 
+@needs_qt
 def test_the_history_tab_marks_automatic_snapshots(tmp_path):
     from solidseas_app.viewer import history, historyjobs
 
