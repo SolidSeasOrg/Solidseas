@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.617] - 2026-12-12
+
 ### Added
 
 - Drawings of large models can be made by raising their limits. Drawing Settings > Limits now holds every limit a drawing has that can be raised, each up to its ceiling: bodies (64 as it comes, at most 1,024), component instances, faces, edges, triangles, hidden line tests, requirements, dimensions, views, sheets, the seconds of each stage and the seconds in all (150, at most 3,600), beside the memory of the drawing process. The viewer's drawing process keeps to them from its next drawing once they are saved. `solidseas drawing new`, `update`, `check`, `export` and `show` keep to Drawing Settings' limits and take `--limits FILE`, a JSON object such as `{"bodies": 512, "seconds_total": 900}`, and the switches `--max-bodies N`, `--max-instances N` and `--max-seconds N`; a switch wins over the file and the file over Drawing Settings. `--max-seconds` also gives each stage still at its default the same share of the new total. A limit set in Drawing Settings is not covered by a drawing's signatures, so raising one leaves them current.
