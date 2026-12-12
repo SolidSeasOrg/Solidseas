@@ -26,7 +26,10 @@ Qt is loaded: Python's cycle collector runs on whichever thread allocates when i
 threshold is reached, and a Qt object it frees on a worker thread crashes the process.
 
 A window test that leaves a modal dialog unanswered fails instead of waiting for
-the run's time-out (``modalguard``).
+the run's time-out (``modalguard``). On Windows, with ``SOLIDSEAS_TEST_HANG_DIR`` set
+(the hosted CI sets it), a test still running past its ``--timeout`` limit has its
+stacks written to that folder and its process ended from outside Python
+(``hangguard``).
 """
 
 import gc
@@ -38,6 +41,7 @@ from pathlib import Path
 
 import pytest
 
+import hangguard
 import modalguard
 from netguard import no_outbound_connections
 from support import FIXTURES, PRIVATE_PRESENT
@@ -412,3 +416,13 @@ def qt_cycles_freed_after_each_module():
     """The module's own windows, dropped when its fixtures end, are freed here."""
     yield
     _free_qt_cycles()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """A test that hangs past pytest-timeout's limit on Windows is ended all the same."""
+    stop = hangguard.arm(item)
+    try:
+        return (yield)
+    finally:
+        stop()

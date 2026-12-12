@@ -76,7 +76,10 @@ jobs:
     # one running service across their tests. A test still running after ten minutes is
     # stopped (pytest-timeout), so one stuck test fails the job instead of holding it until
     # the time limit, and -v names each test as it ends, the stopped ones included, which
-    # the summary at the end cannot do for a job cancelled at its limit.
+    # the summary at the end cannot do for a job cancelled at its limit. On Windows a test
+    # can hang where pytest-timeout's thread cannot stop it; tests/hangguard.py then
+    # writes its stacks to SOLIDSEAS_TEST_HANG_DIR and ends its worker, and the last step
+    # prints them. The tests stop at 80 minutes so that step always has time to run.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -106,6 +109,15 @@ jobs:
       - name: Lint
         run: python -m ruff check .
       - name: Test
+        timeout-minutes: 80
         env:
           QT_QPA_PLATFORM: offscreen
+          SOLIDSEAS_TEST_HANG_DIR: ${{ runner.temp }}/hangs
         run: python -m pytest -v -n auto --dist loadfile --timeout 600 --durations 30
+      - name: Stacks of tests that hung
+        if: always()
+        shell: bash
+        run: |
+          for f in "$RUNNER_TEMP"/hangs/hang-*.txt; do
+            if [ -s "$f" ]; then echo "== $f"; cat "$f"; fi
+          done
