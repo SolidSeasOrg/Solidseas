@@ -860,6 +860,13 @@ def _installed_manifest(folder: str, recorded: frozenset[str] | None) -> Manifes
         return None
 
 
+def _other_manifest_message(extension: str) -> str:
+    return (
+        f"{MANIFEST} in {extension}'s package is not one this version of SolidSeas accepts; "
+        "remove the extension and add the package made for this version"
+    )
+
+
 def _changed_message(name: str, extension: str) -> str:
     return (
         f"{name} in {extension}'s package is not the file it was added with; remove the "
@@ -916,10 +923,7 @@ def start_helper(
     folder, found_manifest = found
     added = _installed_manifest(folder, _recorded_manifests(m.id, manifests))
     if added is None or added.id != found_manifest.id or added.helper is None:
-        raise HelperRefused(
-            f"{MANIFEST} in {m.name}'s package is not one this version of SolidSeas accepts; "
-            "remove the extension and add the package made for this version"
-        )
+        raise HelperRefused(_other_manifest_message(m.name))
     changed = _changed_file(folder, added)
     if changed is not None:
         raise HelperRefused(_changed_message(changed, m.name))
@@ -1010,14 +1014,20 @@ ENGINE_OFF = "The CAD Bridge is switched off in Tools > Extensions."
 
 
 def solidworks_bridge(
-    state: ExtensionState | None = None, *, pol: policy.Policy | None = None, root: str | None = None
+    state: ExtensionState | None = None,
+    *,
+    pol: policy.Policy | None = None,
+    root: str | None = None,
+    manifests: Mapping[str, Iterable[str]] | None = None,
 ) -> tuple[str | None, str | None]:
     """Where the bridge program the app may use is, and why there is none when there is
     not: (path, None) or (None, reason). Nothing while an administrator's policy leaves the
     CAD Bridge off. The packaged viewer runs only the CAD Bridge package's bridge, when it is
-    added, only while it is on, and only while each of its files is the one it was added
-    with, as for every helper: never a program beside the viewer, which could be any file
-    downloaded beside it, or one an environment variable names. A source checkout looks, in
+    added, only while it is on, and only while its ``extension.json`` is one the release
+    recorded (``manifests``, as :func:`start_helper` checks it) and each of its files is the
+    one it was added with, as for every helper: never a program beside the viewer, which
+    could be any file downloaded beside it, or one an environment variable names. A source
+    checkout looks, in
     order, at ``SOLIDSEAS_SWBRIDGE`` (a developer's build), the package, and its ``dist``
     folder (:func:`solidseas.swapi.bridge.find_bridge`)."""
     from solidseas.swapi.bridge import ENV_BRIDGE, EXE_NAME, find_bridge
@@ -1033,10 +1043,15 @@ def solidworks_bridge(
     if added is not None:
         if not is_on(BRIDGE, state, pol=pol, root=root):
             return None, ENGINE_OFF
-        changed = _changed_file(*added)
+        folder, found_manifest = added
+        name = _known(BRIDGE).name
+        installed = _installed_manifest(folder, _recorded_manifests(BRIDGE, manifests))
+        if installed is None or installed.id != found_manifest.id:
+            return None, _other_manifest_message(name) + "."
+        changed = _changed_file(folder, installed)
         if changed is not None:
-            return None, _changed_message(changed, _known(BRIDGE).name) + "."
-        return os.path.join(added[0], EXE_NAME), None
+            return None, _changed_message(changed, name) + "."
+        return os.path.join(folder, EXE_NAME), None
     not_added = "The CAD Bridge is not added: get its package and add it in Tools > Extensions"
     if frozen:
         return None, not_added + "."

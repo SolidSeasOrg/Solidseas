@@ -47,6 +47,24 @@ def test_the_desktop_program_is_found_only_in_a_package_that_is_on_and_unchanged
         S.desktop_program()
 
 
+def test_the_desktop_program_is_found_only_beside_the_manifest_its_release_recorded(tmp_path, cache):
+    import json
+
+    _add(tmp_path)
+    folder = Path(X.installed_dir("solidcraft"))
+    manifest = folder / "extension.json"
+    recorded = {"solidcraft": [hashlib.sha256(manifest.read_bytes()).hexdigest()]}
+    program = S.desktop_program(manifests=recorded)
+    # the program and its manifest replaced together
+    other = b"MZ another program"
+    Path(program).write_bytes(other)
+    raw = json.loads(manifest.read_text(encoding="utf-8"))
+    raw["helper"]["files"]["solidcraft.exe"] = hashlib.sha256(other).hexdigest()
+    manifest.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(X.HelperRefused, match="is not one this version of SolidSeas accepts"):
+        S.desktop_program(manifests=recorded)
+
+
 def test_a_package_without_the_desktop_program_says_what_to_add(tmp_path, cache):
     _add(tmp_path, programs=("solidcraft-cli.exe",))
     with pytest.raises(X.HelperRefused, match="has no solidcraft.exe"):

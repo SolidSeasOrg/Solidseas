@@ -473,6 +473,37 @@ def test_the_solidworks_bridge_comes_from_the_bridge_s_package_while_it_is_on(tm
     assert path is None and "not the file it was added with" in why
 
 
+def test_the_bridge_is_found_only_beside_the_manifest_its_release_recorded(tmp_path, monkeypatch):
+    from solidseas.swapi import bridge
+    from solidseas_app.extensions import package
+
+    monkeypatch.delenv(bridge.ENV_BRIDGE, raising=False)
+    monkeypatch.setattr(bridge, "find_bridge", lambda explicit=None: None)
+    root, free = str(tmp_path / "extensions"), policy.Policy()
+    on = X.ExtensionState(frozenset({"cad-bridge"}))
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    (folder / "SolidSeas.SwBridge.exe").write_bytes(b"MZ")
+    pkg = Path(package.build_package("cad-bridge", str(folder), str(tmp_path / "out")))
+    checked = X.check_package(str(pkg), accepted=_accept(pkg, "cad-bridge"))
+    X.add_package(checked, root=root)
+    recorded = {"cad-bridge": [checked.manifest_sha256]}
+    exe = Path(root) / "cad-bridge" / "SolidSeas.SwBridge.exe"
+    assert X.solidworks_bridge(on, pol=free, root=root, manifests=recorded) == (str(exe), None)
+    # the program and its manifest replaced together: each file matches the manifest beside
+    # it, but that manifest is not the one the release recorded
+    other = b"MZ another program"
+    exe.write_bytes(other)
+    manifest = Path(root) / "cad-bridge" / "extension.json"
+    raw = json.loads(manifest.read_text(encoding="utf-8"))
+    raw["helper"]["files"]["SolidSeas.SwBridge.exe"] = hashlib.sha256(other).hexdigest()
+    manifest.write_text(json.dumps(raw), encoding="utf-8")
+    path, why = X.solidworks_bridge(on, pol=free, root=root, manifests=recorded)
+    assert path is None and "is not one this version of SolidSeas accepts" in why
+    # a core that accepts none of its packages (a source checkout) has nothing to compare
+    assert X.solidworks_bridge(on, pol=free, root=root, manifests={})[0] == str(exe)
+
+
 def test_a_packaged_viewer_runs_only_the_bridge_its_package_brought(tmp_path, monkeypatch):
     """A viewer run from a Downloads folder must not start a SolidSeas.SwBridge.exe that was
     put beside it, or one an environment variable names: in a frozen build the bridge

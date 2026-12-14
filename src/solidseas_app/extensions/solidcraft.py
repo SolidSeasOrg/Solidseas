@@ -328,13 +328,22 @@ DESKTOP = "solidcraft.exe"  # SolidCraft's own program, beside solidcraft-cli.ex
 _UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]+')
 
 
-def desktop_program(state=None, *, pol=None, root: str | None = None) -> str:
+def desktop_program(state=None, *, pol=None, root: str | None = None, manifests=None) -> str:
     """SolidCraft's own program in the extension's package, checked as a helper is
     before it starts (:func:`solidseas_app.extensions.start_helper`): only while the
-    extension is on, its package added and every file of it the one its manifest names.
+    extension is on, its package added, its ``extension.json`` one the release recorded
+    (``manifests``) and every file of it the one that manifest names.
     Raises :class:`~solidseas_app.extensions.HelperRefused` in words otherwise, and for a
     package that carries no desktop program."""
-    from . import HelperRefused, _added, _sha256, is_on
+    from . import (
+        HelperRefused,
+        _added,
+        _installed_manifest,
+        _other_manifest_message,
+        _recorded_manifests,
+        _sha256,
+        is_on,
+    )
 
     state = state if state is not None else read_state()
     if not is_on("solidcraft", state, pol=pol, root=root):
@@ -342,7 +351,10 @@ def desktop_program(state=None, *, pol=None, root: str | None = None) -> str:
     found = _added("solidcraft", root)
     if found is None or found[1].helper is None:
         raise HelperRefused("SolidCraft's package is not added")
-    folder, added = found
+    folder, found_manifest = found
+    added = _installed_manifest(folder, _recorded_manifests("solidcraft", manifests))
+    if added is None or added.id != found_manifest.id or added.helper is None:
+        raise HelperRefused(_other_manifest_message("SolidCraft"))
     files = added.helper["files"]
     if DESKTOP not in files:
         raise HelperRefused(
