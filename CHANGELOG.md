@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.636] - 2026-12-14
+
 ### Added
 
 - Right-click a part or an assembly in the list for **Convert To**, which lists every format the file can be written as: STEP, IGES, BREP, Parasolid, a SOLIDWORKS part, STL and 3MF, never the file's own. Each entry opens the dialog of the export that writes it, for the file you clicked. An entry that needs something this computer does not have is greyed out and says what, for example "IGES (needs the OCCT extension)".
