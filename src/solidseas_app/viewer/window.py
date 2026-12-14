@@ -386,6 +386,32 @@ def splitter_state_ok(state: bytes) -> bool:
     return marker == 0xFF and version == 1 and count <= 16 and len(state) >= 12 + 4 * count
 
 
+FEED_TURN_S = 0.1  # rows are added for at most this long before the window paints again
+FEED_BATCH = 128  # rows a saved index is read in, and a re-index's rows are added in
+
+
+@dataclass(eq=False)
+class RowFeed:
+    """Rows shown a batch at a time (:meth:`MainWindow._feed_rows`): ``batches`` still to
+    add, the ``total`` expected, the status ``text`` that precedes the count, and what to do
+    when the last is in (``done``) or when reading the next one fails (``failed``)."""
+
+    batches: Any  # an iterator of row batches; a generator is closed when the feed stops
+    total: int
+    text: str
+    done: Callable[[], None]
+    failed: Callable[[], None] | None = None
+    shown: int = 0
+
+    def stop(self) -> None:
+        close = getattr(self.batches, "close", None)
+        if close is not None:
+            try:
+                close()  # a saved index's reader closes its database
+            except Exception:
+                pass
+
+
 def _folder_kind(entry: dict[str, Any]) -> int:
     """Which of a folder's counts a listed entry adds to: 0 a document read, 1 any other
     entry, 2 a SOLIDWORKS lock file, 3 a file of a format SolidSeas cannot read. The last
@@ -531,6 +557,7 @@ class MainWindow(QMainWindow):
         self._listing_follows = False  # a setting changed by open_path, which lists the folder itself
         self._jobs: set[Job] = set()
         self._listing: Job | None = None
+        self._feed: RowFeed | None = None  # rows still being added a batch at a time
         self._details: Job | None = None
         self._mesh: Job | None = None
         self._mesh_token: object | None = None
@@ -1417,7 +1444,7 @@ class MainWindow(QMainWindow):
         then swapping it in; the new index is saved."""
         if self.folder is None:
             return
-        if self._listing is not None:
+        if self.busy_listing:
             return
         current = self._entry.get("path") if isinstance(self._entry, dict) else None
         self._pending_select = current or self._pending_select
@@ -1536,6 +1563,7 @@ class MainWindow(QMainWindow):
             show_message(self, QMessageBox.Icon.Warning, TITLE, f"Not a folder:\n{folder}")
             return
         self.cancel_listing()
+        self._stop_feed()
         if self._details is not None:
             self._details.cancel()
         self._cancel_mesh()
@@ -1582,23 +1610,37 @@ class MainWindow(QMainWindow):
                 self._shown_extensions = extensions
         if saved is not None:
             self._show_saved(saved)
-            hours = self.settings.reindex_after_hours
-            if hours and saved.age_seconds() > hours * 3600:
-                self._start_listing(folder, staged=True)
             return
         self._start_listing(folder)
 
     def _show_saved(self, saved: Any) -> None:
-        """The folder's saved index, at once, as if it had just been listed."""
-        try:
-            for batch in saved.entries():
-                self._add_rows(batch)
-        except Exception:  # the file went away or is damaged: list the folder instead
+        """The folder's saved index, as if it had just been listed: its rows a batch at a
+        time (:meth:`_feed_rows`), so a large folder's index never stops the window; then,
+        when it is older than Settings asks, the folder is read again behind it."""
+        folder = self.folder
+
+        def failed() -> None:  # the file went away or is damaged: list the folder instead
             self.model.clear()
             self._listed = 0
             self._not_started = None
-            self._start_listing(self.folder)
-            return
+            self._start_listing(folder)
+
+        def done() -> None:
+            self._saved_shown(saved)
+            hours = self.settings.reindex_after_hours
+            if hours and saved.age_seconds() > hours * 3600:
+                self._start_listing(folder, staged=True)
+
+        self._feed_rows(
+            saved.entries(FEED_BATCH),
+            saved.rows,
+            f"Loading the saved index of {folder}...",
+            done,
+            failed=failed,
+        )
+
+    def _saved_shown(self, saved: Any) -> None:
+        """Every row of the saved index is in: finish as a listing would."""
         result = {
             "ok": True,
             "counts": dict(saved.counts),
@@ -1611,6 +1653,75 @@ class MainWindow(QMainWindow):
         self._index_read_at = saved.read_at
         self._finish_listing(result)
         self._show_index_age(saved.read_at)
+
+    def _feed_rows(
+        self,
+        batches: Any,
+        total: int,
+        text: str,
+        done: Callable[[], None],
+        *,
+        failed: Callable[[], None] | None = None,
+    ) -> None:
+        """Add ``batches`` of rows to the list for at most :data:`FEED_TURN_S` at a time,
+        letting the window paint and answer between, with ``text`` and how many of
+        ``total`` are in on the status bar over a progress bar; then ``done``. Opening
+        another folder, or closing the window, stops it (:meth:`_stop_feed`)."""
+        self._stop_feed()
+        feed = RowFeed(batches, total, text, done, failed)
+        self._feed = feed
+        self.progress.setRange(0, max(1, total))
+        self.progress.setValue(0)
+        self.progress.show()
+        self._show_fed(feed)
+        self._update_actions()
+        QTimer.singleShot(0, lambda: self._feed_turn(feed))
+
+    def _feed_turn(self, feed: RowFeed) -> None:
+        if feed is not self._feed:  # stopped, or another took its place
+            return
+        until = time.perf_counter() + FEED_TURN_S
+        while True:
+            try:
+                batch = next(feed.batches)
+            except StopIteration:
+                self._stop_feed()
+                feed.done()
+                self._update_actions()
+                return
+            except Exception:  # the rows could not be read (a saved index gone or damaged)
+                self._stop_feed()
+                if feed.failed is not None:
+                    feed.failed()
+                self._update_actions()
+                return
+            try:
+                self._add_rows(batch)
+            except BaseException:
+                self._stop_feed()  # never left half running; the error is shown as any other
+                self._update_actions()
+                raise
+            feed.shown += len(batch)
+            if time.perf_counter() >= until:
+                break
+        self._show_fed(feed)
+        QTimer.singleShot(0, lambda: self._feed_turn(feed))
+
+    def _show_fed(self, feed: RowFeed) -> None:
+        self.progress.setValue(min(feed.shown, feed.total))
+        self.status_label.setText(f"{feed.text} {feed.shown:,} of {feed.total:,} entries")
+
+    def _stop_feed(self) -> None:
+        feed, self._feed = self._feed, None
+        if feed is not None:
+            feed.stop()
+            self.progress.hide()
+            self.progress.setRange(0, 0)
+
+    @property
+    def busy_listing(self) -> bool:
+        """Whether the folder is being listed or its rows are still going in."""
+        return self._listing is not None or self._feed is not None
 
     def _start_listing(self, folder: str, *, staged: bool = False) -> None:
         """Read the folder (the listing); ``staged``: into a buffer, the list shown staying
@@ -1627,6 +1738,7 @@ class MainWindow(QMainWindow):
             self.status_label.setText(f"Re-indexing {folder}...")
         else:
             self.status_label.setText(f"Listing {folder}...")
+        self.progress.setRange(0, 0)
         self.progress.show()
         self.cancel_button.show()
         work = listing_work(
@@ -1738,17 +1850,25 @@ class MainWindow(QMainWindow):
                 self.status_label.setText("Re-indexing was stopped; the saved index is still shown.")
                 self._update_actions()
                 return
-            self._swap_rows(list(staged.values()))
+            read_at = time.time()
+            self._shown_extensions = self._listing_extensions  # what the rows going in were read with
+            self._swap_rows(list(staged.values()), lambda: self._listed_all(result, read_at))
+            return
+        self._listed_all(result, time.time())
+
+    def _listed_all(self, result: dict[str, Any], read_at: float) -> None:
+        """The listing's rows are all in the list: finish it and save it as the index."""
         if self.model.pending:  # stopped before every document was read
             self._count_rows([], self.model.settle_pending())
         self.index_bar.hide()
-        self._index_read_at = time.time()
+        self._index_read_at = read_at
         self._shown_extensions = self._listing_extensions
         self._finish_listing(result)
         self._save_index(result)
 
-    def _swap_rows(self, batch: list) -> None:
-        """The list and the folder tree, made again from ``batch`` (a re-index's rows)."""
+    def _swap_rows(self, batch: list, done: Callable[[], None]) -> None:
+        """The list and the folder tree, made again from ``batch`` (a re-index's rows), a
+        batch at a time (:meth:`_feed_rows`); then ``done``."""
         self.model.clear()
         self._listed = 0
         self._not_started = None
@@ -1762,8 +1882,8 @@ class MainWindow(QMainWindow):
         root.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon))
         self._folders[""] = root
         self.tree.setCurrentItem(root)
-        for i in range(0, len(batch), 256):
-            self._add_rows(batch[i : i + 256])
+        chunks = (batch[i : i + FEED_BATCH] for i in range(0, len(batch), FEED_BATCH))
+        self._feed_rows(chunks, len(batch), f"Showing the new index of {self.folder}...", done)
 
     def _finish_listing(self, result: dict[str, Any]) -> None:
         self.listing_info = result
@@ -3281,8 +3401,9 @@ class MainWindow(QMainWindow):
         if self.folder is None or self._formats() == "solidworks":  # no IGES or BREP rows to change
             return
         now = extension_formats()
-        if self._listing is not None:
-            if now != self._listing_extensions:  # read under the old switch: read it again
+        if self.busy_listing:
+            read = self._listing_extensions if self._listing is not None else self._shown_extensions
+            if now != read:  # read under the old switch: read it again
                 current = self._entry.get("path") if isinstance(self._entry, dict) else None
                 self.open_folder(self.folder, select=self._pending_select or current)
             return
@@ -3495,6 +3616,7 @@ class MainWindow(QMainWindow):
         most ``timeout_ms`` in all; True when they all stopped."""
         self._closing = True
         self.cancel_listing()
+        self._stop_feed()
         if self._details is not None:
             self._details.cancel()
         self._cancel_mesh()

@@ -162,7 +162,8 @@ def test_where_used_after_the_folder_is_indexed(app, window, tmp_path):
     _wait(app, lambda: w.where_used.job is None)
     del w.test_results[:]
     w.open_folder(str(folder))
-    assert w.listing_info is not None and w.listing_info.get("saved") and w.where_used.job is None
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
+    assert w.listing_info.get("saved") and w.where_used.job is None
     w.reindex()
     _wait(app, lambda: w.test_results)
     result = w.test_results[-1]

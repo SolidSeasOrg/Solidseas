@@ -752,7 +752,7 @@ def test_every_format_is_listed_with_its_type_and_filtered(app, window, sample_f
     assert w.thumbnailer.report()["cached"] == 12 and w.thumbnailer.report()["drawn"] == 0
     # Turned off, the listing is SOLIDWORKS documents only again, and no model file is read.
     w.change_settings(show_all_formats=False)
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     assert w.model.rows == []
     assert _state(sample_folder) == before
 
@@ -795,7 +795,7 @@ def test_the_folder_tree_counts_files_it_cannot_read_only_while_they_are_listed(
     # an IGES file is listed and counted with the setting off, and its Status shown
     (folder / "sub" / "sheet.igs").write_bytes((every / "sheet.igs").read_bytes())
     w.reindex()
-    _wait(app, lambda: w._listing is None)
+    _wait(app, lambda: not w.busy_listing)
     root, sub = w._folders[""], w._folders["sub"]
     assert root.text(0) == f"samples ({read} of {read + 1})" and sub.text(0) == "sub (0 of 1)"
     assert not header.isSectionHidden(STATUS)

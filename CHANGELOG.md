@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- The viewer no longer stops responding while it opens a large folder from the folder's saved index. Every row of the index was added to the list in one go, so a folder of 19,000 files left the window frozen for several seconds each time the viewer started with it, with nothing to say why. The list now fills in a few hundred entries at a time, the status bar counts them over a progress bar ("Loading the saved index of D:\CAD... 5,120 of 19,000 entries"), and the window answers all the while. The new list a re-index swaps in at its end goes in the same way. Re-index and Reload wait until the list is in.
+
 ## [0.2.634] - 2026-12-14
 
 ### Added

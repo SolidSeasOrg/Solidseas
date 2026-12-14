@@ -159,7 +159,7 @@ def _status(w, name: str) -> str:
 
 
 def _listed(app, w):  # noqa: F811
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
 
 
 def _saved(w, folder):
@@ -198,6 +198,7 @@ def test_switching_the_backend_reaches_the_running_viewer(app, window, folder, m
 
     # Opened again with the backend on, its saved index is the one read with it on.
     w.open_folder(str(folder))
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     assert w.listing_info["saved"] and _status(w, "sheet.igs") == "ok"
 
     # Switched off: the workers start nothing again, and the row says what it needs.
@@ -208,6 +209,7 @@ def test_switching_the_backend_reaches_the_running_viewer(app, window, folder, m
     assert w.model.rows[w.model.find_path("sheet.igs")].display[2] == "Needs the OCCT backend"
     # the folder's index read with the backend off is shown for it off, never the other
     w.open_folder(str(folder))
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     assert w.listing_info.get("saved") and _status(w, "sheet.igs") == "unsupported"
 
 

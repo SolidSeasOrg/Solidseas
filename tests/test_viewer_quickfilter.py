@@ -269,7 +269,7 @@ def window(app):
 
 def _open(app, w, folder: Path) -> None:
     w.open_folder(str(folder))
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
 
 
 @pytest.fixture
@@ -474,7 +474,7 @@ def test_a_new_folder_keeps_the_types_it_has_and_drops_the_others(app, window, m
     # the list says why it is filtered.
     assert bar.isVisible() and bar.keys() == ["sldprt", "sldasm", "slddrw", "step"]
     assert bar.selected() == {"sldasm", "step"}
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     assert bar.keys() == ["sldprt", "sldasm"] and bar.selected() == {"sldasm"} and _shown(w) == {ASSEMBLY}
     parts = tmp_path / "parts"
     parts.mkdir()
@@ -516,7 +516,7 @@ def test_reload_keeps_the_row_its_buttons_and_the_keyboard_focus(app, window, mi
     assert QApplication.focusWidget() is focused
     app.processEvents()  # lays the window out again (the listing may have ended meanwhile)
     assert bar.height() == height and w.list_stack.geometry().top() == top
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     app.processEvents()
     assert bar.buttons == before and all(bar.buttons[k] is b for k, b in before.items())
     assert QApplication.focusWidget() is focused and w.list_stack.geometry().top() == top
@@ -561,7 +561,7 @@ def test_a_listing_cut_short_keeps_the_types_on(app, window, mixed, tmp_path):
     bar.buttons["sldasm"].setFocus(Qt.FocusReason.TabFocusReason)
     w.reload()
     w.cancel_listing()
-    _wait(app, lambda: w.listing_info is not None and w._listing is None)
+    _wait(app, lambda: w.listing_info is not None and not w.busy_listing)
     assert bar.selected() == {"sldasm"} and QApplication.focusWidget() is bar.buttons["sldasm"]
 
 
@@ -626,7 +626,7 @@ def test_the_types_on_are_remembered_with_the_layout(app, tmp_path, mixed):
         assert second.quick.selected() == {"sldasm", "step"} and not second.quick.isVisible()
         second.show()
         second.reopen(str(mixed))
-        _wait(app, lambda: second.listing_info is not None and second._listing is None)
+        _wait(app, lambda: second.listing_info is not None and not second.busy_listing)
         assert second.quick.selected() == {"sldasm", "step"}
         assert _shown(second) == {ASSEMBLY, "sub/o15_sub_asm.SLDASM", "boxA_as_step.SLDPRT"}
         second.change_settings(remember_session=False)  # forgets the folder and the layout

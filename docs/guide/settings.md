@@ -62,12 +62,14 @@ folder, is described in [Connect other apps to SolidSeas](connector.md).
 
 The viewer keeps each folder's index, the list it read, with every document's
 thumbnail, in its cache folder, never beside your files. Opening a folder again
-shows that list at once instead of reading every file again.
+shows that list instead of reading every file again. A large folder's list fills
+in over a few seconds, the status bar counting the entries loaded over a progress
+bar, and you can use the window while it does.
 
 - A bar above the list says how old it is ("This folder's index is 3 h 12 min
   old") with **Re-index**; Reload (F5) does the same.
 - A re-index keeps the list on screen until the new one is read, then swaps it
-  in.
+  in the same way, a few hundred entries at a time.
 - In Settings > General you choose whether indexes are kept, how old one may get
   before it is read again in the background when its folder opens (Never, 1 hour
   to 7 days, 1 day by default), and how many recent folders File > Recent
