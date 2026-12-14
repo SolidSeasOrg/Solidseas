@@ -398,7 +398,7 @@ bounds them:
   and no other (`test_the_pages_own_origin_may_call_the_routes`). Checked once
   by hand in headless Chromium against copies of the fixtures: no console
   error, no policy violation, and no request to anything but the service.
-- **three.js** is vendored as published (0.185.1, MIT), its hashes pinned
+- **three.js** is vendored as published (0.187.0, MIT), its hashes pinned
   against the npm package (`test_the_vendored_three_js_is_the_published_release_unchanged`).
   It runs in the browser only; the service never runs it.
 - **The condition.** A page is served by whatever holds the port, so a program

@@ -8437,7 +8437,7 @@ a reference for a page of your own, and a quick look at what a service serves.
   its memory only and sends it in the `Authorization` header of its requests,
   to its own origin and nowhere else; reloading the page forgets it.
 - Everything the page loads is served by the service itself: the page, its
-  script and style, and three.js 0.185.1 as its publisher ships it (MIT,
+  script and style, and three.js 0.187.0 as its publisher ships it (MIT,
   `THIRD_PARTY_NOTICES.txt` section 1). Nothing comes from a CDN, so it works
   with no network. The page's files need no token and take no parameter (400
   for one); they are read when the service starts and answer with an `ETag`.

@@ -32,17 +32,18 @@ THREE = VIEWER / "three"
 O02 = fixture_path("o02_boxA.SLDPRT")
 O16 = fixture_path("o16_asm_features.SLDASM")
 O18 = fixture_path("o18_drw_boxA.SLDDRW")
-# three.js 0.185.1 from the npm registry: the tarball's published integrity is
-# sha512-5aojFCXKwnjBRZvUnt3WFfEcvUJgkN5LlijRFN95hMy8WVkG4I0QNcJE+OuWvuJ0bOdStrbfXn0pkd6/QyiAlg==
-# and these are the files taken from it, unchanged.
+# three.js 0.187.0 from the npm registry: the tarball's published integrity is
+# sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==
+# and these are the files taken from it, unchanged. From r187 the package has no minified
+# builds, so the plain modules are the ones carried.
 JSM = "examples/jsm/"
 THREE_FILES = {
     "LICENSE": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
-    "build/three.core.min.js": "05b2609338c76cd65daf74f3ac515bc9a5045e1b3b33edc07d8c9bd55250fa90",
-    "build/three.module.min.js": "86bcee248b64f44bcfc23c331ae74619061957d59cab040171dcb6fb5900beb6",
-    JSM + "controls/OrbitControls.js": "faabb4e8dfd9235ee4a9fd7c9a3d75f90f1689dbd4944bd6fd32117dacec5f93",
-    JSM + "loaders/GLTFLoader.js": "97642d720f16cc9a0c9844934198e4d0c023bea8e89576d0f7545d03b2d103d2",
-    JSM + "utils/BufferGeometryUtils.js": "5c552223a9309883743b80538d6e9cdb45e3227f30d3ec56fb2c39b46e78d595",
+    "build/three.core.js": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+    "build/three.module.js": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+    JSM + "controls/OrbitControls.js": "e7fca2fe9e7670a828af9b28084669a5909445b7f36f1f26cee9bf8f2961c32c",
+    JSM + "loaders/GLTFLoader.js": "532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1",
+    JSM + "utils/BufferGeometryUtils.js": "7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7",
     JSM + "utils/SkeletonUtils.js": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f",
 }
 
@@ -246,7 +247,7 @@ def test_the_pages_own_origin_may_call_the_routes(srv):
 
 
 def test_the_viewer_requests_are_logged_without_their_paths(srv):
-    line = srv.log.line_for(srv.request("/viewer/three/build/three.core.min.js", token=None))
+    line = srv.log.line_for(srv.request("/viewer/three/build/three.core.js", token=None))
     assert "route=/viewer " in line and "three" not in line and "status=200" in line
 
 
@@ -285,7 +286,7 @@ def test_the_vendored_three_js_is_the_published_release_unchanged():
         data = found[rel].read_bytes()
         assert hashlib.sha256(data).hexdigest() == digest, rel
         assert b"\r" not in data, rel  # .gitattributes keeps the bytes on every checkout
-    assert re.search(r'const \w+="185"', found["build/three.core.min.js"].read_text("utf-8")[:400])
+    assert "const REVISION = '187';" in found["build/three.core.js"].read_text("utf-8")[:400]
     licence = found["LICENSE"].read_text("utf-8")
     assert licence.startswith("The MIT License") and "three.js authors" in licence
     assert (ROOT / "licenses" / "three.js-LICENSE.txt").read_bytes() == found["LICENSE"].read_bytes()
@@ -324,7 +325,7 @@ def test_three_js_reads_what_the_route_answers(plain, tmp_path):
             {
                 "name": "three",
                 "type": "module",
-                "exports": {".": "./build/three.module.min.js", "./addons/*": "./examples/jsm/*"},
+                "exports": {".": "./build/three.module.js", "./addons/*": "./examples/jsm/*"},
             }
         ),
         encoding="utf-8",

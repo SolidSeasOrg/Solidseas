@@ -2,8 +2,8 @@ Where to get the source code
 ============================
 
 SolidSeas Viewer and the SolidSeas extension packages carry software under the GNU Lesser
-General Public License (LGPL): Qt 6.12.0 and Qt for Python (PySide6 and shiboken6) 6.12.0
-under version 3, FFmpeg 9.0.2 in the video package under version 2.1 or later, and, in the
+General Public License (LGPL): Qt 6.12.1 and Qt for Python (PySide6 and shiboken6) 6.12.1
+under version 3, FFmpeg 9.1 in the video package under version 2.1 or later, and, in the
 OCCT backend package, Open CASCADE Technology 8.0.1 under version 2.1 with the Open CASCADE
 exception. The LGPL gives you the right to the exact source code of that software, and to run
 SolidSeas with a version of it you changed. This file says where the source is.
@@ -21,10 +21,10 @@ files:
     (SolidSeas-<version>-source.tar.gz, or the "Source code" archive of the release). This
     is what you need to build SolidSeas Viewer again with your own Qt or Qt for Python
     (THIRD_PARTY_NOTICES.txt section 2.2).
-  - The Qt source: qt-everywhere-src-6.12.0.tar.xz, or qtbase-everywhere-src-6.12.0.tar.xz,
+  - The Qt source: qt-everywhere-src-6.12.1.tar.xz, or qtbase-everywhere-src-6.12.1.tar.xz,
     which holds every Qt library and plugin the program carries.
-  - The Qt for Python source: pyside-setup-everywhere-src-6.12.0.zip.
-  - With the video package: ffmpeg-9.0.2.tar.xz, its signature ffmpeg-9.0.2.tar.xz.asc, and
+  - The Qt for Python source: pyside-setup-everywhere-src-6.12.1.zip.
+  - With the video package: ffmpeg-9.1.tar.xz, its signature ffmpeg-9.1.tar.xz.asc, and
     the script that built ffmpeg.exe from it (packaging/ffmpeg/build.sh in SolidSeas' source).
     ffmpeg-build.txt in the package records how that build was configured.
   - With the OCCT backend package: the source archives that occt-build.txt in the package
@@ -34,11 +34,11 @@ files:
 
 The same Qt, Qt for Python and FFmpeg source is also published by its own projects:
 
-  - Qt 6.12.0:
-    https://download.qt.io/official_releases/qt/6.12/6.12.0/single/qt-everywhere-src-6.12.0.tar.xz
-  - Qt for Python 6.12.0:
-    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.0-src/pyside-setup-everywhere-src-6.12.0.zip
-  - FFmpeg 9.0.2: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+  - Qt 6.12.1:
+    https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz
+  - Qt for Python 6.12.1:
+    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.zip
+  - FFmpeg 9.1: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
 
 Asking for the source
 ---------------------

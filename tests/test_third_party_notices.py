@@ -231,8 +231,8 @@ def test_the_library_notices_the_three_js_its_viewer_carries():
     section 1): the row names the vendored release, and its licence text is the one shipped
     beside the files."""
     vendored = ROOT / "src" / "solidseas" / "serve" / "viewer" / "three"
-    core = (vendored / "build" / "three.core.min.js").read_text("utf-8")[:400]
-    revision = re.search(r'const \w+="(\d+)"', core).group(1)
+    core = (vendored / "build" / "three.core.js").read_text("utf-8")[:400]
+    revision = re.search(r"const REVISION = '(\d+)';", core).group(1)
     text = notices()
     library = text[text.index("1. The library\n---") : text.index("2. SolidSeas Viewer (")]
     row = rf"^\s*three\.js\s+0\.{revision}\.\d+\s+MIT\s+three\.js-LICENSE\.txt$"

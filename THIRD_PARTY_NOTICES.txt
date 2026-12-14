@@ -40,11 +40,11 @@ third-party component, carried for the REST service's reference viewer (solidsea
 --viewer, docs/API.md 8.18), which the service sends to a browser as it is:
 
   Component                   Version     Licence (SPDX)                 Text
-  three.js                    0.185.1     MIT                            three.js-LICENSE.txt
+  three.js                    0.187.0     MIT                            three.js-LICENSE.txt
 
 The files are the release's own, unchanged, in src/solidseas/serve/viewer/three with its
 LICENSE beside them (the copyright notice and permission notice the MIT licence asks to
-travel with them): build/three.core.min.js, build/three.module.min.js and, from
+travel with them): build/three.core.js, build/three.module.js and, from
 examples/jsm, controls/OrbitControls.js, loaders/GLTFLoader.js,
 utils/BufferGeometryUtils.js and utils/SkeletonUtils.js. tests/test_serve_viewer.py checks
 each against the published package. SolidSeas Viewer (section 2) does not carry them.
@@ -93,13 +93,13 @@ installer, SolidSeas-Setup-<version>.exe, installs the one-folder build.
 2.1 What the program carries
 
   Package                     Version     Licence (SPDX)                 Text
-  pyside6-essentials          6.12.0      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
-  shiboken6                   6.12.0      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
+  pyside6-essentials          6.12.1      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
+  shiboken6                   6.12.1      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
   olefile                     0.47        BSD-2-Clause and HPND (PIL)    olefile-LICENSE.txt
   truststore                  0.10.5      MIT                            truststore-LICENSE.txt
 
   Component                   Version     Licence                        Text
-  Qt (QtCore, QtGui,          6.12.0      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
+  Qt (QtCore, QtGui,          6.12.1      LGPL-3.0-only                  LGPL-3.0.txt, GPL-3.0.txt
   QtWidgets, QtOpenGL,
   QtOpenGLWidgets, the
   Windows platform and
@@ -160,7 +160,7 @@ in the program.
 
 2.2 Qt, Qt for Python and the LGPL
 
-SolidSeas uses Qt 6.12.0 and Qt for Python (PySide6 6.12.0 and shiboken6 6.12.0), as
+SolidSeas uses Qt 6.12.1 and Qt for Python (PySide6 6.12.1 and shiboken6 6.12.1), as
 published by The Qt Company in the PySide6-Essentials and shiboken6 wheels, under the GNU
 Lesser General Public License version 3 (LGPL-3.0.txt), which adds permissions to the GNU
 General Public License version 3 (GPL-3.0.txt). SolidSeas has not changed them. The wheels'
@@ -169,17 +169,17 @@ licence, and the LGPL texts in the licenses folder are the ones that apply.
 
 Source code. The exact source of the Qt and Qt for Python versions in the program:
 
-  - Qt 6.12.0:
-    https://download.qt.io/official_releases/qt/6.12/6.12.0/single/qt-everywhere-src-6.12.0.tar.xz
-  - Qt for Python and shiboken6 6.12.0:
-    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.0-src/pyside-setup-everywhere-src-6.12.0.zip
+  - Qt 6.12.1:
+    https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz
+  - Qt for Python and shiboken6 6.12.1:
+    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.zip
   - The wheels the program was built from, checked by the SHA-256 hashes in
-    requirements/build-windows.txt: https://pypi.org/project/PySide6-Essentials/6.12.0/ and
-    https://pypi.org/project/shiboken6/6.12.0/
+    requirements/build-windows.txt: https://pypi.org/project/PySide6-Essentials/6.12.1/ and
+    https://pypi.org/project/shiboken6/6.12.1/
 
 Copies of these two source archives, and SolidSeas' own source at the same version, are
 published beside the program, in the same place as each release that offers a program built
-with Qt 6.12.0. SOURCE.txt in the licenses folder lists them, and says how to ask for any of
+with Qt 6.12.1. SOURCE.txt in the licenses folder lists them, and says how to ask for any of
 them that is missing: it will be provided at no charge for as long as that release is offered
 and for at least three years after.
 
@@ -249,7 +249,7 @@ any other file from SOLIDWORKS or Dassault Systemes.
   _decimal.pyd, _lzma.pyd,
   _bz2.pyd)
   ffmpeg.exe                  LGPL-2.1-or-later              COPYING.LGPLv2.1.txt,
-  (FFmpeg 9.0.2)                                             LICENSE-ffmpeg.md,
+  (FFmpeg 9.1)                                             LICENSE-ffmpeg.md,
                                                              licenses/ffmpeg-build.txt
   zlib, linked into           Zlib                           LICENSE-zlib.txt
   ffmpeg.exe
@@ -376,11 +376,11 @@ program. Their own licence files come with their wheels.
 
   Package                     Version     Licence (SPDX)
   altgraph                    0.17.5      MIT
-  packaging                   26.3        Apache-2.0 OR BSD-2-Clause
+  packaging                   26.4        Apache-2.0 OR BSD-2-Clause
   pefile                      2024.8.26   MIT
   pyinstaller                 6.22.3      GPL-2.0-or-later WITH Bootloader-exception
                                           (the parts embedded in the program: section 2.1)
-  pyinstaller-hooks-contrib   2026.8      GPL-2.0-or-later (hooks), Apache-2.0 (run-time hooks)
+  pyinstaller-hooks-contrib   2026.11     GPL-2.0-or-later (hooks), Apache-2.0 (run-time hooks)
   pywin32-ctypes              0.2.3       BSD-3-Clause
   setuptools                  84.2.1      MIT
 

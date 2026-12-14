@@ -45,7 +45,7 @@ import solidseas, solidseas.serve.server as server
 
 exe, data = sys.argv[1], sys.argv[2]
 assert "site-packages" in solidseas.__file__, solidseas.__file__
-for rel in ("index.html", "viewer.js", "viewer.css", "three/build/three.module.min.js", "three/LICENSE"):
+for rel in ("index.html", "viewer.js", "viewer.css", "three/build/three.module.js", "three/LICENSE"):
     assert os.path.isfile(os.path.join(server.VIEWER_DIR, rel)), rel
 
 # The REST service on a free port, with its token file in a private folder.

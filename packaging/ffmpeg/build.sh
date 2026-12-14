@@ -17,7 +17,7 @@
 # for; publish both beside the package (THIRD_PARTY_NOTICES.txt section 3).
 set -eu
 
-FFMPEG_VERSION=9.0.2
+FFMPEG_VERSION=9.1
 # FFmpeg's release signing key (ffmpeg-devel@ffmpeg.org), as published at https://ffmpeg.org/ffmpeg-devel.asc
 FFMPEG_KEY=FCF986EA15E6E293A5644F10B4322F04D67658D8
 
