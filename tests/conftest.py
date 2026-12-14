@@ -328,6 +328,23 @@ def the_occt_backend_is_asked_afresh(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def the_solidworks_backend_is_left_out(tmp_path_factory, monkeypatch):
+    """SOLIDWORKS parts are written only while SolidSeas' own SOLIDWORKS can run here
+    (solidseas.convert.solidworks). Every test starts with it unavailable, a PC with
+    SOLIDWORKS and the CAD Bridge included (its SLDWORKS.exe is a file that is not there),
+    and neither its answer nor a test's leaks into the next test;
+    tests/test_convert_solidworks.py gives it a stand-in bridge where it needs one."""
+    from solidseas.convert import solidworks
+
+    missing = tmp_path_factory.getbasetemp() / "no-solidworks" / "SLDWORKS.exe"  # never made
+    monkeypatch.setenv(solidworks.ENV_SOLIDWORKS, str(missing))
+    monkeypatch.delenv(solidworks.ENV_TEMPLATE, raising=False)
+    solidworks.BACKEND.forget()
+    yield
+    solidworks.BACKEND.forget()
+
+
+@pytest.fixture(autouse=True)
 def no_dialog_waits_forever():
     """Watch the modal dialogs of the test's QApplication, when one exists (Qt is never
     imported for this), and fail the test when one had to be closed for it

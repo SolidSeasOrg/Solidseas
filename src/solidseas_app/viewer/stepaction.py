@@ -29,7 +29,7 @@ from .workers import Job
 
 TITLE = stepexport.TITLE
 TEXT = "Export &STEP..."
-TIP = "Write the part or assembly as a STEP file (AP214), its exact geometry, to a file you choose"
+TIP = "Write the part or assembly as a STEP file (AP214) to a file you choose"
 ASK_PARTIAL = "Write the file without these bodies?"
 ASK_LEFT_OUT = "Write the file without these components?"
 

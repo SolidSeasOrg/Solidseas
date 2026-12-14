@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from solidseas.formats import open_any
+from solidseas.step import MESH_FILE_FORMATS
 from solidseas_app.viewer import mesh3d, meshproc, modeljobs, modelview, printing, samples, wording
 
 try:
@@ -818,7 +819,7 @@ def test_each_format_shows_the_details_that_fit_it(app, window, sample_folder):
     assert "no components" in d.pages["Components"].message_text
     assert d.sections["preview"]["data"]["source"] == "rendered" and w.act_preview.isEnabled()
     assert w.act_export_print.isEnabled() and w.act_print.isEnabled() and not w.act_parasolid.isEnabled()
-    assert not w.act_step.isEnabled() and w.act_step.toolTip().startswith("STL files hold triangles")
+    assert w.act_step.isEnabled()  # its triangles as a solid of planar faces
     assert json.loads(d.summary_json)["kind"] == "model_summary"
     _select(app, w, "pair.3mf")
     assert d.pages["Components"].showing_content and d.instances.topLevelItemCount() == 3
@@ -988,7 +989,9 @@ def test_the_formats_self_test_offscreen(tmp_path):
         else:
             assert prints["print_step"]["format"] == "3mf" and prints["print_step"]["fallback"], name
         assert "not indexed" not in f["where_used"], name  # the index holds every format SolidSeas reads
-        assert f["export_step"]["enabled"] == (fmt == "parasolid" and doc_type == "part"), name
+        # a Parasolid file's part, and a mesh file's triangles as solids of planar faces
+        steps = (fmt == "parasolid" and doc_type == "part") or fmt in MESH_FILE_FORMATS
+        assert f["export_step"]["enabled"] == steps, name
 
 
 @needs_qt

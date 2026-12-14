@@ -22,6 +22,7 @@ solidseas bom D:\Jobs\Example\frame.SLDASM --type indented --format csv -o D:\Ex
 solidseas paths D:\Jobs\Example\frame.SLDASM      # what the file would reveal if sent
 solidseas export D:\Jobs\Example\frame.SLDASM --format 3mf -o D:\Prints\frame.3mf   # for a slicer
 solidseas export D:\Jobs\Example\bracket.SLDPRT --format step -o D:\Out\bracket.step  # exact B-rep
+solidseas export D:\Jobs\Example\bracket.stl --format step -o D:\Out\bracket.step  # a solid of planar faces
 solidseas index D:\Jobs\Example                  # a catalog of the folder, in your cache folder
 solidseas where-used D:\Jobs\Example\parts\bracket.SLDPRT   # which assemblies and drawings use it
 solidseas search "pn:BR-100" "prop:Vendor=ACME" "desc:steel bracket"   # an argument with spaces is one value
@@ -32,6 +33,9 @@ solidseas search "pn:BR-100" "prop:Vendor=ACME" "desc:steel bracket"   # an argu
 `--include-hidden` writes the bodies SOLIDWORKS hides into a STEP, and `--sheets`
 writes surface bodies beside solids (see
 [Exporting STEP](3d-print.md#exporting-step-for-other-cad-systems)).
+A mesh file (STL, 3MF, OBJ, PLY, OFF, glTF or GLB, AMF) is written to STEP as
+solids of planar faces, one for each closed shell of its triangles (see
+[Mesh files to STEP](3d-print.md#mesh-files-to-step)).
 `solidseas drawing new` makes a drawing ([Drawings](drawings.md#from-the-command-line)).
 
 `solidseas --help` lists every command, and `solidseas COMMAND --help` gives its
@@ -266,18 +270,19 @@ solidseas convert part.step --format brep -o D:\Out       # Open CASCADE's own B
 ```
 
 `convert` takes a SOLIDWORKS part or assembly, a Parasolid file, a STEP, ACIS
-or Alibre Design part, or an IGES or BREP file, and writes `--format iges`,
-`brep` or `step` in millimetres. SolidSeas writes STEP itself wherever it can,
-so STEP of a SOLIDWORKS document, a Parasolid file or one of those parts needs
-no extension:
+or Alibre Design part, a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF), or an
+IGES or BREP file, and writes `--format iges`, `brep` or `step` in millimetres.
+SolidSeas writes STEP itself wherever it can, so STEP of a SOLIDWORKS document,
+a Parasolid file, one of those parts or a mesh file needs no extension:
 
 ```bash
 solidseas convert bracket.SLDPRT --format step -o D:\Out  # written by SolidSeas, no extension
 ```
 
 IGES and BREP are written by Open CASCADE. A SOLIDWORKS document, a Parasolid
-file or an ACIS or Alibre Design part goes through the STEP SolidSeas writes of
-it first, so the same bodies are written, solids and surface bodies both. A STEP
+file, an ACIS or Alibre Design part or a mesh file goes through the STEP
+SolidSeas writes of it first, so the same bodies are written, solids and surface
+bodies both. A STEP
 assembly, which SolidSeas' own STEP writer does not take, goes to Open CASCADE
 when the extension is on. The message after the command, and `source` in its
 `--json` output, say which wrote the file (`native` or `occt`). The output
@@ -286,6 +291,34 @@ follows the export's rules: never next to the source unless you add
 that needs the extension while it is not there stops before anything is
 written, with a message that names the extension and what to add
 (`format_not_supported`, rule `needs_extension`).
+
+### SOLIDWORKS parts
+
+`--format sldprt` writes a SOLIDWORKS part of a STEP, Parasolid or IGES file,
+and of anything else SolidSeas writes STEP of (an ACIS or Alibre Design part,
+say), through the STEP it writes. SOLIDWORKS makes the part: it needs a Windows
+PC with SOLIDWORKS installed and the CAD Bridge extension added and switched on
+([Every 3D format](formats.md#solidworks-parts-from-other-formats) says what you
+get).
+
+```bash
+solidseas convert bracket.step --format sldprt -o D:\Out    # D:\Out\bracket.sldprt
+solidseas convert bracket.x_t --format sldprt -o D:\Out\bracket-imported.sldprt
+```
+
+SolidSeas starts a hidden SOLIDWORKS of its own for the file and ends it
+afterwards. `SOLIDSEAS_SOLIDWORKS_EXE` names `SLDWORKS.exe` when it is not
+where SOLIDWORKS installs it, and `SOLIDSEAS_SOLIDWORKS_TEMPLATE` the part
+template to import into (otherwise the newest installed SOLIDWORKS's own
+`Part.prtdot`). The part is always a new file: `--force` does not let it
+replace one (`output_refused`, rule `exists`). The `--json` output's `report`
+gives SOLIDWORKS' volume and surface area of the part beside SolidSeas' own of
+the source, and `warnings` says when they differ by more than 1 % or the part
+may keep a link to the copy SOLIDWORKS imported. A file SOLIDWORKS would import
+as an assembly is refused before anything is written
+(`unsupported_operation`, rule `solidworks_import`). Without Windows,
+SOLIDWORKS or the CAD Bridge, the command stops with a message that says which
+is missing (`format_not_supported`, rule `needs_extension`).
 
 ## The REST service
 

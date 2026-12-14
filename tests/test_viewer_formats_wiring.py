@@ -26,7 +26,7 @@ import step_support as T
 from solidseas import cli, open_document
 from solidseas.errors import ConfigurationNotFoundError, UnsupportedOperationError
 from solidseas.formats import open_any
-from solidseas.step import BODY_FILE_FORMATS, MODEL_FILE_FORMATS, step_model, write_step
+from solidseas.step import BODY_FILE_FORMATS, MESH_FILE_FORMATS, MODEL_FILE_FORMATS, step_model, write_step
 from solidseas_app.viewer import printing, samples, stepexport
 from support import FIXTURES
 
@@ -97,18 +97,26 @@ def test_a_parasolid_file_maps_to_step_as_its_solidworks_part_does(tmp_path, tra
 
 
 def test_other_model_files_are_refused_by_the_step_export_with_their_reason():
-    # The viewer offers STEP for Parasolid files; the parts other readers build bodies of
-    # (BODY_FILE_FORMATS) are written by the library and the command line only, for now.
-    assert set(MODEL_FILE_FORMATS) - set(BODY_FILE_FORMATS) == {"parasolid"} < set(printing.STEP_SOURCES)
+    # The viewer offers STEP for Parasolid and mesh files; the parts other readers build bodies
+    # of (BODY_FILE_FORMATS) are written by the library and the command line only, for now.
+    written = {"parasolid", *MESH_FILE_FORMATS}
+    assert set(MODEL_FILE_FORMATS) - set(BODY_FILE_FORMATS) == written < set(printing.STEP_SOURCES)
     with open_any(str(FIXTURES / "o02_boxA.step")) as doc:
         m = step_model(doc)
     assert m.source_format == "step" and m.counts["faces"] == 6 and m.exact
-    for name, fmt in (("o02_boxA.STL", "stl"), ("o02_boxA.3mf", "3mf")):
+    for name, fmt in (("o02_boxA.STL", "stl"), ("o02_boxA.3mf", "3mf")):  # a solid of planar faces
         with open_any(str(FIXTURES / name)) as doc:
-            with pytest.raises(UnsupportedOperationError) as info:
-                step_model(doc)
-        assert info.value.code == "not_implemented"
-        assert info.value.detail == {"rule": "model_file", "value": fmt}
+            m = step_model(doc)
+        assert m.source_format == fmt and m.counts["solids"] == 1 and m.counts["faces"] == 6 and m.exact
+    from solidseas.step import _model_file
+
+    class Other:  # a model file of a format no writer takes
+        format, format_name = "vrml", "VRML"
+
+    with pytest.raises(UnsupportedOperationError) as info:
+        _model_file(Other(), None, name=None)
+    assert info.value.code == "not_implemented"
+    assert info.value.detail == {"rule": "model_file", "value": "vrml"}
     with open_any(str(FIXTURES / "o12_multibody.x_b")) as doc:  # SOLIDWORKS writes it as an assembly
         assert doc.doc_type == "assembly"  # of its bodies, each at the identity: one part with two
         assert step_model(doc).counts["solids"] == 2  # (tests/test_step_multibody.py)
@@ -126,8 +134,8 @@ def test_the_command_line_exports_a_parasolid_file_as_step(tmp_path, capsys):
     assert data["format"] == "step" and data["source_format"] == "parasolid" and data["step"]["exact"]
     _checked(str(out))
     code = cli.main(["export", str(FIXTURES / "o02_boxA.STL"), "--format", "step", "-o", str(tmp_path)])
-    capsys.readouterr()
-    assert code == 1 and not (tmp_path / "o02_boxA.step").exists()
+    capsys.readouterr()  # its triangles as a solid of planar faces
+    assert code == 0 and _checked(str(tmp_path / "o02_boxA.step"))["solids"] == 1
 
 
 # --------------------------------------------------------------------------- 3D Print
@@ -135,15 +143,22 @@ def test_why_a_document_cannot_go_as_step_is_said_from_its_format():
     u = printing.step_unavailable
     assert u(None, "part") is None and u("solidworks", "part") is None and u("parasolid", "part") is None
     assert u(None, "assembly") is None and u("solidworks", "assembly") is None  # written as an assembly
-    assert u("3mf", "assembly") == u("3mf", "part")  # a 3MF's own reason
+    assert u("3mf", "assembly") is None and u("3mf", "part") is None  # its triangles as planar faces
     assert u("parasolid", "assembly") is None  # a multi-body part's .x_b: the export tells it from one
     assert u(None, "drawing") == u("solidworks", "drawing") == printing.STEP_DRAWING
-    assert u("stl", "part") == "STL files hold triangles, not the exact faces and edges a STEP is made of"
-    assert u("gltf", "part") == "glTF files hold triangles, not the exact faces and edges a STEP is made of"
+    assert u("stl", "part") is None and u("gltf", "part") is None
     assert u("step", "part") == (
-        "SolidSeas writes STEP from Parasolid bodies (SOLIDWORKS parts and Parasolid files), "
-        "not from STEP files"
+        "SolidSeas writes STEP from Parasolid bodies (SOLIDWORKS parts and Parasolid files) "
+        "and from mesh files, not from STEP files"
     )
+    # a print of a mesh file goes as 3MF: a slicer takes its triangles as they are
+    p = printing.print_step_unavailable
+    assert p("stl", "part") == "STL files hold triangles, which a slicer takes as they are"
+    assert p("gltf", "part") == "glTF files hold triangles, which a slicer takes as they are"
+    assert p("3mf", "assembly") == p("3mf", "part")
+    assert p(None, "part") is None and p("parasolid", "part") is None
+    assert p("step", "part") == u("step", "part")
+    assert p("stl", "drawing") == printing.STEP_DRAWING
     assert u("alibre", "part").endswith("not from Alibre Design files")
     assert u("acis", "part").endswith("not from ACIS files")
     assert printing.format_of("a.SLDPRT") is None and printing.format_of("a.x_b") == "parasolid"
@@ -161,7 +176,7 @@ def test_a_reason_begins_a_sentence_without_changing_a_format_s_name():
     from solidseas_app.viewer.wording import sentence
 
     for fmt in ("gltf", "stl", "3mf", "step", "acis", "alibre"):
-        why = printing.step_unavailable(fmt, "part")
+        why = printing.print_step_unavailable(fmt, "part")
         assert sentence(why).split(" ", 1)[0] == why.split(" ", 1)[0], why  # each begins with a name
     assert sentence(printing.STEP_PARTIAL).startswith("The STEP export would have left bodies out")
     assert sentence("glTF files hold triangles") == "glTF files hold triangles"
@@ -180,7 +195,7 @@ def test_open_as_they_are_goes_by_what_a_file_holds_and_its_name():
 def test_the_format_a_print_goes_in_is_known_before_it_is_read():
     s = printing.sent_format
     assert s("step", None, "part") == ("step", None) and s("step", "parasolid", "part") == ("step", None)
-    assert s("step", "3mf", "part") == ("3mf", printing.step_unavailable("3mf", "part"))
+    assert s("step", "3mf", "part") == ("3mf", printing.print_step_unavailable("3mf", "part"))
     assert s("step", None, "assembly") == ("step", None)  # a SOLIDWORKS assembly goes as STEP
     assert s("step", "parasolid", "assembly") == ("step", None)  # the export reads it, and can still refuse
     assert s("3mf", "stl", "part") == ("3mf", None) and s("stl", "step", "assembly") == ("stl", None)
@@ -242,9 +257,9 @@ def test_a_parasolid_file_prints_as_its_exact_step(models):
 @pytest.mark.parametrize(
     ("name", "why"),
     [
-        ("o02_boxA.STL", "STL files hold triangles, not the exact faces and edges a STEP is made of"),
-        ("block.off", "OFF files hold triangles, not the exact faces and edges a STEP is made of"),
-        ("box.glb", "glTF files hold triangles, not the exact faces and edges a STEP is made of"),
+        ("o02_boxA.STL", "STL files hold triangles, which a slicer takes as they are"),
+        ("block.off", "OFF files hold triangles, which a slicer takes as they are"),
+        ("box.glb", "glTF files hold triangles, which a slicer takes as they are"),
         ("o02_boxA.step", printing.STEP_MODEL_FILE.format(name="STEP")),
         ("cube.sab", printing.STEP_MODEL_FILE.format(name="ACIS")),
         ("cube.AD_PRT", printing.STEP_MODEL_FILE.format(name="Alibre Design")),
@@ -306,20 +321,21 @@ def test_a_parasolid_step_print_and_export_step_run_in_the_export_process(models
     assert exported["ok"], exported
     assert exported["data"]["source_format"] == "parasolid" and exported["data"]["exact"]
     _checked(str(target))
-    refused = printing.export_in_process(
+    mesh = printing.export_in_process(
         {**job, "path": str(models / "box.stl"), "target": str(target) + "2.step"}
     )
-    assert not refused["ok"] and refused["error"]["code"] == "not_implemented"
-    assert not os.path.exists(str(target) + "2.step")
+    assert mesh["ok"], mesh  # its triangles as a solid of planar faces
+    assert mesh["data"]["source_format"] == "stl" and mesh["data"]["solids"] == 1 and mesh["data"]["exact"]
+    _checked(str(target) + "2.step")
 
 
 def test_export_step_says_where_a_parasolid_file_s_geometry_came_from(models, tmp_path):
     target = tmp_path / "curved.step"
     data = stepexport.export_step_file(str(models / "o11_curved.x_b"), str(models), str(target))
     assert data["source_format"] == "parasolid" and data["solids"] == 1 and data["exact"]
-    with pytest.raises(UnsupportedOperationError):
-        stepexport.export_step_file(str(models / "o02_boxA.3mf"), str(models), str(tmp_path / "no.step"))
-    assert sorted(os.listdir(tmp_path)) == ["curved.step", "models"]
+    mesh = stepexport.export_step_file(str(models / "o02_boxA.3mf"), str(models), str(tmp_path / "box.step"))
+    assert mesh["source_format"] == "3mf" and mesh["solids"] == 1 and mesh["faces"] == 6 and mesh["exact"]
+    assert sorted(os.listdir(tmp_path)) == ["box.step", "curved.step", "models"]
 
 
 # --------------------------------------------------------------------------- the window
@@ -377,11 +393,11 @@ def test_export_step_is_offered_for_a_parasolid_part_and_says_why_not_otherwise(
     assert w.act_step.isEnabled() and w.act_step.toolTip() == TIP and w.step_unavailable() is None
     _select(app, w, "o02_boxA.SLDPRT")
     assert w.act_step.isEnabled() and w.act_step.toolTip() == TIP
+    for name in ("o02_boxA.STL", "box.glb", "pair.3mf"):  # their triangles as solids of planar faces
+        _select(app, w, name)
+        assert w.act_step.isEnabled() and w.act_step.toolTip() == TIP, name
     for name, said in (
-        ("o02_boxA.STL", "STL files hold triangles, not the exact faces and edges a STEP is made of."),
-        ("box.glb", "glTF files hold triangles, not the exact faces and edges a STEP is made of."),
         ("o02_boxA.step", printing.STEP_MODEL_FILE.format(name="STEP") + "."),
-        ("pair.3mf", "3MF files hold triangles, not the exact faces and edges a STEP is made of."),
         ("o18_drw_boxA.SLDDRW", printing.STEP_DRAWING + "."),
     ):
         _select(app, w, name)
@@ -567,9 +583,9 @@ def test_the_print_progress_goes_by_what_the_file_holds(app, window, models, tmp
 
 @needs_qt
 def test_the_self_test_export_step_expects_the_entry_off_with_its_reason(app, tmp_path, models, monkeypatch):
-    """--export-step over parts of other formats: a Parasolid file's part is exported and
-    checked; an STL, a glTF and a STEP saved as .SLDPRT find the entry off with the reason
-    its tooltip gives, which passes, as an assembly does."""
+    """--export-step over parts of other formats: a Parasolid file's part, an STL and a
+    glTF are exported and checked; a STEP saved as .SLDPRT finds the entry off with the
+    reason its tooltip gives, which passes, as an assembly does."""
     from PySide6.QtCore import QTimer
 
     from solidseas_app.viewer.selftest import SelfTest
@@ -605,13 +621,13 @@ def test_the_self_test_export_step_expects_the_entry_off_with_its_reason(app, tm
     report = json.loads((shots / "selftest.json").read_text(encoding="utf-8"))
     assert report["ok"], (report["errors"], [d["errors"] for d in report["documents"]])
     got = {d["name"]: d["export_step"] for d in report["documents"]}
-    assert got["o02_boxA.x_t"]["ok"] and got["o02_boxA.x_t"]["step_check"]["problems"] == []
+    for name in ("o02_boxA.x_t", "box.stl", "box.glb"):
+        assert got[name]["ok"] and got[name]["step_check"]["problems"] == [], name
+    assert got["box.stl"]["solids"] == got["box.glb"]["solids"] == 1
     for name, why in (
-        ("box.stl", printing.step_unavailable("stl", "part")),
-        ("box.glb", printing.step_unavailable("gltf", "part")),
         ("stepinside.SLDPRT", printing.step_unavailable("step", "part")),
         ("pair.AD_ASM", printing.step_unavailable("alibre", "assembly")),
     ):
         assert got[name]["available"] is False and got[name]["reason"] == why, name
         assert got[name]["tooltip"].endswith(why[1:] + "."), name
-    assert len(made) == 1 and not os.path.exists(made[0])  # the X_T's own folder, removed once checked
+    assert len(made) == 3 and not any(os.path.exists(m) for m in made)  # each removed once checked

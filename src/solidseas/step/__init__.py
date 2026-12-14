@@ -19,9 +19,12 @@ A Parasolid transmit file opened as a model file (:mod:`solidseas.formats`, an
 ``.x_t`` or ``.x_b``) goes through the same mapper: :func:`step_model` takes its
 ``ModelDocument`` and maps the bodies of its transmit as :func:`step_transmit` does.
 So does a part read from a STEP, ACIS SAB or Alibre Design file, whose reader builds
-its bodies as Parasolid transmits in memory (:data:`BODY_FILE_FORMATS`). Any other
-model file is refused with ``not_implemented`` (rule ``model_file``): it holds only
-triangles.
+its bodies as Parasolid transmits in memory (:data:`BODY_FILE_FORMATS`). A mesh file
+(:data:`MESH_FILE_FORMATS`, and a STEP file of triangles only) holds no faces, only
+triangles: :mod:`.meshsolid` makes each closed shell of them a solid of planar faces,
+coplanar neighbouring triangles one face, and that goes through the same mapper too, so
+the STEP holds the mesh exactly, its curved surfaces as flat facets. Any other model
+file is refused with ``not_implemented`` (rule ``model_file``).
 
 Pure Python, standard library only. Every read is bounded as ``parasolid()``
 bounds it, and the work by faces, entities, bytes and seconds.
@@ -70,7 +73,9 @@ HIDDEN_MESSAGE = "hidden in SOLIDWORKS, which leaves hidden bodies out of its ow
 # The model files (solidseas.formats) whose bodies the mapper takes: Parasolid transmits, and
 # the parts of the formats whose readers build their bodies as Parasolid transmits in memory.
 BODY_FILE_FORMATS = ("step", "acis", "alibre")
-MODEL_FILE_FORMATS = ("parasolid", *BODY_FILE_FORMATS)
+# The mesh files, whose triangles become solids and sheets of planar faces (.meshsolid).
+MESH_FILE_FORMATS = ("stl", "3mf", "obj", "ply", "off", "gltf", "amf")
+MODEL_FILE_FORMATS = ("parasolid", *BODY_FILE_FORMATS, *MESH_FILE_FORMATS)
 
 
 @dataclass(frozen=True)
@@ -78,7 +83,8 @@ class StepBody:
     """One body of the export: ``product`` (index into ``StepModel.products``), its body
     ``name`` (SOLIDWORKS' body name where the part stores it), ``configuration``,
     ``kind`` (``solid``, ``sheet``, ``wire``, ``general``), ``source`` (``partition``,
-    ``local-bodies`` or ``transmit``), its counts as written (``faces``, ``edges``,
+    ``local-bodies`` or ``transmit``; ``mesh`` for a mesh file's shell of triangles that
+    could not be made a body), its counts as written (``faces``, ``edges``,
     ``vertices``; ``split_faces`` of the source's faces are written as two, cut at
     their seams, which added ``edges_added`` edges), what was approximated and how far
     from the source (metres), the largest tolerance of its edges and vertices, and
@@ -824,7 +830,8 @@ def step_model(
     ``doc`` may be a model file (:mod:`solidseas.formats`): a Parasolid transmit file's
     bodies are mapped as :func:`step_transmit` maps them, in its one configuration, and
     so are the bodies the reader of a STEP, ACIS SAB or Alibre Design part builds
-    (:func:`_bodies_file`); any other format raises ``UnsupportedOperationError``
+    (:func:`_bodies_file`), and the solids and sheets of planar faces made of a mesh
+    file's triangles (:func:`_mesh_file`); any other format raises ``UnsupportedOperationError``
     (``not_implemented``, rule ``model_file``). A transmit whose assemblies place bodies
     by instances is written as an assembly (:func:`.assembly.transmit_assembly_model`).
 
@@ -983,10 +990,12 @@ def _model_file(doc, configuration: str | None, *, name: str | None, **options: 
 
     if doc.format in BODY_FILE_FORMATS:
         return _bodies_file(doc, configuration, name=name, **options)
+    if doc.format in MESH_FILE_FORMATS:
+        return _mesh_file(doc, configuration, name=name, **options)
     if doc.format not in MODEL_FILE_FORMATS:
         raise UnsupportedOperationError(
-            "the STEP export writes Parasolid bodies, from SOLIDWORKS parts and Parasolid transmit files, "
-            f"not {doc.format_name} files",
+            "the STEP export writes the bodies of SOLIDWORKS, Parasolid, STEP, ACIS and Alibre Design "
+            f"files and the triangles of mesh files, not {doc.format_name} files",
             detail={"rule": "model_file", "value": doc.format},
         )
     if name is not None and not isinstance(name, str):
@@ -1071,6 +1080,8 @@ def _bodies_file(doc, configuration: str | None, *, name: str | None, **options:
     t0 = time.perf_counter()
     max_seconds = _number(options["max_seconds"], "max_seconds", 0.0, 1e6)
     found, in_place, meshes = _reader_bodies(doc, max_seconds)
+    if not found and meshes and not any(w.code == "bodies_left_out" for w in doc.warnings):
+        return _mesh_file(doc, configuration, name=name, **options)  # a STEP file of triangles only
     if not in_place:
         raise UnsupportedOperationError(
             f"the STEP export writes a {doc.format_name} part's bodies where they lie in the part, and this "
@@ -1141,6 +1152,126 @@ def _bodies_file(doc, configuration: str | None, *, name: str | None, **options:
     if left:
         said = f"incomplete: {len(left)} of the file's bodies and items left out"
         model = replace(model, partial=True, incomplete="; ".join(x for x in (model.incomplete, said) if x))
+    return replace(model, source_format=doc.format)
+
+
+def _mesh_file(doc, configuration: str | None, *, name: str | None, **options: Any) -> StepModel:
+    """STEP of a mesh file (:data:`MESH_FILE_FORMATS`, or a STEP file of triangles only):
+    each placed object's triangles made into solids and sheets of planar faces
+    (:mod:`.meshsolid`), all of them bodies of one part named ``name`` (default: the
+    file's name), mapped and checked as any body is. Coplanar neighbouring triangles are
+    one face, so the STEP holds the mesh exactly, its curved surfaces as flat facets.
+
+    A shell that has no inside (a side shared by three or more triangles, or triangles
+    that cannot all face one way) cannot be a solid or a sheet: it raises
+    ``NotRepresentableError`` (rule ``non_manifold``) unless ``allow_partial`` leaves it
+    out and says so. A file of open shells only is sheets, written when they are asked
+    for (``NothingToExportError``, rule ``sheets_not_asked``, otherwise)."""
+    from ..errors import ConfigurationNotFoundError
+    from .meshsolid import FaceLimit, mesh_bodies
+
+    if name is not None and not isinstance(name, str):
+        raise InvalidArgumentError("name is a string", detail={"parameter": "name"})
+    if configuration is not None and configuration != doc.active_configuration:
+        raise ConfigurationNotFoundError(f"the file has no configuration named {configuration!r}")
+    t0 = time.perf_counter()
+    max_seconds = _number(options["max_seconds"], "max_seconds", 0.0, 1e6)
+    max_faces = _whole(options["max_faces"], "max_faces", 1)
+    opts, types = _options(
+        options["fit_tolerance_m"],
+        options["max_deviation_m"],
+        options["exact_only"],
+        options["body_types"],
+        options["split_periodic"],
+        options["include_hidden"],
+    )
+    clock = _clock(max_seconds, t0)
+    try:
+        made = mesh_bodies(
+            doc,
+            tolerance_m=opts.fit_tolerance_m,
+            clock=clock,
+            max_faces=max_faces,
+            max_seconds=max(clock.left(), 1e-3),
+            max_deviation_m=opts.max_deviation_m,
+        )
+    except TimeUp as exc:
+        raise _limit_from(exc) from None
+    except FaceLimit:
+        raise SldLimitError(
+            f"the bodies have more than the {max_faces:,} faces allowed", detail={"limit": "max_faces"}
+        ) from None
+    left = [
+        f"{p.name} ({p.triangles} triangle{'' if p.triangles == 1 else 's'}: {p.message})" for p in made.left
+    ]
+    refused = tuple(
+        StepBody(
+            0,
+            p.name,
+            None,
+            "general",
+            "mesh",
+            reason=p.reason,
+            message=f"{p.triangles:,} triangles: {p.message}",
+        )
+        for p in made.left
+    )
+    if left and not options["allow_partial"]:
+        raise NotRepresentableError(
+            "the file's triangles cannot all be written to STEP as solids or sheets, so nothing was written: "
+            + "; ".join(left[:20]),
+            detail={"rule": "non_manifold", "value": len(left)},
+            bodies=refused,
+        )
+    if not made.written:
+        raise NothingToExportError(
+            "nothing to export: the file holds no triangles the STEP export can write",
+            detail={"rule": "no_bodies"},
+        )
+    product_name = name or _stem(doc.name, "part")
+    jobs = []
+    for piece in made.written:
+        topo = Topology(piece.transmit)
+        for node in topo.bodies():
+            jobs.append(
+                _Job(product_name, piece.transmit, node, piece.kind, "transmit", None, topo, label=piece.name)
+            )
+    app = doc.application or {}
+    originating = " ".join(str(v) for v in (app.get("name"), app.get("version")) if v) or doc.format_name
+    warnings: list[ReaderWarning] = [ReaderWarning("mesh_read", w) for w in made.warnings]
+    if left:
+        warnings.append(
+            ReaderWarning(
+                "step_bodies_left_out",
+                f"{len(left)} of the file's shells cannot be written to STEP and are left out whole, "
+                f"as asked: {'; '.join(left[:20])}",
+            )
+        )
+    model = _build(
+        name=product_name,
+        doc_type="part",
+        configuration=None,
+        jobs=jobs,
+        types=types,
+        opts=opts,
+        allow_partial=options["allow_partial"],
+        max_faces=max_faces,
+        max_entities=_whole(options["max_entities"], "max_entities", 1),
+        max_seconds=max_seconds,
+        t0=t0,
+        warnings=warnings,
+        originating=originating,
+    )
+    if left:
+        said = f"incomplete: {len(left)} of the file's shells left out"
+        counts = {**model.counts, "bodies_left_out": model.counts.get("bodies_left_out", 0) + len(left)}
+        model = replace(
+            model,
+            bodies=model.bodies + refused,
+            counts=counts,
+            partial=True,
+            incomplete="; ".join(x for x in (model.incomplete, said) if x),
+        )
     return replace(model, source_format=doc.format)
 
 

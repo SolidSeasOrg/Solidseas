@@ -66,14 +66,17 @@ def test_what_converts_to_what_and_why_not():
     assert convertfile.targets("occt_brep") == ("step", "iges")
     # SolidSeas writes STEP of an ACIS or Alibre Design part itself, and the OCCT backend the rest
     assert convertfile.targets("acis") == convertfile.targets("alibre") == ("step", "iges", "brep")
-    assert convertfile.targets("stl") == convertfile.targets("inventor") == ()
-    for content in (None, "parasolid", "step", "iges", "occt_brep", "acis", "alibre"):
+    # a mesh file's STEP is a solid of planar faces, which Export STEP writes and IGES and
+    # BREP are made from
+    assert convertfile.targets("stl") == convertfile.targets("3mf") == ("iges", "brep")
+    assert convertfile.targets("inventor") == convertfile.targets("vrml") == ()
+    for content in (None, "parasolid", "step", "iges", "occt_brep", "acis", "alibre", "stl", "gltf"):
         assert convertfile.unavailable(content, "part") is None
     assert convertfile.unavailable(None, "drawing") == convertfile.DRAWING
-    assert convertfile.unavailable("stl", "part").startswith("STL files hold triangles")
+    assert convertfile.unavailable("vrml", "part").startswith("VRML files hold triangles")
     assert convertfile.unavailable("inventor", "part") == (
-        "SolidSeas converts SOLIDWORKS, Parasolid, STEP, ACIS, Alibre Design, IGES and BREP files, "
-        "not Inventor files"
+        "SolidSeas converts SOLIDWORKS, Parasolid, STEP, ACIS, Alibre Design, IGES, BREP, 3MF, AMF, "
+        "glTF, OBJ, OFF, PLY and STL files, not Inventor files"
     )
     # the menu item is there while a backend beyond SolidSeas' own is: here, none is
     assert not convertfile.offered()
@@ -83,6 +86,46 @@ def test_what_converts_to_what_and_why_not():
     assert convertfile.format_of_name("part.step", offered) is None
     assert convertfile.format_of_name("part", offered) is None
     assert convertfile.extensions("brep") == (".brep",) and convertfile.extensions("iges")[0] == ".igs"
+
+
+def test_a_solidworks_part_is_offered_only_while_solidworks_can_make_it(tmp_path, out, monkeypatch):
+    """SOLIDWORKS Part is a file type of Convert only while SolidSeas' own SOLIDWORKS can run
+    here (the CAD Bridge on a Windows PC with SOLIDWORKS): here a stand-in bridge, run in
+    this process. The part is always a new file."""
+    import test_convert_solidworks as W
+    from solidseas import convert
+    from solidseas.convert import native, occt
+    from solidseas.errors import OutputRefusedError
+    from solidseas.swapi import batch
+
+    assert "sldprt" not in convertfile.targets("step") and not convertfile.offered()
+    template = tmp_path / "Part.prtdot"
+    template.write_bytes(b"")
+    monkeypatch.setattr(batch, "_registry_restore", lambda: None)
+    here = W.make(template=template)
+    found = {b.name: b for b in (native.BACKEND, occt.BACKEND, here)}
+    monkeypatch.setattr(convert, "_backends", lambda: dict(found))
+    assert convertfile.offered()
+    assert convertfile.targets(None) == convertfile.targets("solidworks") == ("iges", "brep")
+    assert convertfile.targets("step") == convertfile.targets("parasolid") == ("iges", "brep", "sldprt")
+    assert convertfile.targets("acis") == ("step", "iges", "brep", "sldprt")
+    assert convertfile.targets("stl") == ("iges", "brep", "sldprt")  # STEP is File > Export STEP
+    assert convertfile.extensions("sldprt") == (".sldprt",)
+    assert convertfile.format_of_name("a/box.SLDPRT", ("step", "sldprt")) == "sldprt"
+    target = out / "box.sldprt"
+    data = convertfile.convert_file(
+        str(fixture_path("o02_boxA.x_b")), str(FIXTURES), str(target), format="sldprt", overwrite=True
+    )
+    assert (data["format"], data["source_format"], data["backend"]) == ("sldprt", "parasolid", "solidworks")
+    assert target.read_bytes().startswith(b"fake SLDPRT of ") and os.listdir(out) == ["box.sldprt"]
+    lines = convertfile.written_lines(data)
+    assert lines[1] == "SOLIDWORKS part through SOLIDWORKS: 1 solid(s), 6 face(s)"
+    assert any("Break Link" in line for line in lines)
+    with pytest.raises(OutputRefusedError, match="never replaces"):
+        convertfile.convert_file(
+            str(fixture_path("o02_boxA.x_b")), str(FIXTURES), str(target), format="sldprt", overwrite=True
+        )
+    assert os.listdir(out) == ["box.sldprt"]
 
 
 def test_convert_runs_in_the_export_process_and_writes_the_chosen_file(standin, out):
@@ -123,6 +166,26 @@ def test_an_iges_file_goes_to_the_backend_as_it_is(tmp_path, standin, out):
     assert "2 group(s) of surfaces did not close" in lines[2] and "faults" in lines[3]
 
 
+def test_without_occt_or_solidworks_a_mesh_file_points_at_export_step(monkeypatch):
+    from solidseas import convert
+    from solidseas.convert import native
+
+    monkeypatch.setattr(convert, "_backends", lambda: {native.BACKEND.name: native.BACKEND})
+    assert convertfile.targets("stl") == ()
+    assert convertfile.unavailable("stl", "part") == convertfile.MESH_STEP.format(name="STL")
+    assert convertfile.unavailable("vrml", "part").startswith("VRML files hold triangles")
+
+
+def test_a_mesh_file_goes_as_the_step_solidseas_writes_of_its_triangles(standin, out):
+    result = printing.export_in_process(_request(out / "box.igs", "o02_boxA.STL"))
+    assert result["ok"], result
+    data = result["data"]
+    assert (data["format"], data["source_format"], data["backend"]) == ("iges", "stl", "occt")
+    (sent,) = B._requests(standin)
+    assert (sent["args"]["from"], sent["args"]["to"], sent["args"]["name"]) == ("step", "iges", "o02_boxA")
+    assert os.listdir(out) == ["box.igs"]
+
+
 def test_an_acis_part_goes_to_step_through_solidseas_own_writer(tmp_path, out):
     """No helper is there: the native backend writes the STEP, in the export's process."""
     models = tmp_path / "models"
@@ -148,9 +211,6 @@ def test_convert_refusals_write_nothing(standin, out, monkeypatch):
     assert inside["error"]["detail"]["rule"] == "source_folder"
     other = printing.export_in_process(_request(out / "x.step"))  # asked for IGES
     assert not other["ok"] and other["error"]["detail"]["rule"] == "output_extension"
-    mesh = printing.export_in_process(_request(out / "x.igs", "o02_boxA.STL"))
-    assert not mesh["ok"] and mesh["error"]["code"] == "not_implemented"
-    assert mesh["error"]["detail"]["rule"] == "model_file"
     # without the backend the export's process says what to add, and writes nothing
     monkeypatch.delenv(occt.ENV_PYTHON)
     missing = printing.export_in_process(_request(out / "x.igs"))
@@ -303,9 +363,8 @@ def test_convert_is_off_for_drawings_and_meshes_saying_why(converter, standin):
     c.open("o18_drw_boxA.SLDDRW")
     assert c.window.act_convert.isVisible() and not c.window.act_convert.isEnabled()
     assert c.window.act_convert.toolTip() == convertfile.DRAWING + "."
-    c.open("o02_boxA.STL")
-    assert not c.window.act_convert.isEnabled()
-    assert c.window.act_convert.toolTip().startswith("STL files hold triangles")
+    c.open("o02_boxA.STL")  # IGES and BREP of the STEP SolidSeas writes of its triangles
+    assert c.window.act_convert.isEnabled()
     c.open("o02_boxA.step")
     assert c.window.act_convert.isEnabled()
 

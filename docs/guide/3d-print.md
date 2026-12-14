@@ -162,9 +162,9 @@ A 3D file of another format prints the same way.
   B-rep file's bodies tessellated.
 - As STEP, a Parasolid file's part or assembly goes through the same STEP export
   as a SOLIDWORKS part or assembly, its exact faces and edges. Every other format
-  goes as 3MF, the status line saying why: a mesh file holds triangles, not the
-  exact geometry a STEP is made of, and SolidSeas writes STEP only from
-  Parasolid bodies, so a STEP, ACIS or Alibre Design file goes as 3MF too.
+  goes as 3MF, the status line saying why: a mesh file holds triangles, which a
+  slicer takes as they are, and SolidSeas prints STEP only from Parasolid
+  bodies, so a STEP, ACIS or Alibre Design file goes as 3MF too.
 
 A file goes by what it holds, whatever its name says: a STEP file saved with a
 `.SLDPRT` name goes as 3MF for being a STEP, and a Parasolid file saved as
@@ -301,9 +301,9 @@ it.
 
 `solidseas export FILE --format step` does the same from the command line
 ([API.md](../API.md) 3.19). A Parasolid transmit file's part (`.x_t`, `.x_b`) is
-written the same way, through the same mapping of its bodies. For a 3D file of
-any other format Export STEP is off, its tooltip saying why, and the command line
-answers `not_implemented`.
+written the same way, through the same mapping of its bodies, and a mesh file as
+solids of planar faces (below). For a 3D file of any other format Export STEP is
+off, its tooltip saying why, and the command line answers `not_implemented`.
 
 To see how another CAD program will take the file, add `--check` with the OCCT
 backend extension on ([Every 3D format](formats.md#iges-and-brep-files)):
@@ -317,3 +317,32 @@ solidseas export bracket.SLDPRT --format step --check -o D:\Out
 ```
 
 A file that does not read as written is kept, and the command exits 1.
+
+## Mesh files to STEP
+
+An STL, 3MF, OBJ, PLY, OFF, glTF or GLB, or AMF file holds triangles, not the
+faces and surfaces of the model they were cut from. File > Export STEP and
+`solidseas export FILE --format step` write those triangles as solids a CAD
+program can open, measure and add features to (and File > Convert writes IGES or
+BREP from the same STEP):
+
+- each closed shell of triangles is a solid, and neighbouring triangles on one
+  plane are one flat face, so a box is six faces, twelve edges and eight
+  vertices however the file cut it into triangles;
+- a curved surface stays the flat facets it was saved as: a hole is a ring of
+  narrow faces, not a cylinder, and its size is the size of its facets;
+- a closed shell inside another is a void of it (a hollow part), and a shell
+  inside that void is a solid of its own;
+- separate objects, or separate shells of one object, are separate solids, each
+  named after its object;
+- triangles that face the wrong way are turned to agree with their neighbours;
+- a shell with holes in it (an open mesh) is a surface body, written only with
+  `--sheets` (in the viewer, after you agree to write it);
+- a shell where three or more triangles share a side, or whose triangles cannot
+  all face one way, has no inside and is never written broken: the export names
+  it and stops, or with `--allow-partial` (in the viewer, after you agree)
+  writes the file without it.
+
+The volume and area of the STEP are the mesh's own. A fine mesh of a curved part
+makes a face for nearly every triangle, so a file of a few hundred thousand
+triangles meets the export's face limit; the message says so.

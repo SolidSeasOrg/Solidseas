@@ -137,12 +137,16 @@ def _newest(path: str, st: os.stat_result) -> float | None:
     return newest
 
 
-def sweep_stale_stages(folder: str | None = None, *, older_than: float = STALE_SECONDS) -> int:
+def sweep_stale_stages(
+    folder: str | None = None, *, older_than: float = STALE_SECONDS, prefix: str = STAGE_PREFIX
+) -> int:
     """Remove the staging folders in ``folder`` (the temporary folder) that a killed process
-    left: only folders named as this module names them, never a link or a junction, owned
-    by this account (on Windows the temporary folder is the account's own), with nothing in
-    them changed for ``older_than`` seconds. Best effort, never raises; how many it removed."""
+    left: only folders named as this module names them (``prefix``, which another backend's
+    stages give, then what ``mkdtemp`` adds), never a link or a junction, owned by this
+    account (on Windows the temporary folder is the account's own), with nothing in them
+    changed for ``older_than`` seconds. Best effort, never raises; how many it removed."""
     folder = folder or tempfile.gettempdir()
+    named = _STAGE_NAME if prefix == STAGE_PREFIX else re.compile(re.escape(prefix) + r"[a-z0-9_]{8}")
     try:
         names = os.listdir(folder)
     except OSError:
@@ -150,7 +154,7 @@ def sweep_stale_stages(folder: str | None = None, *, older_than: float = STALE_S
     me = os.getuid() if hasattr(os, "getuid") else None
     now, removed = time.time(), 0
     for name in names:
-        if not _STAGE_NAME.fullmatch(name):
+        if not named.fullmatch(name):
             continue
         path = os.path.join(folder, name)
         try:

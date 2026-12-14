@@ -25,8 +25,8 @@ export goes, and the one function that starts the program.
   nothing to write) are sent as 3MF instead, and the result says why
   (``format_fallback``); a STEP with bodies left out is never sent. A Parasolid
   file's part goes through the same export; any other 3D file is sent as 3MF, the
-  result saying why (:func:`step_unavailable`): its format holds triangles, or
-  bodies that are not Parasolid's.
+  result saying why (:func:`print_step_unavailable`): a mesh file's triangles go to the
+  slicer as they are, and the bodies of the other formats are not Parasolid's.
 * **The export** (:func:`export_for_print`) is written in the folder of the model it
   was made from (:func:`model_folder`): the part's or assembly's own file, or for a
   virtual component, which has no file of its own, the document that stores it (an
@@ -1059,22 +1059,23 @@ def _write_named(model, folder: str, fmt: str, stem: str, token: str) -> tuple[s
 
 # Why a print asked for as STEP went as 3MF, as the status line and the result say it.
 STEP_PARTIAL = "the STEP export would have left bodies out, and an incomplete STEP is never sent"
-STEP_MESH = "{name} files hold triangles, not the exact faces and edges a STEP is made of"
+STEP_MESH = "{name} files hold triangles, which a slicer takes as they are"
 STEP_MODEL_FILE = (
-    "SolidSeas writes STEP from Parasolid bodies (SOLIDWORKS parts and Parasolid files), "
-    "not from {name} files"
+    "SolidSeas writes STEP from Parasolid bodies (SOLIDWORKS parts and Parasolid files) "
+    "and from mesh files, not from {name} files"
 )
 # Why File > Export STEP is off for a drawing.
 STEP_DRAWING = "STEP holds 3D models, not drawings: export the model the drawing shows instead"
-# The formats whose parts the STEP export writes (solidseas.step.MODEL_FILE_FORMATS and SOLIDWORKS).
-STEP_SOURCES = ("solidworks", "parasolid")
+# The formats whose parts File > Export STEP writes (of solidseas.step.MODEL_FILE_FORMATS, and
+# SOLIDWORKS): a mesh file's triangles become solids of planar faces (solidseas.step.meshsolid).
+STEP_SOURCES = ("solidworks", "parasolid", "stl", "3mf", "obj", "ply", "off", "gltf", "amf")
 MAX_REFUSED_LISTED = 2  # bodies named in the reason a STEP was refused
 
 
 def step_unavailable(fmt: str | None, doc_type: str | None) -> str | None:
-    """Why a document cannot go as STEP, from what the listing says of it, before anything
-    is read: ``fmt`` is its registry id (None or ``solidworks`` for a SOLIDWORKS
-    document). None when the STEP export may write it, a part of :data:`STEP_SOURCES`,
+    """Why File > Export STEP cannot write a document, from what the listing says of it,
+    before anything is read: ``fmt`` is its registry id (None or ``solidworks`` for a
+    SOLIDWORKS document). None when the STEP export may write it, of :data:`STEP_SOURCES`,
     which can still refuse it (:func:`step_refusal`); a SOLIDWORKS assembly is written as
     one (:mod:`solidseas.step.assembly`), and so is a Parasolid file's assembly, but
     for the .x_b SOLIDWORKS writes for a multi-body part, which the export reads as
@@ -1086,10 +1087,21 @@ def step_unavailable(fmt: str | None, doc_type: str | None) -> str | None:
     if fmt is None or fmt in STEP_SOURCES:
         return None
     spec = registry.FORMATS.get(fmt)
-    name = spec.name if spec is not None else fmt
-    if spec is not None and spec.kind == "mesh":
-        return STEP_MESH.format(name=name)
-    return STEP_MODEL_FILE.format(name=name)
+    return STEP_MODEL_FILE.format(name=spec.name if spec is not None else fmt)
+
+
+def print_step_unavailable(fmt: str | None, doc_type: str | None) -> str | None:
+    """Why a print asked for as STEP goes as 3MF, from what the listing says of the
+    document (:func:`step_unavailable`'s arguments): what File > Export STEP cannot
+    write, and a mesh file, whose triangles a slicer takes best as they are, in a 3MF
+    (a STEP of them would hold the same triangles as flat faces). None when it goes as
+    STEP, which the export can still refuse (:func:`step_refusal`)."""
+    from solidseas.formats import registry
+
+    spec = registry.FORMATS.get(fmt or "")
+    if spec is not None and spec.kind == "mesh" and doc_type != "drawing":
+        return STEP_MESH.format(name=spec.name)
+    return step_unavailable(fmt, doc_type)
 
 
 def step_refusal(exc: BaseException) -> str:
@@ -1172,13 +1184,13 @@ def step_for_print(doc, configuration: str | None, name: str, roots=None, *, out
     ``configuration`` gives its active configuration's, as its 3MF would, and says so.
     Bodies are never left out on request, so a STEP sent is never a partial one. A
     model file (:mod:`solidseas.formats`) is a Parasolid file's part, mapped the same
-    way, or of a format the export does not write (:func:`step_unavailable`)."""
+    way, or of a format that does not go as STEP (:func:`print_step_unavailable`)."""
     from solidseas.errors import NothingToExportError, NotRepresentableError, SldFormatError
     from solidseas.formats.base import ModelDocument
     from solidseas.step import step_model
 
     if isinstance(doc, ModelDocument):
-        why = step_unavailable(doc.format, doc.doc_type)
+        why = print_step_unavailable(doc.format, doc.doc_type)
         if why is not None:
             return None, why
     try:
@@ -1255,11 +1267,11 @@ def sent_format(fmt: str, model_format: str | None, doc_type: str | None) -> tup
     """The format a print asked for as ``fmt`` goes in, and why it is not ``fmt``, as far
     as the document's format (``model_format``, the registry id of what the file holds;
     None for a SOLIDWORKS document) and type tell before anything is read: a document
-    that cannot go as STEP (:func:`step_unavailable`) goes as :data:`STEP_FALLBACK`. A
+    that cannot go as STEP (:func:`print_step_unavailable`) goes as :data:`STEP_FALLBACK`. A
     part the STEP export refuses once it is read goes as 3MF too, which only the export
     finds out."""
     if fmt == STEP:
-        why = step_unavailable(model_format, doc_type)
+        why = print_step_unavailable(model_format, doc_type)
         if why is not None:
             return STEP_FALLBACK, why
     return fmt, None

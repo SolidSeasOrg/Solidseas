@@ -3279,11 +3279,34 @@ a STEP file's faceted and tessellated items (triangles, not faces) raise
 `NotRepresentableError` (rule `faces_left_out`) unless `allow_partial` leaves
 them out, with the warning `step_bodies_left_out`. The library and the
 command line write these; the viewer's File > Export STEP and 3D Print's STEP
-route do not offer them yet. Any other model file raises
-`UnsupportedOperationError` (`not_implemented`, `detail.rule` `model_file`,
-`detail.value` its format id): a mesh file holds triangles, so the viewer's 3D
-Print sends such a file as 3MF, saying why, and its File > Export STEP is off
-for it.
+route do not offer them yet.
+
+A mesh file (STL, 3MF, OBJ, PLY, OFF, glTF or GLB, and AMF:
+`solidseas.step.MESH_FILE_FORMATS`), and a STEP file that holds only faceted or
+tessellated items, holds triangles and no faces. `step_model` writes each closed
+shell of its triangles as a solid of planar faces (`solidseas.step.meshsolid`),
+one product named after the file and one body for each lump, named after its
+object. Corners at the same coordinates are made one, triangles facing the
+wrong way are turned to agree with their neighbours, and each shell is turned so
+its solid lies inside it. A closed shell inside another (found by a ray from it
+crossing the other an odd number of times) is a void of it, written as an inner
+shell (`BREP_WITH_VOIDS`); a shell inside a void is a solid of its own.
+Neighbouring triangles on one plane are one face, with a loop for each of its
+boundaries, and a point along an edge where only two faces meet is dropped, so a
+box of any number of triangles is six faces, twelve edges and eight vertices.
+The STEP holds the triangles exactly: a curved surface stays the flat facets it
+was saved as, and `exact` is true. Open shells are one sheet body, written only
+with `body_types` holding `sheet` (rule `sheets_not_asked` otherwise). A shell
+with a side shared by more than two triangles, or whose triangles cannot all face
+one way, raises `NotRepresentableError` (rule `non_manifold`, `detail.value` the
+number of such shells) unless `allow_partial` leaves it out, with the warning
+`step_bodies_left_out`. Every planar face counts against `max_faces`, and the
+building counts against `max_seconds`. The viewer's File > Export STEP and
+File > Convert offer mesh files; its 3D Print sends them as 3MF, since a slicer
+takes their triangles as they are.
+
+Any other model file raises `UnsupportedOperationError` (`not_implemented`,
+`detail.rule` `model_file`, `detail.value` its format id).
 
 ```python
 from solidseas import open_document
@@ -4302,9 +4325,9 @@ cannot work here now (`unavailable()`, None when it can) and converts a file in
 memory (`convert_bytes(data, format_id, target, *, name=None)`, or
 `convert_document(doc, format_id, target, *, name=None, configuration=None,
 allow_partial=False)` for an open document, each a `Converted` with the file's
-`data`, its `format`, the backend's `report` and its `warnings`). There are two
-backends, in the order of `ORDER` (`native`, `occt`, then `cadquery` and
-`solidworks`, which are not built yet):
+`data`, its `format`, the backend's `report` and its `warnings`). There are three
+backends, in the order of `ORDER` (`native`, `occt`, `cadquery`, which is not
+built yet, and `solidworks`):
 
 - `native` (`solidseas.convert.native`): SolidSeas itself, always available.
   It writes STEP (3.19) of a SOLIDWORKS part or assembly, a Parasolid file, and
@@ -4319,6 +4342,42 @@ backends, in the order of `ORDER` (`native`, `occt`, then `cadquery` and
   either `SOLIDSEAS_OCCT_HELPER_PYTHON` names a Python where OCP imports (a
   source checkout), or the extension's package is added and switched on;
   `unavailable(format_id)` gives the words otherwise.
+- `solidworks` (`solidseas.convert.solidworks`): SolidSeas' own SOLIDWORKS,
+  started by the CAD Bridge (`SolidSeas.SwBridge.exe`) for one file and ended
+  afterwards, on a Windows PC with SOLIDWORKS. It makes a SOLIDWORKS part
+  (registry id `solidworks`, `convert`'s `sldprt`) of a STEP, Parasolid or IGES
+  file: SOLIDWORKS imports a copy of it in a private temporary folder
+  (`import_file`, `insert` into the part template `SOLIDSEAS_SOLIDWORKS_TEMPLATE`
+  names, else the newest installed SOLIDWORKS's own `Part.prtdot`; `load` with
+  none, or while 3D Interconnect is off) and saves the part as a new file
+  (`native_check` with `save_path`), and the folder is removed. The part holds
+  the imported body, not editable features. Its `report` gives `solids`,
+  `sheets`, `faces`, `method`, `template` (`given`, `environment`,
+  `installed` or None), `result_kind`, `imported_feature`, `interconnect`,
+  `links_kept`, `rebuilt`, `whats_wrong` (a count), `solidworks_revision`,
+  SOLIDWORKS' `volume_mm3` and `area_mm2`, SolidSeas' own of the file
+  (`source_volume_mm3`, `source_area_mm2`, from its tessellation),
+  `volume_difference` and `area_difference` (relative), `measures_agree`
+  (within 1 %), `log` and `seconds`; its `warnings` are `source_link` (the
+  imported feature may link to the temporary copy: Break Link in SOLIDWORKS),
+  `surfaces_only`, `whats_wrong` and `measures_differ`. It is available while
+  the machine policy allows the CAD Bridge and the bridge is there (in the app,
+  the CAD Bridge extension added and switched on;
+  `solidseas_app.extensions.solidworks_bridge`), and `SLDWORKS.exe` is where it
+  installs or where `SOLIDSEAS_SOLIDWORKS_EXE` says. What the bridge refuses
+  before importing (an assembly, several bodies the account's import options
+  would make an assembly of, a dialog its options would show) raises
+  `UnsupportedOperationError` (rule `solidworks_import`, `detail.value` the
+  bridge's reason) in words; a failed import or save the same (rules
+  `import_failed`, `save_failed`); SOLIDWORKS past a step's timeout
+  `WorkerTimeoutError`; and one that does not start `FormatNotSupportedError`
+  (rule `solidworks_not_started`). `SolidWorksBackend(factory=...)` takes a
+  bridge of the caller's own, as the tests' stand-in.
+
+A route through STEP never ends in the format it started from, so a SOLIDWORKS
+part is not made a SOLIDWORKS part again. `write_new_part(out, data)` writes a
+SOLIDWORKS part as `convert_document` does: always a new file, never over one,
+through a temporary name and a rename (`OutputRefusedError`, rule `exists`).
 
 `routes(source, target)` lists every route the backends declare for a pair of
 registry ids, available or not, best first: each backend that converts the pair

@@ -18,7 +18,7 @@ touch the user's), opens the folder in the real window and checks, for each file
   STEP and Alibre assemblies) and says a part has none; BOM and Paths are hidden,
   and Where Used is shown and never says the file is not indexed (the index holds
   every format SolidSeas reads); File > Export STEP is on for a
-  Parasolid file's part only, and otherwise off with its reason in its tooltip;
+  Parasolid file's part and a mesh file, and otherwise off with its reason in its tooltip;
 * with ``--3d``, **it draws in 3D**: the mesh process reads it, the view is drawn
   and its pixels are read back (a part must cover some of the view); the view cube
   is clicked on its top face and its front, top and right corner and then on Home,
@@ -34,7 +34,7 @@ touch the user's), opens the folder in the real window and checks, for each file
   next to the model in the temporary folder (with Open 3MF and STL Files As They Are
   off, so the 3MF and the STL are exported too), as 3MF, as STL and as STEP: a
   Parasolid file's part goes as a STEP file the STEP reader reads back as a part,
-  and every other sample as 3MF with the reason (:func:`.printing.step_unavailable`).
+  and every other sample as 3MF with the reason (:func:`.printing.print_step_unavailable`).
 
 The window is saved as a PNG at each step (the listing as details and icons, each
 file's Overview, its Components tab for an assembly, its Preview and its 3D view),
@@ -388,7 +388,7 @@ class FormatsSelfTest(QObject):
                     req["confine"] = folder
                     result = printing.export_in_process(req, cancelled)
                     key = "print" if asked == "3mf" else f"print_{asked}"
-                    got[key] = _printed(result, models, asked, printing.step_unavailable(fmt, doc_type))
+                    got[key] = _printed(result, models, asked, printing.print_step_unavailable(fmt, doc_type))
                 results[name] = got
             return {"ok": True}
 

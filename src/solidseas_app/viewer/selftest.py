@@ -2821,7 +2821,7 @@ class SelfTest(QObject):
         """What is wrong with the format of a print that was made: its extension is the
         format's; it is the format asked for (``--print-format``), or 3MF with the reason
         said in the note for a STEP that could not be made, which a 3D file of a format
-        the STEP export does not write never can be (:func:`.printing.step_unavailable`);
+        that does not go as STEP never can be (:func:`.printing.print_step_unavailable`);
         a STEP, an assembly's included, passes the checker
         (``rec["step_check"]``)."""
         problems: list[str] = []
@@ -2842,7 +2842,7 @@ class SelfTest(QObject):
         # the file holds, which the export read (a STEP saved as .SLDPRT, a Parasolid file as .step)
         content = outcome.get("source_format") or "solidworks"
         model_format = None if outcome.get("nested") or content == "solidworks" else content
-        unavailable = printing.step_unavailable(model_format, outcome.get("doc_type"))
+        unavailable = printing.print_step_unavailable(model_format, outcome.get("doc_type"))
         if asked == printing.STEP and unavailable and why != unavailable:
             problems.append(f"a {model_format} file asked for as STEP did not go as 3MF for its format")
         if fmt == printing.STEP:
@@ -2905,7 +2905,7 @@ class SelfTest(QObject):
         questions with no; check the file with the checker, report it and remove the
         folder. The entry must be off for a drawing, and off with its tooltip saying why
         for what the STEP export does not write (:meth:`.window.MainWindow.step_unavailable`:
-        a 3D file of a format other than SOLIDWORKS and Parasolid), whose
+        a 3D file of a format other than SOLIDWORKS, Parasolid and the mesh formats), whose
         reason the report gives; a part it is off for without a reason fails, and so does
         one it is on for with a reason."""
         w = self.window

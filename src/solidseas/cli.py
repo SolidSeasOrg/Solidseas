@@ -1003,7 +1003,8 @@ def _convert_output(out: str | None, stem: str, fmt: str) -> str:
             f"-o names neither a folder that exists nor a file ending in {' or '.join(accepted)}: {out}",
             "output_extension",
         )
-    if given not in accepted and given not in PROTECTED_EXTENSIONS:  # a SOLIDWORKS name: its own rule
+    # A SOLIDWORKS name gets its own rule, unless a SOLIDWORKS part is what is written.
+    if given not in accepted and (fmt == "solidworks" or given not in PROTECTED_EXTENSIONS):
         raise _refused(f"the file must end in {' or '.join(accepted)}, not {given}", "output_extension")
     return out
 
@@ -1011,17 +1012,22 @@ def _convert_output(out: str | None, stem: str, fmt: str) -> str:
 def cmd_convert(args: argparse.Namespace, doc: Document) -> int:
     """``convert``: the document through the route :func:`solidseas.convert.route` picks
     for its format and the target, SolidSeas' own STEP writer first where it can."""
-    from .convert import MIME_TYPES, convert_document, made_by, target_format, target_name
+    from .convert import MIME_TYPES, SOLIDWORKS, convert_document, made_by, target_format, target_name
 
     fmt = target_format(args.format)
     stem = os.path.splitext(os.path.basename(args.file))[0]
-    out = check_output_file(
-        _convert_output(args.output, stem, fmt),
-        [args.file],
-        allow_source_dir=args.allow_source_dir,
-        force=args.force,
-    )
-    result = convert_document(doc, out, args.format, overwrite=args.force)
+    if fmt == SOLIDWORKS:  # a new file, always: --force replaces no SOLIDWORKS part
+        out = check_new_part(
+            _convert_output(args.output, stem, fmt), args.file, allow_source_dir=args.allow_source_dir
+        )
+    else:
+        out = check_output_file(
+            _convert_output(args.output, stem, fmt),
+            [args.file],
+            allow_source_dir=args.allow_source_dir,
+            force=args.force,
+        )
+    result = convert_document(doc, out, args.format, overwrite=args.force and fmt != SOLIDWORKS)
     if not args.json:
         r = result.report
         what = ", ".join(
@@ -1080,15 +1086,18 @@ def _sldprt_output(out: str | None, stem: str) -> str:
     return out
 
 
-def check_new_part(out: str, design: str, *, allow_source_dir: bool) -> str:
-    """Return the path to write a native part at, or raise :class:`Refused`. The one
-    SOLIDWORKS file the command line writes is always a new one: nothing already there is
-    replaced, whatever it is, and the folder rules of :func:`check_output_file` apply."""
+def check_new_part(out: str, design: str, *, allow_source_dir: bool, source_dirs: Iterable[str] = ()) -> str:
+    """Return the path to write a SOLIDWORKS part at (a native part, or one ``convert`` has
+    SOLIDWORKS make), or raise :class:`Refused`. The one SOLIDWORKS file the command line
+    writes is always a new one: nothing already there is replaced, whatever it is, and the
+    folder rules of :func:`check_output_file` apply, to ``design``'s folder and to
+    ``source_dirs``."""
     final = final_path(out)
     if os.path.lexists(final):
         raise _refused(f"{out} already exists; a part SolidSeas writes never replaces a file", "exists")
     folder = os.path.dirname(final)
-    if not allow_source_dir and _is_within(folder, os.path.dirname(os.path.abspath(design))):
+    read = [os.path.dirname(os.path.abspath(design)), *source_dirs]
+    if not allow_source_dir and any(_is_within(folder, d) for d in read):
         raise _refused(
             f"refusing to write next to the source file ({out}); "
             "choose another folder or pass --allow-source-dir",
@@ -4978,19 +4987,26 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(
         "convert",
         "write a SOLIDWORKS part or assembly, a Parasolid file, a STEP, ACIS or Alibre Design part, or "
-        "an IGES or BREP file as STEP, IGES or BREP, in millimetres: STEP by SolidSeas itself where it "
-        "can, the rest through the OCCT backend extension (Open CASCADE)",
+        "an IGES or BREP file as STEP, IGES or BREP, in millimetres, or a STEP, Parasolid or IGES file "
+        "(and what SolidSeas writes STEP of) as a SOLIDWORKS part: STEP by SolidSeas itself where it "
+        "can, IGES and BREP through the OCCT backend extension (Open CASCADE), SLDPRT through "
+        "SOLIDWORKS and the CAD Bridge on Windows",
         target="file",
         models=True,
     )
     add_max_mb(sp, "a Parasolid transmit file larger than this many MiB is refused")
-    sp.add_argument("--format", required=True, choices=("iges", "brep", "step"), help="iges, brep or step")
+    sp.add_argument(
+        "--format",
+        required=True,
+        choices=("iges", "brep", "step", "sldprt"),
+        help="iges, brep, step or sldprt (a SOLIDWORKS part, always a new file)",
+    )
     sp.add_argument(
         "-o",
         "--output",
         default=None,
-        help="output file ending in .igs, .iges, .brep, .step or .stp, or a folder that exists, for the "
-        "document's name with the format's extension (default: that name in the current folder)",
+        help="output file ending in .igs, .iges, .brep, .step, .stp or .sldprt, or a folder that exists, "
+        "for the document's name with the format's extension (default: that name in the current folder)",
     )
     add_write_flags(sp)
     sp = add(

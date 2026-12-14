@@ -13,7 +13,7 @@ import p21_writers as W
 import sab_writers as S
 import step_support as T
 from solidseas import cli
-from solidseas.errors import NothingToExportError, NotRepresentableError, UnsupportedOperationError
+from solidseas.errors import NotRepresentableError, UnsupportedOperationError
 from solidseas.formats import open_model
 from solidseas.step import step_bytes, step_model
 
@@ -115,10 +115,12 @@ def test_faceted_items_beside_the_bodies_are_not_dropped_unsaid():
         assert "1 faceted or tessellated items" in str(exc.value)
         m = step_model(doc, allow_partial=True)
     assert m.partial and m.counts["bodies"] == 1
+    # a file of triangles only is a mesh: its triangles are written as a solid of planar faces
     data = W.part_file(lambda f: [W.faceted_box(f)], kind="FACETED_BREP_SHAPE_REPRESENTATION")[0]
     with open_model(data.bytes(), name="mesh.step") as doc:
-        with pytest.raises(NothingToExportError):
-            step_model(doc, allow_partial=True)
+        m = step_model(doc)
+    assert not m.partial and m.source_format == "step"
+    assert (m.counts["solids"], m.counts["faces"], m.counts["edges"], m.counts["vertices"]) == (1, 6, 12, 8)
 
 
 @pytest.mark.parametrize(

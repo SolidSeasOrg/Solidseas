@@ -32,7 +32,6 @@ from solidseas.errors import (
     FormatNotSupportedError,
     OutputRefusedError,
     SldFormatError,
-    UnsupportedOperationError,
     WorkerTimeoutError,
 )
 from solidseas.formats import occt as reader
@@ -523,8 +522,9 @@ def test_convert_writes_a_new_file_through_the_backend(tmp_path, standin, capsys
         made = convert.convert(src, out / f"{fmt}.step", "step")
         assert (made.backend, made.route, made.source_format) == ("native", ("native",), fmt)
     assert len(_requests(standin)) == asked
-    with pytest.raises(UnsupportedOperationError, match="STL files cannot be converted"):
-        convert.convert(fixture_path("o02_boxA.STL"), out / "mesh.igs", "iges")
+    # a mesh file goes as the STEP of planar faces SolidSeas writes of its triangles
+    made = convert.convert(fixture_path("o02_boxA.STL"), out / "mesh.igs", "iges")
+    assert (made.backend, made.route, made.source_format) == ("occt", ("native", "occt"), "stl")
     with pytest.raises(Exception, match="format is one of"):
         convert.convert(STEP_FIXTURE, out / "x.stl", "stl")
     # the command line, with its write guards and the file_written envelope

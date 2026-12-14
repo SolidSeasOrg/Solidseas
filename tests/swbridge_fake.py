@@ -18,7 +18,17 @@ writes a few bytes. The behaviour object makes it misbehave on purpose:
 * ``import_dialog``: ``{file name: dialog}``: ``import_file`` of that file sends a
   ``window`` event leaving that dialog (``title``, ``text``) and then never
   answers, as a SOLIDWORKS call held by a dialog does; ``import_fail``: file
-  names whose import fails with ``import_failed``.
+  names whose import fails with ``import_failed``; ``import_refuse``: ``{file
+  name: reason}``, refused before anything is imported as the bridge refuses
+  (``refused`` with ``details.reason``); ``interconnect_off``: every ``insert``
+  is refused with ``interconnect_off``; ``import_result``: ``{file name:
+  result_kind}`` (``empty``, ``surfaces_only``) in place of ``solids``;
+  ``links_kept``: what ``preferences`` says of 3D Interconnect's links.
+* ``native_check`` reports the document as the bridge does (its features, What's
+  Wrong and measures, opened and rebuilt) and with ``save_path`` writes a
+  stand-in part there, new; ``check_fail``: file names whose save fails
+  (``saved.ok`` false, no file); ``check_delay``: ``{file name: seconds}``;
+  ``whats_wrong``: ``{file name: count}``.
 
 ``import_file`` checks its arguments as the bridge does before it calls
 SOLIDWORKS, and makes a document whose ``mass_properties`` are those of a 10 x 20
@@ -81,6 +91,7 @@ OPS = [
     "close_document",
     "mass_properties",
     "import_file",
+    "native_check",
     "exit_solidworks",
     "shutdown",
     "sleep",
@@ -149,6 +160,7 @@ send(
 
 child = None
 docs = {}
+imported = {}  # handle: the method of a document import_file made
 next_doc = 1
 shown = False  # the stand-in SOLIDWORKS was shown to a person (a refusal to end it)
 exit_attempts = 0
@@ -304,7 +316,17 @@ def handle(op, args):
             raise Fail("not_found", "no such file: " + path)
         if child is None:
             raise Fail("not_started", "start_solidworks first")
-        facts = {"method": method, "format": "step", "preferences": PREFERENCES}
+        prefs = dict(PREFERENCES)
+        if "links_kept" in behaviour:
+            prefs["swMultiCAD_3DInterconnectMaintainLinks"] = behaviour["links_kept"]
+        if behaviour.get("interconnect_off"):
+            prefs["swMultiCAD_Enable3DInterconnect"] = False
+        facts = {"method": method, "format": "step", "preferences": prefs}
+        refused = behaviour.get("import_refuse", {}).get(name)
+        if behaviour.get("interconnect_off") and method in ("insert", "component"):
+            refused = "interconnect_off"
+        if refused:
+            raise Fail("refused", f"fake bridge refuses {name}: {refused}", dict(facts, reason=refused))
         if name in behaviour.get("import_dialog", {}):
             dialog = behaviour["import_dialog"][name]
             send(
@@ -327,6 +349,7 @@ def handle(op, args):
         next_doc += 1
         docs[handle_] = path
         found = behaviour.get("measures", {}).get(name, measure())
+        imported[handle_] = method
         if method == "component":
             component = {
                 "name": name + "-1",
@@ -354,7 +377,7 @@ def handle(op, args):
             errors=0,
             solid_bodies=found["solid_bodies"],
             sheet_bodies=found["sheet_bodies"],
-            result_kind="solids",
+            result_kind=behaviour.get("import_result", {}).get(name, "solids"),
             dialogs=[],
             dialog_appeared=False,
             window_watch=True,
@@ -380,6 +403,44 @@ def handle(op, args):
             "measures": [found],
             "dirty": False,
         }
+    if op == "native_check":
+        unknown = set(args) - {"doc", "dimension", "value", "save_path"}
+        if unknown:
+            raise Fail("invalid_argument", "unknown argument: " + sorted(unknown)[0])
+        if args.get("doc") not in docs:
+            raise Fail("not_found", f"no document {args.get('doc')} opened or created by this bridge")
+        name = os.path.basename(docs[args["doc"]])
+        time.sleep(behaviour.get("check_delay", {}).get(name, 0))
+        found = behaviour.get("measures", {}).get(name, measure())
+        wrong = [{"feature": name, "error": 1}] * behaviour.get("whats_wrong", {}).get(name, 0)
+        method = imported.get(args["doc"])
+        features = [{"name": "Origin", "type": "OriginProfileFeature", "suppressed": False, "error": 0}]
+        if method is not None:
+            features.append({"name": name + "<1>", "type": "MBimport", "suppressed": False, "error": 0})
+        snapshot = {"truncated": False, "features": features, "whats_wrong": wrong, "measure": found}
+        result = {"doc": args["doc"], "opened": snapshot, "force_rebuild": True, "rebuilt": snapshot}
+        target = args.get("save_path") or ""
+        if target:
+            if not target.lower().endswith(".sldprt"):
+                raise Fail("invalid_argument", "save_path names a .sldprt file")
+            if not os.path.isdir(os.path.dirname(target)):
+                raise Fail("not_found", "no such folder: " + os.path.dirname(target))
+            if os.path.exists(target):
+                raise Fail("refused", "save_path exists; a native copy never replaces a file")
+            ok = name not in behaviour.get("check_fail", [])
+            if ok:
+                with open(target, "xb") as f:
+                    f.write(b"fake SLDPRT of " + docs[args["doc"]].encode("utf-8"))
+            result["saved"] = {
+                "ok": ok,
+                "path": target,
+                "bytes": os.path.getsize(target) if ok else 0,
+                "errors": 0 if ok else 1,
+                "warnings": 0,
+                **({} if ok else {"error_names": ["swGenericSaveError"]}),
+            }
+        result["dirty"] = True
+        return result
     if op in ("exit_solidworks", "shutdown"):
         refuse_to_end()
         return end_child()

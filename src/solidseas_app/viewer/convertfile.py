@@ -1,13 +1,15 @@
-"""File > Convert's workings, without Qt: the document shown, written as STEP, IGES or
-BREP through :mod:`solidseas.convert`, run in the export's own process
+"""File > Convert's workings, without Qt: the document shown, written as STEP, IGES, BREP
+or a SOLIDWORKS part through :mod:`solidseas.convert`, run in the export's own process
 (:func:`.printing.export_in_process`, job ``convert``).
 
 What a document converts to comes from the conversion engine: the formats a route of its
 backends reaches from the document's format (:func:`solidseas.convert.routes`), never
 its own format, and STEP not for a SOLIDWORKS document or a Parasolid file, which File >
-Export STEP writes (:func:`targets`). Convert is in the File menu while a backend beyond
-SolidSeas' own can run here (:func:`offered`): it is the OCCT backend extension's front
-(``docs/EXTENSIONS.md`` section 9).
+Export STEP writes (:func:`targets`). A SOLIDWORKS part is offered only while a route to
+it can run here: SOLIDWORKS makes it, through the CAD Bridge extension. Convert is in the
+File menu while a backend beyond SolidSeas' own can run here (:func:`offered`): it is the
+front of the OCCT backend extension and of the CAD Bridge (``docs/EXTENSIONS.md`` section
+9).
 
 The document is opened read-only as Export STEP opens it (:func:`.printing._opened`). A
 SOLIDWORKS part or assembly, or a Parasolid file, goes as the STEP File > Export STEP
@@ -18,7 +20,8 @@ as it is, along the route :func:`solidseas.convert.route` picks: an IGES file to
 backend, an ACIS or Alibre Design part through the STEP SolidSeas writes of it. The
 file made is written to ``.<name>.<token>.part`` beside the file the user chose (created
 new) and then given that file's name, as Export STEP's is (:func:`.stepexport.part_path`),
-so a process stopped while writing leaves no file under that name. The file must lie
+so a process stopped while writing leaves no file under that name. A SOLIDWORKS part is
+always a new file: one already there is never replaced. The file must lie
 outside the opened folder and the document's own folder, as every export of the viewer
 does.
 """
@@ -34,21 +37,31 @@ from . import reading, stepexport
 TITLE = "Convert"
 # The formats Convert writes, by the names solidseas.convert takes, in the order the save
 # dialog lists them, each with its file type and the extension a name without one gets.
-OFFERED = ("step", "iges", "brep")
-NAMES = {"iges": "IGES", "brep": "BREP", "step": "STEP"}
+OFFERED = ("step", "iges", "brep", "sldprt")
+NAMES = {"iges": "IGES", "brep": "BREP", "step": "STEP", "sldprt": "SOLIDWORKS part"}
 FILTERS = {
     "iges": "IGES files (*.igs *.iges)",
     "brep": "BREP files (*.brep)",
     "step": "STEP files (*.step *.stp)",
+    "sldprt": "SOLIDWORKS part files (*.sldprt)",
 }
-DRAWING = "IGES, BREP and STEP hold 3D models, not drawings: convert the model the drawing shows instead"
+# The formats offered only while a route to them can run here, not merely declared.
+HERE_ONLY = ("sldprt",)
+DRAWING = (
+    "IGES, BREP, STEP and SOLIDWORKS parts hold 3D models, not drawings: convert the model the drawing "
+    "shows instead"
+)
 MESH = "{name} files hold triangles, not the exact faces and edges IGES and BREP are made of"
+MESH_STEP = (
+    "File > Export STEP writes {name} files as STEP. IGES and BREP of them need the OCCT extension, and a "
+    "SOLIDWORKS part needs SOLIDWORKS and the CAD Bridge"
+)
 OTHER = "SolidSeas converts {formats} files, not {name} files"
 
 
 def extensions(name: str) -> tuple[str, ...]:
-    """The file extensions of the format ``name`` (``iges``, ``brep`` or ``step``), the one
-    a name without an extension gets first."""
+    """The file extensions of the format ``name`` (``iges``, ``brep``, ``step`` or
+    ``sldprt``), the one a name without an extension gets first."""
     from solidseas import convert
 
     return convert.EXTENSIONS[convert.target_format(name)]
@@ -63,23 +76,29 @@ def targets(content: str | None) -> tuple[str, ...]:
     from .printing import STEP_SOURCES
 
     source = content or "solidworks"
+
+    def reached(name: str) -> bool:
+        found = convert.routes(source, convert.TARGETS[name])
+        if name in HERE_ONLY:
+            return any(r.unavailable() is None for r in found)
+        return bool(found)
+
     return tuple(
         name
         for name in OFFERED
         if convert.TARGETS[name] != source
         and not (name == "step" and source in STEP_SOURCES)
-        and convert.routes(source, convert.TARGETS[name])
+        and reached(name)
     )
 
 
 def offered() -> bool:
     """Whether File > Convert is in the File menu: while a conversion backend beyond
-    SolidSeas' own can run here (the OCCT backend extension, switched on)."""
+    SolidSeas' own can run here (the OCCT backend extension, switched on, or SOLIDWORKS
+    through the CAD Bridge)."""
     from solidseas import convert
 
-    return any(
-        b.unavailable() is None for name, b in convert.backends().items() if name != convert.NATIVE
-    )
+    return any(b.unavailable() is None for name, b in convert.backends().items() if name != convert.NATIVE)
 
 
 def unavailable(content: str | None, doc_type: str | None) -> str | None:
@@ -96,7 +115,7 @@ def unavailable(content: str | None, doc_type: str | None) -> str | None:
     spec = registry.FORMATS.get(content or "")
     name = spec.name if spec is not None else str(content)
     if spec is not None and spec.kind == "mesh":
-        return MESH.format(name=name)
+        return (MESH_STEP if convert.routes(content, "step") else MESH).format(name=name)
     every = set().union(*(convert.sources(convert.TARGETS[f]) for f in OFFERED))
     return OTHER.format(formats=convert.names(every), name=name)
 
@@ -125,8 +144,8 @@ def convert_file(
     outside: bool = True,
 ) -> dict[str, Any]:
     """Write the document at ``path`` (opened read-only ``within`` the opened ``folder``, or
-    the nested document ``nested`` leads to) as ``format`` (``iges``, ``brep`` or ``step``)
-    to ``target``, along the route the conversion engine picks (module notes); an
+    the nested document ``nested`` leads to) as ``format`` (``iges``, ``brep``, ``step`` or
+    ``sldprt``) to ``target``, along the route the conversion engine picks (module notes); an
     assembly's component files are found as Export STEP finds them, without ``outside``
     in the opened folder alone (:func:`.stepexport.step_of`). Returns what was written,
     for the window; raises what :func:`solidseas.convert.convert_document` raises
@@ -141,13 +160,14 @@ def convert_file(
     from .printing import STEP_SOURCES, _opened
 
     fmt = convert.target_format(format)
-    target = _cli.check_output_file(
-        target,
-        [os.path.abspath(path)],
-        allow_source_dir=False,
-        force=overwrite,
-        source_dirs=[os.path.abspath(folder), os.path.dirname(os.path.abspath(path))],
-    )
+    read = [os.path.abspath(folder), os.path.dirname(os.path.abspath(path))]
+    if fmt == convert.SOLIDWORKS:  # a new file, always
+        overwrite = False
+        target = _cli.check_new_part(target, os.path.abspath(path), allow_source_dir=False, source_dirs=read)
+    else:
+        target = _cli.check_output_file(
+            target, [os.path.abspath(path)], allow_source_dir=False, force=overwrite, source_dirs=read
+        )
     ext = os.path.splitext(target)[1].lower()
     accepted = convert.EXTENSIONS[fmt]
     if ext not in accepted:
@@ -174,6 +194,8 @@ def convert_file(
             warnings = [{"code": w.code, "message": w.message} for w in model.warnings]
             with open_model(step_bytes(model), name=stem + ".step") as step_doc:
                 result = convert.convert_document(step_doc, part, format)
+            # and what the backend that took that STEP said of it (SOLIDWORKS' link, say)
+            warnings += [{"code": w.code, "message": w.message} for w in result.warnings]
         else:
             result = convert.convert_document(doc, part, format, allow_partial=allow_partial)
             left_out = list(result.report.get("left_out") or [])[: stepexport.MAX_LISTED]

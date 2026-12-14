@@ -67,19 +67,19 @@ ten minutes, fails on its own with a message, and the next file starts afresh.
 The extension also writes these formats. In the viewer, **File > Convert**
 writes the file shown as another of them: a SOLIDWORKS part or assembly, a
 Parasolid file or a STEP file as IGES or BREP, an ACIS or Alibre Design part as
-STEP, IGES or BREP, an IGES file as STEP or BREP, and a BREP file as STEP or
-IGES. Pick the format as the file type in the save dialog, or type the name with
+STEP, IGES or BREP, a mesh file (STL, 3MF, OBJ, PLY, OFF, glTF, AMF) as IGES or
+BREP, an IGES file as STEP or BREP, and a BREP file as STEP or IGES. Pick the format as the file type in the save dialog, or type the name with
 its extension. A SOLIDWORKS document goes as the STEP that File > Export STEP
 writes of it, in the configuration shown, so the same bodies are written and the
-same questions asked; use Export STEP itself for a STEP file, which keeps an
+same questions asked, and so does a Parasolid or mesh file; use Export STEP itself for a STEP file, which keeps an
 assembly's structure. SolidSeas writes STEP itself wherever it can (an ACIS or
 Alibre Design part's, say), and Open CASCADE writes IGES and BREP, and STEP of an
 IGES or BREP file; the message after Convert says which wrote the file. The file
 is written outside the folder you opened, and an existing file is replaced only
 when the save dialog asked you. Convert is in the File menu only while the
 extension is on. On the command line, `solidseas convert` does the same
-conversions, and writes STEP of a SOLIDWORKS part or assembly or a Parasolid
-file too, without the extension (see
+conversions, and writes STEP of a SOLIDWORKS part or assembly, a Parasolid
+file or a mesh file too, without the extension (see
 [The command line](command-line.md#iges-and-brep)).
 
 The OCCT backend extension is marked In development: check what it reads
@@ -87,6 +87,35 @@ before you rely on it, and report anything wrong. Its package carries the
 licences of Open CASCADE Technology (the GNU LGPL 2.1 with the Open CASCADE
 exception) and of everything else it holds, shown under Details on the
 Extensions page and in its licenses folder, and says where their source is.
+
+## SOLIDWORKS parts from other formats
+
+On a Windows PC with SOLIDWORKS installed and the CAD Bridge extension added and
+switched on (see [Extensions](extensions.md#cad-bridge)), **File > Convert** also
+writes a STEP, Parasolid or IGES file as a SOLIDWORKS part: pick SOLIDWORKS Part
+as the file type. Any other file SolidSeas writes STEP of, an ACIS or Alibre
+Design part or an STL say, goes as that STEP; an STL or other mesh becomes a part
+of flat facets, the triangles as they are. SolidSeas starts a SOLIDWORKS of its own,
+hidden, for the one file, has it import a copy of the file and save the part,
+then closes it; the SOLIDWORKS you have open is not touched. It takes as long as
+SOLIDWORKS takes to start, often a minute or more.
+
+The part holds the imported body, not editable features: a STEP or Parasolid
+file carries the shape, not the sketches and features that made it. SolidSeas
+compares the body's volume and surface area as SOLIDWORKS measures them with its
+own measure of the file, and the message after Convert says so if they differ
+by more than 1 %. SOLIDWORKS 3D Interconnect may keep a link to the copy it
+imported, which SolidSeas then removes: if the part shows the imported feature
+as linked, right-click it in SOLIDWORKS and choose Break Link. A part is always
+a new file; Convert never writes one over an existing file. A file SOLIDWORKS
+would import as an assembly (a STEP assembly, or several bodies with the import
+options set to make an assembly of them) is refused with a message that says
+why, and nothing is written.
+
+SOLIDWORKS Part is a file type of Convert only while all three are there:
+Windows, SOLIDWORKS and the CAD Bridge. On the command line it is
+`solidseas convert --format sldprt` (see
+[The command line](command-line.md#solidworks-parts)).
 
 ## Formats listed but not read yet
 
@@ -137,8 +166,10 @@ you come Back (see [Settings and the 3D view](settings.md)).
 - **Export Preview Image** writes the preview shown.
 - **File > Export for 3D Printing...** writes the part or assembly as STL or 3MF
   into a folder you choose.
-- **File > Export STEP** writes a Parasolid file's part as STEP. For any other
-  format it is off, and its tooltip says why.
+- **File > Export STEP** writes a Parasolid file's part as STEP, and a mesh
+  file's triangles as solids of planar faces (see
+  [Mesh files to STEP](3d-print.md#mesh-files-to-step)). For any other format
+  it is off, and its tooltip says why.
 - **3D Print** works as for a SOLIDWORKS document, STEP included (see
   [3D Print](3d-print.md#other-3d-formats)).
 

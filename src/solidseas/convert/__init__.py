@@ -14,11 +14,16 @@ The engine chooses by source and target, never by target alone:
   BREP into a STEP model that SolidSeas' own STEP reader then reads, so these files open
   wherever a STEP file opens, and it converts IGES, BREP and STEP to each other.
 
+* ``solidworks`` (:mod:`.solidworks`): SolidSeas' own SOLIDWORKS, through the CAD Bridge,
+  on a Windows PC with SOLIDWORKS. It imports a STEP, Parasolid or IGES file and saves it
+  as a SOLIDWORKS part (SLDPRT), which is how every other format SolidSeas writes STEP of
+  becomes one too.
+
 :data:`ORDER` says which backend is tried first when more than one declares a pair: the
-native one, then the OCCT backend, then CadQuery and SOLIDWORKS through the CAD Bridge,
-which are not built yet. When no one backend does a pair, two do it through STEP
-(:data:`VIA`): the first writes STEP of the source, the second converts that STEP, as a
-SOLIDWORKS part becomes IGES through the STEP SolidSeas writes of it. :func:`routes` lists
+native one, then the OCCT backend, then CadQuery, which is not built yet, then SOLIDWORKS.
+When no one backend does a pair, two do it through STEP (:data:`VIA`): the first writes
+STEP of the source, the second converts that STEP, as a SOLIDWORKS part becomes IGES
+through the STEP SolidSeas writes of it. :func:`routes` lists
 every route the backends declare, best first, and :func:`route` the one taken here now.
 
 The registry (:mod:`solidseas.formats.registry`) names, for each format no reader of
@@ -30,7 +35,8 @@ readable exactly when a backend that turns it into STEP is available (:func:`rea
 backends are all available. A backend that refuses the document itself (an assembly the
 native STEP writer does not take, or geometry it cannot write without loss) hands it to
 the next such route, if there is one. The output is created new, as every export is
-(:func:`solidseas.export.write_new`).
+(:func:`solidseas.export.write_new`); a SOLIDWORKS part is always a new file, never
+written over one, whatever ``overwrite`` says.
 """
 
 from __future__ import annotations
@@ -47,18 +53,29 @@ from ..errors import (
 )
 
 # What ``convert`` writes, by the name a person gives it, and the registry id of each.
-TARGETS = {"iges": "iges", "brep": "occt_brep", "step": "step"}
-EXTENSIONS = {"iges": (".igs", ".iges"), "occt_brep": (".brep",), "step": (".step", ".stp")}
-MIME_TYPES = {"iges": "model/iges", "occt_brep": "application/octet-stream", "step": "model/step"}
+TARGETS = {"iges": "iges", "brep": "occt_brep", "step": "step", "sldprt": "solidworks"}
+EXTENSIONS = {
+    "iges": (".igs", ".iges"),
+    "occt_brep": (".brep",),
+    "step": (".step", ".stp"),
+    "solidworks": (".sldprt",),
+}
+MIME_TYPES = {
+    "iges": "model/iges",
+    "occt_brep": "application/octet-stream",
+    "step": "model/step",
+    "solidworks": "application/octet-stream",
+}
 
 NATIVE = "native"
+SOLIDWORKS = "solidworks"  # the registry id of SOLIDWORKS documents: as a target, a part
 # The backends by preference, best first, for a pair more than one of them converts.
-# CadQuery and SOLIDWORKS (through the CAD Bridge) keep their places for when they are built.
+# CadQuery keeps its place for when it is built.
 ORDER = (NATIVE, "occt", "cadquery", "solidworks")
 # The format two backends meet in when no one backend converts a pair.
 VIA = "step"
 # How a message says which backend made a file.
-MADE_BY = {NATIVE: "written by SolidSeas", "occt": "through Open CASCADE"}
+MADE_BY = {NATIVE: "written by SolidSeas", "occt": "through Open CASCADE", "solidworks": "through SOLIDWORKS"}
 # The order formats are named in when a message lists them.
 _NAMED = ("solidworks", "parasolid", "step", "acis", "alibre", "iges", "occt_brep")
 
@@ -168,9 +185,9 @@ class Route:
 
 
 def _backends() -> dict[str, Backend]:
-    from . import native, occt
+    from . import native, occt, solidworks
 
-    return {native.BACKEND.name: native.BACKEND, occt.BACKEND.name: occt.BACKEND}
+    return {b.name: b for b in (native.BACKEND, occt.BACKEND, solidworks.BACKEND)}
 
 
 def backend(name: str) -> Backend:
@@ -189,10 +206,12 @@ def routes(source: str, target: str) -> list[Route]:
     """Every route the backends declare from ``source`` to ``target`` (registry ids),
     whether or not they can run here now, best first: each backend that converts the pair
     alone, by :data:`ORDER`, then each pair of backends that meet in STEP (:data:`VIA`),
-    the one that writes STEP of the source first. Empty when nothing converts the pair."""
+    the one that writes STEP of the source first. Empty when nothing converts the pair. A
+    route through STEP never ends in the format it started from: a SOLIDWORKS part made a
+    SOLIDWORKS part again through STEP would only lose its features."""
     ordered = list(backends().values())
     found = [Route((Hop(b, source, target),)) for b in ordered if (source, target) in b.pairs()]
-    if VIA in (source, target):
+    if VIA in (source, target) or source == target:
         return found
     for first in ordered:
         if (source, VIA) not in first.pairs():
@@ -268,7 +287,8 @@ def unavailable(format_id: str) -> str | None:
 
 
 def target_format(name: str) -> str:
-    """The registry id ``convert`` writes for ``name`` (``iges``, ``brep`` or ``step``)."""
+    """The registry id ``convert`` writes for ``name`` (``iges``, ``brep``, ``step`` or
+    ``sldprt``)."""
     fmt = TARGETS.get(str(name).lower()) if isinstance(name, str) else None
     if fmt is None:
         raise InvalidArgumentError(
@@ -312,7 +332,7 @@ def convert(
     within: Any = None,
     max_file_bytes: int | None = None,
 ) -> ConvertResult:
-    """Write the file ``src`` as ``format`` (``iges``, ``brep`` or ``step``) to ``out``
+    """Write the file ``src`` as ``format`` (``iges``, ``brep``, ``step`` or ``sldprt``) to ``out``
     (module notes): :func:`convert_document` of ``src`` opened read-only as
     ``open_any`` opens it, with ``within`` and ``max_file_bytes``."""
     from ..formats import open_any
@@ -331,15 +351,16 @@ def convert_document(
     configuration: str | None = None,
     allow_partial: bool = False,
 ) -> ConvertResult:
-    """Write the open document ``doc`` as ``format`` (``iges``, ``brep`` or ``step``) to
-    ``out`` through :func:`route`, checked before anything is read: it raises what that
+    """Write the open document ``doc`` as ``format`` (``iges``, ``brep``, ``step`` or
+    ``sldprt``) to ``out`` through :func:`route`, checked before anything is read: it raises what that
     raises (``FormatNotSupportedError`` with rule ``needs_extension`` naming what to add,
     ``UnsupportedOperationError`` with rule ``model_file`` for a document no backend
     converts: a mesh, say, has no surfaces to write). ``configuration`` and
     ``allow_partial`` go to the native backend's STEP (:func:`solidseas.step.step_model`),
     which raises what it raises for a document it cannot write when no other route is
     left to try, and the export raises what it raises for the output
-    (``OutputRefusedError`` for a file that exists, unless ``overwrite``)."""
+    (``OutputRefusedError`` for a file that exists, unless ``overwrite``; for a SOLIDWORKS
+    part whatever ``overwrite`` says, :func:`write_new_part`)."""
     from ..export import write_new
 
     target = target_format(format)
@@ -356,7 +377,10 @@ def convert_document(
         fh.write(made.data)
         return len(made.data)
 
-    path, size = write_new(out, write, overwrite=overwrite)
+    if target == SOLIDWORKS:
+        path, size = write_new_part(out, made.data)
+    else:
+        path, size = write_new(out, write, overwrite=overwrite)
     return ConvertResult(
         path,
         target,
@@ -367,6 +391,34 @@ def convert_document(
         taken.backends,
         tuple(made.warnings),
     )
+
+
+def write_new_part(out: str | os.PathLike, data: bytes) -> tuple[str, int]:
+    """Write the SOLIDWORKS part ``data`` to ``out``, a new file: never over a file, whatever
+    is there, never to a device or a stream, through a temporary name and a rename, as the
+    native part writer writes its parts (:func:`solidseas.nativewrite.container.write_new_file`).
+    Returns the absolute path and the size; raises ``OutputRefusedError``."""
+    from ..errors import OutputRefusedError
+    from ..export import _refuse_special
+    from ..nativewrite.container import write_new_file
+
+    target = os.path.abspath(os.fspath(out))
+    _refuse_special(target)
+    exists = OutputRefusedError(
+        f"{target} already exists; a SOLIDWORKS part SolidSeas writes never replaces a file",
+        detail={"rule": "exists"},
+    )
+    if os.path.lexists(target):
+        raise exists
+    if not os.path.isdir(os.path.dirname(target)):
+        raise OutputRefusedError(
+            f"the folder {os.path.dirname(target)} does not exist", detail={"rule": "output_folder"}
+        )
+    try:
+        write_new_file(target, data)
+    except FileExistsError:
+        raise exists from None
+    return target, len(data)
 
 
 def _first_that_takes(usable: list[Route], doc, stem: str, **options: Any) -> tuple[Route, Converted]:
@@ -407,8 +459,10 @@ def _product_name(stem: str) -> str | None:
 
 
 def target_name(format_id: str) -> str:
-    """The name a person knows ``format_id`` by: IGES, BREP, STEP."""
-    return {"iges": "IGES", "occt_brep": "BREP", "step": "STEP"}.get(format_id, format_id)
+    """The name a person knows ``format_id`` by: IGES, BREP, STEP, SLDPRT."""
+    return {"iges": "IGES", "occt_brep": "BREP", "step": "STEP", SOLIDWORKS: "SLDPRT"}.get(
+        format_id, format_id
+    )
 
 
 def format_name(format_id: str) -> str:
@@ -437,6 +491,7 @@ __all__ = [
     "NATIVE",
     "ORDER",
     "TARGETS",
+    "SOLIDWORKS",
     "VIA",
     "Backend",
     "ConvertResult",
@@ -458,4 +513,5 @@ __all__ = [
     "target_format",
     "target_name",
     "unavailable",
+    "write_new_part",
 ]

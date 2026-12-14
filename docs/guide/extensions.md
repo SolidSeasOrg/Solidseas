@@ -78,8 +78,11 @@ the new release's package with Add from file instead.
 
 Connects SolidSeas to your own SOLIDWORKS on this PC, through its published
 API, for the modeling assistant's live and Automatic modes and its tools in a
-chat app. It needs Windows and SOLIDWORKS 2024 or later. Without it, the
-assistant still drafts code but cannot run it in SOLIDWORKS.
+chat app, and for making SOLIDWORKS parts of STEP, Parasolid and IGES files with
+File > Convert and `solidseas convert --format sldprt`
+([Every 3D format](formats.md#solidworks-parts-from-other-formats)). It needs
+Windows and SOLIDWORKS 2024 or later. Without it, the assistant still drafts code
+but cannot run it in SOLIDWORKS.
 [The modeling assistant](assistant.md) and [MCP.md](../MCP.md) have more.
 
 ### Video export

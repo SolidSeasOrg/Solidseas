@@ -21,6 +21,7 @@ from solidseas.errors import (
     UnsupportedOperationError,
 )
 from solidseas.formats import open_model
+from solidseas.step import MESH_FILE_FORMATS as MESHES
 from solidseas.step import MODEL_FILE_FORMATS
 from support import fixture_path
 
@@ -71,8 +72,9 @@ def test_the_native_backend_declares_what_solidseas_writes_itself():
     assert b is native.BACKEND and b.unavailable() is None
     assert native.READS == {"solidworks", *MODEL_FILE_FORMATS} and b.writes == {"step"}
     assert b.pairs() == {(s, "step") for s in native.READS}
-    assert list(convert.backends()) == ["native", "occt"]  # in the order of convert.ORDER
-    assert convert.ORDER[:2] == ("native", "occt")
+    # in the order of convert.ORDER
+    assert list(convert.backends()) == ["native", "occt", "solidworks"]
+    assert convert.ORDER == ("native", "occt", "cadquery", "solidworks")
 
 
 def test_routes_are_chosen_by_source_and_target():
@@ -80,21 +82,47 @@ def test_routes_are_chosen_by_source_and_target():
         return {t: [r.backends for r in convert.routes(source, f)] for t, f in convert.TARGETS.items()}
 
     for source in ("solidworks", "parasolid", "acis", "alibre"):
+        part = {"solidworks": [], "parasolid": [("solidworks",), ("native", "solidworks")]}
         assert table(source) == {
             "step": [("native",)],
             "iges": [("native", "occt")],
             "brep": [("native", "occt")],
+            "sldprt": part.get(source, [("native", "solidworks")]),
         }, source
-    assert table("step") == {"step": [("native",), ("occt",)], "iges": [("occt",)], "brep": [("occt",)]}
-    for source in ("iges", "occt_brep"):
-        assert table(source) == {"step": [("occt",)], "iges": [("occt",)], "brep": [("occt",)]}, source
-    assert table("stl") == {"step": [], "iges": [], "brep": []}
+    assert table("step") == {
+        "step": [("native",), ("occt",)],
+        "iges": [("occt",)],
+        "brep": [("occt",)],
+        "sldprt": [("solidworks",)],
+    }
+    assert table("iges") == {
+        "step": [("occt",)],
+        "iges": [("occt",)],
+        "brep": [("occt",)],
+        "sldprt": [("solidworks",), ("occt", "solidworks")],
+    }
+    assert table("occt_brep") == {
+        "step": [("occt",)],
+        "iges": [("occt",)],
+        "brep": [("occt",)],
+        "sldprt": [("occt", "solidworks")],
+    }
+    for source in MESHES:  # a solid of planar faces, written by SolidSeas, then SOLIDWORKS' import of it
+        assert table(source) == {
+            "step": [("native",)],
+            "iges": [("native", "occt")],
+            "brep": [("native", "occt")],
+            "sldprt": [("native", "solidworks")],
+        }, source
+    assert table("vrml") == {"step": [], "iges": [], "brep": [], "sldprt": []}
     r = convert.routes("solidworks", "iges")[0]
     assert (r.source, r.target) == ("solidworks", "iges")
     assert [(h.source, h.target) for h in r.hops] == [("solidworks", "step"), ("step", "iges")]
-    every = {"solidworks", "parasolid", "step", "acis", "alibre", "iges", "occt_brep"}
+    every = {"solidworks", "parasolid", "step", "acis", "alibre", "iges", "occt_brep", *MESHES}
     assert convert.sources("occt_brep") == convert.sources("iges") == every
     assert convert.sources("step") == every and convert.sources("stl") == set()
+    # a SOLIDWORKS part is never made a SOLIDWORKS part again through STEP
+    assert convert.sources("solidworks") == every - {"solidworks"}
 
 
 def test_the_route_taken_is_the_first_whose_backends_are_all_here():
@@ -105,12 +133,13 @@ def test_the_route_taken_is_the_first_whose_backends_are_all_here():
         convert.route("solidworks", "iges")
     assert exc.value.detail == {"rule": "needs_extension", "value": "iges"}
     assert str(exc.value) == f"Writing IGES from SOLIDWORKS files needs the OCCT backend. {occt.NOT_ADDED}"
+    assert convert.route("stl", "step").backends == ("native",)
     with pytest.raises(UnsupportedOperationError) as exc:
-        convert.route("stl", "occt_brep")
-    assert exc.value.detail == {"rule": "model_file", "value": "stl"}
+        convert.route("vrml", "occt_brep")
+    assert exc.value.detail == {"rule": "model_file", "value": "vrml"}
     assert str(exc.value) == (
-        "STL files cannot be converted to BREP: only SOLIDWORKS, Parasolid, STEP, ACIS, Alibre Design, "
-        "IGES and BREP files can"
+        "VRML files cannot be converted to BREP: only SOLIDWORKS, Parasolid, STEP, ACIS, Alibre Design, "
+        "IGES, BREP, 3MF, AMF, glTF, OBJ, OFF, PLY and STL files can"
     )
     with pytest.raises(UnsupportedOperationError, match="SolidSeas has no backend that writes them"):
         convert.route("step", "stl")
@@ -138,8 +167,9 @@ def test_the_order_decides_between_backends_and_an_unknown_one_comes_last(stand_
 
 def test_the_readers_ask_the_engine_which_backend_turns_a_format_into_step(stand_ins):
     assert convert.reader("iges") is occt.BACKEND and convert.reader("occt_brep") is occt.BACKEND
+    assert convert.reader("stl") is native.BACKEND  # it writes STEP of an STL's triangles
     with pytest.raises(KeyError):
-        convert.reader("stl")
+        convert.reader("vrml")
     assert convert.unavailable("iges") == occt.NOT_ADDED
     assert convert.unavailable("stl") == "SolidSeas has no backend that reads STL files"
     cq = StandIn("cadquery", {("iges", "step")})
@@ -253,6 +283,6 @@ def test_the_native_backend_converts_bytes_and_refuses_pairs_it_does_not_declare
         volume = doc.scene().objects[0].measures()["volume_m3"]
     assert volume == pytest.approx(_volume(STEP_FIXTURE), rel=1e-9)
     with pytest.raises(FormatNotSupportedError, match="does not convert"):
-        native.BACKEND.convert_bytes(b"x", "stl", "step")
+        native.BACKEND.convert_bytes(b"x", "iges", "step")
     with pytest.raises(FormatNotSupportedError, match="does not convert"):
         native.BACKEND.convert_bytes(b"x", "parasolid", "iges")

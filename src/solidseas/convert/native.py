@@ -2,8 +2,9 @@
 added (``docs/ARCHITECTURE.md`` section 5, provisional).
 
 It writes STEP AP214 through :mod:`solidseas.step`: a SOLIDWORKS part or assembly, a
-Parasolid transmit file, and a part read from a STEP, ACIS SAB or Alibre Design file
-(:data:`solidseas.step.MODEL_FILE_FORMATS`). Needing nothing, it is always available, so
+Parasolid transmit file, a part read from a STEP, ACIS SAB or Alibre Design file, and the
+triangles of an STL, 3MF, OBJ, PLY, OFF, glTF or AMF file as solids and sheets of planar
+faces (:data:`solidseas.step.MODEL_FILE_FORMATS`). Needing nothing, it is always available, so
 :func:`solidseas.convert.route` takes it first for those pairs, and as the first half of a
 route that another backend finishes (a SOLIDWORKS part to IGES: this STEP, then the OCCT
 backend's IGES of it).
@@ -26,7 +27,9 @@ from . import Backend, Converted
 MAX_LISTED = 1_000  # bodies left out, named in the report
 # What solidseas.step writes STEP of: SOLIDWORKS documents and its MODEL_FILE_FORMATS, named
 # here so that asking what converts what does not import the writer.
-READS = frozenset({"solidworks", "parasolid", "step", "acis", "alibre"})
+READS = frozenset(
+    {"solidworks", "parasolid", "step", "acis", "alibre", "stl", "3mf", "obj", "ply", "off", "gltf", "amf"}
+)
 
 
 class NativeBackend(Backend):

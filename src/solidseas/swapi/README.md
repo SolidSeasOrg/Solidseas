@@ -149,7 +149,7 @@ away), `com_error` and `internal`. A COM failure also carries its `hresult`.
 | `watch_document` | `doc` (a part) | `events`: the notifications it now sends as event lines |
 | `mass_properties` | `doc` (a part or an assembly), and `configuration` (a name) or `all_configurations` (true, at most `max_configurations`, default 50); neither measures the active one | `measures`: one per configuration (below), `active_configuration`, `configurations`, `units` (`SI`), `dirty`, `restored_active_configuration` when another one was shown, `configurations_skipped` |
 | `import_file` | `path` (`.step`, `.stp`, `.igs`, `.iges`, `.x_t`, `.x_b`), `method` (`insert`, the default, `load` or `component`), `template` (a `.prtdot` path for `insert`, an `.asmdot` path for `component`, required for both; refused for `load`), `map_configuration_data` (STEP with `load` only), `allow_network` (default false) | the new document, as `document_info` gives it, and `method`, `format`, `source`, `errors` and `error_names` (`swFileLoadError_e`), `feature` (`insert`: `name`, `type`, `interconnect`), `component` (`component`: `name`, `children`, `document_extension`, `refers_to_source`, `virtual`, `placed`, `at_origin`), `feature_types`, `solid_bodies`, `sheet_bodies`, `result_kind`, `step_census`, `preferences`, `default_part_template`, `dialogs`, `dialog_appeared`, `window_watch`, `seconds` (below) |
-| `native_check` | `doc` (a part `open_document` opened), `dimension` (a full name such as `D1@Boss-Extrude1`, optional) and `value` (metres or radians), `save_path` (a new `.sldprt` path, optional) | `opened` and `rebuilt` (after `ForceRebuild3`): `features` (`name`, `type`, `suppressed`, `error`, `error_is_warning`, `dimensions` with `name`, `value`, `driven`; a sketch's `segments`, `points`, `relations` and `constrained_status`; an extrusion's `end_condition`, `depth`, `both_directions`, `reverse`, `merge`), `whats_wrong` and `measure` (as `mass_properties` gives one); `force_rebuild`; `edit` (`found`, `before`, `status`, `rebuild`, `after`, `snapshot`) when a dimension is named; `saved` (`ok`, `path`, `bytes`, `errors`, `warnings`) when a copy is asked for, written with `swSaveAsOptions_Copy` and never over a file. The oracle for the native writer (`docs/NATIVE_SLDPRT_WRITER.md`): batch instance only, the document is never saved |
+| `native_check` | `doc` (a part this bridge opened, created or imported), `dimension` (a full name such as `D1@Boss-Extrude1`, optional) and `value` (metres or radians), `save_path` (a new `.sldprt` path, optional) | `opened` and `rebuilt` (after `ForceRebuild3`): `features` (`name`, `type`, `suppressed`, `error`, `error_is_warning`, `dimensions` with `name`, `value`, `driven`; a sketch's `segments`, `points`, `relations` and `constrained_status`; an extrusion's `end_condition`, `depth`, `both_directions`, `reverse`, `merge`), `whats_wrong` and `measure` (as `mass_properties` gives one); `force_rebuild`; `edit` (`found`, `before`, `status`, `rebuild`, `after`, `snapshot`) when a dimension is named; `saved` (`ok`, `path`, `bytes`, `errors`, `warnings`) when a copy is asked for, written with `swSaveAsOptions_Copy` and never over a file. The oracle for the native writer (`docs/NATIVE_SLDPRT_WRITER.md`), and the save step of the `solidworks` conversion backend (below): batch instance only, the document itself is never saved |
 | `document_dependencies` | `document` (a `.sldasm`, `.slddrw` or `.sldprt` path), `allow_network` (default false) | `document`, `dependencies`: each document it refers to directly, `name` and `path` as SOLIDWORKS lists them with its search off (`GetDocumentDependencies2`), where the document says each was last saved. Nothing is opened |
 | `replace_reference` | `document` (as above), `old` (a reference as `document_dependencies` lists it), `new` (a full path to an existing document of the same type), `allow_network` (default false) | `document`, `old`, `new`, `replaced` (what `ReplaceReferencedDocument` returned), `changed` (the file's size or time changed), `bytes_before`, `bytes`, `before` and `after` (the dependencies either side). The one operation that has SOLIDWORKS write a native document: batch instance only, the document never opened, refused when a SOLIDWORKS has it open (below) |
 | `test_session_new_part`, `test_session_open`, `test_session_native_check`, `test_session_close`, `test_session_documents` | `template` (a `.prtdot`); `path` (a `.sldprt`); `document` and `native_check`'s arguments; `document`; none | offered only with `--test-session`, after `live_attach`: the opt-in tests' and the attached checks' way to work in a SOLIDWORKS the person started (agreed 2026-10-19, `TestSession.cs`). A new part from the template, or a part opened read-only (refused when the session has a document of that name open), keyed as `document`; `native_check` on one of them; and closing it with `QuitDoc`, which discards its changes. Only documents this bridge created or opened there are touched, and every one still open is closed when the bridge detaches |
@@ -797,6 +797,48 @@ The earlier `Convert-WithSolidWorks.ps1` set the STEP application protocol to
 that preference is shared with the user's running session; choose AP242 in
 SOLIDWORKS' own export options if you need it.
 
+### Making a SOLIDWORKS part: the `solidworks` conversion backend
+
+```powershell
+solidseas convert D:\Copies\bracket.step --format sldprt -o D:\Parts
+```
+
+The conversion engine's `solidworks` backend (`solidseas.convert.solidworks`,
+`docs/ARCHITECTURE.md` section 5) makes a SOLIDWORKS part of a STEP, Parasolid
+or IGES file in a SOLIDWORKS of SolidSeas' own, one per file, through the same
+session batch conversion uses (`batch._Session`, its timeouts and its put-back
+of the registry values SOLIDWORKS changes). It writes the source into a private
+temporary folder, then:
+
+1. `import_file` of that copy: `insert` into a part template, the one
+   `SOLIDSEAS_SOLIDWORKS_TEMPLATE` names, else `Part.prtdot` (or the MBD part
+   template) of the newest SOLIDWORKS under `%ProgramData%\SolidWorks`; `load`
+   with none, or when `insert` is refused because 3D Interconnect is off.
+   `insert` comes first because `load` of a single-body STEP held behind
+   "Open Progress..." until its timeout in SolidSeas' instance alone (the
+   2026-10-14 run, below).
+2. `native_check` with `save_path`: the imported part's features, What's Wrong
+   and measures before and after `ForceRebuild3`, and the part saved as a copy
+   to a new `.sldprt` in the same folder.
+3. `close_document`, the end of the session, and the folder removed, in every
+   case. The part's bytes go back to the caller, which writes them as a new
+   file only (`solidseas.convert.write_new_part`).
+
+The report sets SOLIDWORKS' volume and surface area of the part beside
+SolidSeas' own of the source (from its tessellation) and warns past 1 %. A
+refusal of the import (`step_assembly`, `several_bodies_as_assembly`,
+`several_bodies_insert`, `default_templates_off`, `iges_levels_dialog` and the
+rest) becomes `UnsupportedOperationError` with words for the person; a step
+past its timeout ends that SOLIDWORKS (`WorkerTimeoutError`). With 3D
+Interconnect on, the imported feature may keep a link to the copy, which is
+gone once the part is written; the conversion warns (`source_link`) and asks
+for Break Link in SOLIDWORKS if the part shows it. Whether a saved part keeps
+that link, and what SOLIDWORKS says when it opens one whose source is gone, has
+not been measured yet (below). The backend is available on Windows while the
+machine policy allows the CAD Bridge, the bridge is found (the app's CAD Bridge
+extension, or `find_bridge()`), and `SLDWORKS.exe` is where SOLIDWORKS
+installs it or `SOLIDSEAS_SOLIDWORKS_EXE` says.
+
 ### What has and has not been checked
 
 | Item | Status |
@@ -835,6 +877,8 @@ SOLIDWORKS' own export options if you need it.
 | SolidSeas' STEP read back by SOLIDWORKS: `solidseas.step`'s STEP of the fixture parts and of 175 corpus parts, imported with `import_file` (`insert`) into SolidSeas' own SOLIDWORKS off-hours and measured with `mass_properties` against SOLIDWORKS' measures of the parts themselves | measured on 2026-10-05, numbers only (`docs/FORMAT.md` 10.9): 12 fixtures exact; the 130 corpus parts that came back as solids within 7.5e-15 of SOLIDWORKS' volume at the median, 1.3e-6 at the 90th percentile and 1.7e-4 at most, on most parts at least as close as SOLIDWORKS' own STEP round trip; with faces cut at their seams the imports have the face count of SOLIDWORKS' own round trip on 106 of 139 parts, against 78 before; 21 corpus imports and o12's faulted (known issues, below) |
 | `import_file` with `component` of SolidSeas' own STEP of o12 (two solids), o08 (one part placed twice) and o15 (two parts), and of `o02_boxA.step`, each in an instance of its own: the component at the origin, the measures against `ground_truth.json`, closing the assembly closing what 3D Interconnect made, the source folder unchanged, and, with no other SOLIDWORKS running, no auto-recover copy | verified on 2026-10-14 with SolidSeas' instance alone (`SOLIDSEAS_SWAPI_SOLIDWORKS=1`): each import in 5 to 8 s, volume and area within 3e-16 and the centre of mass and box within 7e-18 m of the ground truth, no fault in Check3; SOLIDWORKS had placed each 6 to 33 mm off the origin; "Open Progress..." with each import, and mostly an untitled empty box too, both gone again when it answered (known issues, below) |
 | SolidSeas' STEP read back with `component`: `solidseas.step`'s STEP of corpus parts of several bodies and of corpus assemblies, each imported into an instance of its own and measured against SOLIDWORKS' measures of the original, opened read-only in that instance just before | measured on 2026-10-14 with SolidSeas' instance alone, numbers only (`docs/FORMAT.md` 10.9): 25 parts of 2 to 17 solids and 12 assemblies of 1 to 74, every one imported at the origin with the original's count of shown solids; volume within 2.9e-9 of SOLIDWORKS' at the median, 4.5e-6 at the 90th percentile and 4.4e-5 at most for the parts, and 3.7e-6, 1.6e-4 and 3.5e-4 for the assemblies; the box of all bodies within 1.6e-7 m on every one; 3 to 17 s for an import, under 50 s for an item |
+| The `solidworks` conversion backend on the stand-in bridge (`tests/swbridge_fake.py`): `insert`, and `load` without a template or with 3D Interconnect off, the save, both measures in the report, each refusal in words, a failed import or save, a SOLIDWORKS that does not start or is not activated, a save past its timeout, the temporary folder removed and the session ended in every case, and a part never written over a file | verified, `tests/test_convert_solidworks.py`, on every operating system |
+| The `solidworks` conversion backend in SolidSeas' own SOLIDWORKS: `insert` into the installed `Part.prtdot` of `o02_boxA.step`, `.x_t`, `.x_b` and an IGES file, `native_check`'s save of an imported (not opened) part, the saved part opened again with its source gone (the 3D Interconnect link, Break Link), SOLIDWORKS' Import Diagnostics, and the viewer's 4 GiB job limit on the export process holding SOLIDWORKS | not run yet (bead SolidSeas-9mi) |
 | SOLIDWORKS started on a desktop of its own | does not work while another SOLIDWORKS runs (above) |
 | Live mode in SolidSeas' own hidden SOLIDWORKS, attached to by a second bridge as the assistant attaches to a person's: the session list (the batch mark), a new part's snapshot, the safety copy (the part's path and saved state unchanged), the undo entry recorded, bosses on each reference plane and on a face landing where the snapshot's frames say to a micrometre, a cut through all, a fillet, a chamfer, suppress and unsuppress, a dimension, a custom property, the queries, deleting only what the bridge made, and an undo entry an ended bridge left open closed by the next | verified on 2026-10-11 with the person's SOLIDWORKS open beside it, never touched (`tests/test_swapi_live.py`, `SOLIDSEAS_SWAPI_SOLIDWORKS=1`) |
 | Steps that use an earlier step's geometry deleted newest first: a boss, a fillet on its edges, a cut sketched on its face and a chamfer on the cut's rim, each delete giving back the state before it exactly (features by reference, dimensions, faces and edges by reference, bodies, volume, extents) | verified on 2026-10-11, the same way |
