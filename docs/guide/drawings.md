@@ -1,7 +1,7 @@
 # Drawings
 
-The viewer makes a drawing of a part (a SOLIDWORKS part, or a STEP, Parasolid or
-Alibre Design one): its views, datum-referenced
+The viewer makes a drawing of a part (a SOLIDWORKS part, a STEP, Parasolid or
+Alibre Design one, or a mesh such as an STL): its views, datum-referenced
 dimensions, hole callouts, notes and title block, as a SolidSeas drawing file
 (`.ssdrw`) with a PDF and a DXF. Drawings are experimental, and everything
 about them is provisional until the first release that makes them. Check every
@@ -34,8 +34,19 @@ Parts saved as STEP (`.step`, `.stp`), Parasolid (`.x_t`, `.x_b`) or Alibre Desi
 configurations. A Parasolid file never says which unit its part was designed in,
 so SolidSeas guesses it from the part's sizes and asks you to confirm it, as it
 does for a SOLIDWORKS part that states no unit. SOLIDWORKS drawings, assemblies
-saved in those formats, mesh files (STL, 3MF and the like) and parts stored inside
-an assembly cannot be drawn yet; the entry is off and says why.
+saved in those formats and parts stored inside an assembly cannot be drawn yet;
+the entry is off and says why.
+
+Meshes (STL, 3MF, OBJ, PLY, OFF, glTF and AMF files, and STEP files of triangles)
+are drawn too, for reference only. SolidSeas finds the planes, holes, bosses,
+countersinks and fillets in the triangles and dimensions them as it would the
+solid, and the drawing's first note says REFERENCE ONLY - NOT FOR MANUFACTURE,
+since a mesh records the facets, not the design. A file of several objects, such
+as a 3MF build plate, is one part with a body for each, and you choose which to
+draw. A sculpted shape with no flat or round faces gets its views and its overall
+size. An STL, OBJ, PLY or OFF file states no unit: it is read in millimetres, and
+the drawing's unit is guessed and confirmed as for a Parasolid file
+([meshes.md](../drawings/meshes.md)).
 
 ## Express, Guided and Expert
 

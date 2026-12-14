@@ -495,10 +495,16 @@ def not_shown_items(text: str) -> set[str]:
 
 
 def overall_size(
-    ctx: Context, detail: PlanDetail
+    ctx: Context,
+    detail: PlanDetail,
+    *,
+    axes: tuple[str, ...] = AXES,
+    assigner: Assigner | None = None,
+    ids: _Ids | None = None,
 ) -> tuple[tuple[PlannedDimension, ...], tuple[NoteLine, ...]]:
-    """The assembly's overall length, width and height along the frame's axes, each a
-    reference dimension (in parentheses: it states the size, it does not set it) in a
+    """The assembly's overall length, width and height along the frame's axes (or along
+    ``axes`` alone: a mesh part's drawing gives those it ends on triangles along), each
+    a reference dimension (in parentheses: it states the size, it does not set it) in a
     view that shows both ends of it as lines, the main view first. When an end is on a
     curved face (no straight line ends there in any view), the whole size is stated
     in a note instead, ``OVERALL SIZE (REF): L x W x H``."""
@@ -506,8 +512,8 @@ def overall_size(
     if not points:
         return (), ()
     views = [s.id for s, _g in ctx.views]
-    assigner = Assigner(ctx, views)
-    ids = _Ids()
+    assigner = Assigner(ctx, views) if assigner is None else assigner
+    ids = _Ids() if ids is None else ids
     made = []
     sizes = []
     missing = False
@@ -515,7 +521,7 @@ def overall_size(
         along = [ctx.along(axis, p) for p in points]
         lo, hi = min(along), max(along)
         sizes.append(hi - lo)
-        if hi - lo <= ctx.tol:
+        if hi - lo <= ctx.tol or axis not in axes:
             continue
         a = Pos(2 * k, axis, lo, "face")
         b = Pos(2 * k + 1, axis, hi, "face")

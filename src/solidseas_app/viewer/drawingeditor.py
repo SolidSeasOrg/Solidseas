@@ -194,9 +194,9 @@ OVERRIDE_WARNING = (
 )
 PICKED_COLOUR = QColor("#2e7d32")
 _MODEL_OK = ("unchanged", "geometry", "looking")
-# The parts a drawing is made from, for Find the Model: SOLIDWORKS parts, and STEP,
-# Parasolid and Alibre Design parts (solidseas.drawing.source.MODEL_FORMATS), each
-# extension in both cases for file dialogs that match them exactly
+# The parts a drawing is made from, for Find the Model: SOLIDWORKS parts, STEP,
+# Parasolid and Alibre Design parts (solidseas.drawing.source.MODEL_FORMATS) and meshes
+# (MESH_FORMATS), each extension in both cases for file dialogs that match them exactly
 _PART_EXTENSIONS = (
     ".sldprt",
     ".step",
@@ -208,6 +208,14 @@ _PART_EXTENSIONS = (
     ".xmt_bin",
     ".ad_prt",
     ".ad_smp",
+    ".stl",
+    ".3mf",
+    ".obj",
+    ".ply",
+    ".off",
+    ".gltf",
+    ".glb",
+    ".amf",
 )
 MODEL_FILTERS = (
     "Parts ("

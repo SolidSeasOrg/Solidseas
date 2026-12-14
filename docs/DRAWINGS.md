@@ -288,7 +288,8 @@ The ISO profile (first angle, ISO 7200 with STATUS, ISO 2768 with ISO 8015,
 aligned text, comma decimals, the ISO 13715 edge symbol), designed in six slices
 in `docs/drawings/iso.md`, the first (the switch and the projection) built;
 chain dimensioning;
-hole tables; mesh sources with "REFERENCE ONLY - NOT FOR MANUFACTURE";
+hole tables; mesh sources with "REFERENCE ONLY - NOT FOR MANUFACTURE" (built:
+`docs/drawings/meshes.md`);
 `dwg-blends` (recognising `BLENDED_EDGE` faces as blends with a radius);
 DXF R12; SVG export; REST routes and `ssdrw_summary`; free-pick Add Dimension;
 Settings import and export and a Presentation page; Key coverage, critical and
@@ -419,7 +420,8 @@ drawing child).
 `open_source(path_or_document, *, configuration=None, bodies=None, settings,
 limits)` returns a frozen `DrawingSource`:
 
-- `name` (file name only), `format`, `kind` (`brep`), `configuration`;
+- `name` (file name only), `format`, `kind` (`brep`, or `mesh` for a part read
+  from triangles), `configuration`;
 - `bodies`: name, type, face count, volume, selected;
 - `units` with their origin (`file`, `guessed`, `user`) and, when guessed, the
   evidence: counts of sizes that are whole thousandths of an inch and whole
@@ -438,8 +440,11 @@ Parasolid transmit in metres, so every later stage is the same. Such a source ha
 `format` `step`, `parasolid` or `alibre` and no configuration; a Parasolid file
 states no unit, so its unit is guessed and confirmed. The `.x_b` SOLIDWORKS writes
 for a multi-body part (one assembly gathering its bodies where they are) is that
-part. Drawings are refused with `not_implemented` (rule `drawing`); an assembly
-of those formats, a file of triangles and every other format with rule
+part. Meshes are drawn ahead of stage 4 (`docs/drawings/meshes.md`): an STL, 3MF,
+OBJ, PLY, OFF, glTF or AMF file, or a STEP file of triangles, has `kind` `mesh`, a
+body for each placed object, and a model of the faces found in its triangles; its
+drawing is for reference only. Drawings are refused with `not_implemented` (rule
+`drawing`); an assembly of the solid formats and every other format with rule
 `format_later`.
 
 ### 6.3 `BrepModel`

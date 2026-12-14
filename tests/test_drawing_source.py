@@ -84,18 +84,11 @@ def test_an_open_document_is_read_and_left_open():
         assert doc.doc_type == "part"  # still usable
 
 
-@pytest.mark.parametrize(
-    "name, rule",
-    [
-        ("o18_drw_boxA.SLDDRW", "drawing"),
-        ("o02_boxA.STL", "format_later"),
-    ],
-)
-def test_drawings_take_parts_and_assemblies_only(name, rule):
-    # STEP, Parasolid and Alibre parts are drawn too: tests/test_drawing_sources.py
+def test_drawings_take_parts_and_assemblies_only():
+    # STEP, Parasolid and Alibre parts and meshes are drawn too: tests/test_drawing_sources.py
     with pytest.raises(UnsupportedOperationError) as info:
-        S.open_source(fixture(name))
-    assert info.value.code == "not_implemented" and info.value.detail["rule"] == rule
+        S.open_source(fixture("o18_drw_boxA.SLDDRW"))
+    assert info.value.code == "not_implemented" and info.value.detail["rule"] == "drawing"
 
 
 def test_a_part_with_no_bodies_has_none_to_draw():

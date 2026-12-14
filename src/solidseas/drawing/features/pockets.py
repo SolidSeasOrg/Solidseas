@@ -94,6 +94,8 @@ def recognise_slots(
             axis = sa.axis
             ca = sa.point
             cb = sub(sb.point, tuple(axis[k] * dot(sub(sb.point, sa.point), axis) for k in range(3)))
+            if _sort_key(cb, frame) < _sort_key(ca, frame):
+                ca, cb = cb, ca  # the ends in place order, whatever order the faces came in
             direction = unit(sub(cb, ca))
             centres = norm(sub(cb, ca))
             floor = None

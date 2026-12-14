@@ -48,6 +48,9 @@ SOLIDWORKS_OTHER = {".slddrw": "drawing"}
 # The formats besides SOLIDWORKS whose parts are drawn (docs/DRAWINGS.md 3.5, dwg-sources),
 # by their registry ids: their readers give each body as a Parasolid transmit in metres
 MODEL_FORMATS = ("step", "parasolid", "alibre")
+# The mesh formats whose parts are drawn from their triangles (docs/drawings/meshes.md),
+# by their registry ids: each object a body, its faces found by .meshmodel
+MESH_FORMATS = ("stl", "3mf", "obj", "ply", "off", "gltf", "amf")
 MAX_PROPERTIES = 1000
 LENGTH_UNITS = {
     "mm": "mm",
@@ -332,7 +335,7 @@ def open_source(
             doc = open_document(path)
         else:
             spec = registry.by_extension(ext)
-            if spec is None or spec.id not in MODEL_FORMATS:
+            if spec is None or spec.id not in (*MODEL_FORMATS, *MESH_FORMATS):
                 raise _refuse(
                     "format_later", "drawings from this format come in a later release", ext[1:] or "unknown"
                 )
@@ -420,12 +423,14 @@ def _model_source(
     from ..formats.solidworks.parasolid import ParasolidBody
 
     fmt = doc.format
-    if fmt not in MODEL_FORMATS:
+    if fmt not in (*MODEL_FORMATS, *MESH_FORMATS):
         raise _refuse("format_later", "drawings from this format come in a later release", fmt or "unknown")
     if configuration is not None:
         raise ConfigurationNotFoundError(
             f"the file has no configuration named {configuration!r}", detail={"parameter": "configuration"}
         )
+    if fmt in MESH_FORMATS:
+        return _mesh_source(doc, path, bodies=bodies, units=units, title_names=title_names, limits=limits)
     refs = doc.bodies(max_seconds=limits.seconds_source) or []
     if doc.doc_type == "assembly" and not _bodies_of_a_part(doc):
         raise _refuse(
@@ -433,12 +438,8 @@ def _model_source(
             "drawings of assemblies are made from SOLIDWORKS assemblies in this release",
             fmt,
         )
-    if not refs and doc.kind == "mesh":
-        raise _refuse(
-            "format_later",
-            "the file holds triangles, not exact B-rep bodies; drawings of meshes come in a later release",
-            fmt,
-        )
+    if not refs and doc.kind == "mesh":  # a STEP file of triangles
+        return _mesh_source(doc, path, bodies=bodies, units=units, title_names=title_names, limits=limits)
     warnings = [str(w) for w in doc.warnings]
     if not refs:
         warnings.append("the file holds no bodies")
@@ -483,4 +484,108 @@ def _model_source(
     )
 
 
-__all__ = ["MODEL_FORMATS", "DrawingSource", "SourceBody", "SourceUnits", "open_source"]
+def _mesh_source(
+    doc,
+    path: str | None,
+    *,
+    bodies: tuple[str, ...] | None,
+    units: str | None,
+    title_names: tuple[str, ...],
+    limits: DrawingLimits,
+) -> DrawingSource:
+    """The source of a part read from triangles (``docs/drawings/meshes.md``): each
+    placed object of the file's scene a body, named as the file names it (``Body<n>``
+    where it names none), its faces found in its triangles by
+    :func:`.meshmodel.model_of_mesh`; no configuration and no material. A mesh holds
+    every triangle the file has, so its triangles are counted against the drawing's
+    bound before any face is looked for."""
+    import time
+
+    from ..formats.base import IDENTITY
+    from .meshmodel import MeshBody, model_of_mesh, sizes
+
+    deadline = time.perf_counter() + limits.seconds_source
+    scene = doc.scene(prefer="bodies", max_seconds=limits.seconds_source)
+    total = scene.counts.get("triangles") or 0
+    if total > limits.triangles:
+        raise limits.too_many("triangles", total)
+    warnings = [str(w) for w in doc.warnings] + [str(w) for w in scene.warnings]
+    if scene.truncated:
+        warnings.append("the file holds more triangles than were read; the drawing shows those read")
+    taken: set[str] = set()
+    all_bodies = []
+    for k, item in enumerate(scene.items, 1):
+        obj = scene.objects[item.object]
+        if not obj.n_triangles:
+            continue
+        name = _clean(obj.name, limits.title_chars).strip() if obj.name else ""
+        name = name or f"Body{k}"
+        if name in taken:
+            n = 2
+            while f"{name} ({n})" in taken:
+                n += 1
+            name = f"{name} ({n})"
+        taken.add(name)
+        placement = None if item.placement == IDENTITY else item.placement
+        model = model_of_mesh(
+            obj.positions, obj.triangles, name=name, placement=placement, limits=limits, deadline=deadline
+        )
+        warnings.extend(f"{name}: {w}" for w in model.warnings)
+        all_bodies.append(MeshBody(name, model, "solid" if model.closed else "sheet"))
+    if not all_bodies:
+        warnings.append("the file holds no triangles")
+    if bodies is not None:
+        missing = [n for n in bodies if n not in taken]
+        if missing:
+            raise InvalidArgumentError(
+                f"the part has no body named {missing[0]!r}", detail={"parameter": "bodies"}
+            )
+    records = []
+    signatures: list[str] = []
+    found: list[float] = []
+    for b in all_bodies:
+        selected = b.name in bodies if bodies is not None else True
+        records.append(SourceBody(b.name, b.body_type, len(b.model.faces), selected))
+        signatures.extend(f.signature for f in b.model.faces)
+        found.extend(sizes(b.model))
+    stated_raw = (doc.units or {}).get("length") if (doc.units or {}).get("source") == "file" else None
+    stated = LENGTH_UNITS.get(stated_raw) if isinstance(stated_raw, str) else None
+    unit_info = _unit_info(units, stated, found)
+    props = _bounded(
+        ((p.name, p.text if p.text is not None else "") for p in doc.properties), limits, warnings
+    )
+    sha = _sha256(path) if path else None
+    name = os.path.basename(path) if path else (getattr(doc, "name", "") or "part")
+    return DrawingSource(
+        name=name,
+        format=doc.format,
+        kind="mesh",
+        configuration=None,
+        bodies=tuple(records),
+        units=unit_info,
+        material=None,
+        properties=props,
+        hints=_hints(getattr(doc.fields, "keywords", None)),
+        sha256=sha,
+        geometry_digest=keys.digest(signatures),
+        properties_digest=keys.properties_digest(dict(props), title_names),
+        warnings=tuple(warnings),
+        _bodies=tuple(all_bodies),
+    )
+
+
+def is_mesh(source) -> bool:
+    """Whether a drawing source was read from triangles: its sizes are measured from
+    them, and its drawing is for reference only."""
+    return getattr(source, "kind", None) == "mesh"
+
+
+__all__ = [
+    "MESH_FORMATS",
+    "MODEL_FORMATS",
+    "DrawingSource",
+    "SourceBody",
+    "SourceUnits",
+    "is_mesh",
+    "open_source",
+]

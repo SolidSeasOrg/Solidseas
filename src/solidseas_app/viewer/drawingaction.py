@@ -21,13 +21,15 @@ place:
   print is looked at only for a menu that is shown, and code that builds a menu and
   reads it without showing it (the print tests, the self-test's checks of its
   entries) sees the menu as the print controller made it.
-* A part or an assembly of its own file is drawn, and a STEP, Parasolid or Alibre
-  Design part; an assembly's drawing has its views, parts list and item balloons
-  (``docs/drawings/assemblies.md``). A SOLIDWORKS drawing, a part or sub-assembly
-  stored inside an assembly, an assembly of another format and a 3D file of a format
-  drawings are not made from have the entry off (:func:`refusal`), with the reason in
-  a few words after it and in full in its tooltip: "Drawings are made of SOLIDWORKS
-  parts and assemblies, and of STEP, Parasolid and Alibre Design parts, in this
+* A part or an assembly of its own file is drawn, a STEP, Parasolid or Alibre Design
+  part, and a mesh, whose drawing says it is for reference only
+  (``docs/drawings/meshes.md``); an assembly's drawing has its views, parts list and
+  item balloons (``docs/drawings/assemblies.md``). A SOLIDWORKS drawing, a part or
+  sub-assembly stored inside an assembly, an assembly of another format and a 3D
+  file of a format drawings are not made from have the entry off (:func:`refusal`),
+  with the reason in a few words after it and in full in its tooltip: "Drawings are
+  made of SOLIDWORKS parts and assemblies, of STEP, Parasolid and Alibre Design
+  parts, and, for reference, of STL, 3MF, OBJ, PLY, OFF, glTF and AMF meshes, in this
   release." That look is taken with the window's one question (which of several
   files a reference means) answered as cancelled, so opening a menu never asks
   anything; the entry asks when it is chosen.
@@ -91,8 +93,8 @@ Builder = Callable[[QMenu, "QAction | None"], QAction]
 
 TITLE = "Drawing"
 PARTS_ONLY = (
-    "Drawings are made of SOLIDWORKS parts and assemblies, and of STEP, Parasolid and Alibre Design parts, "
-    "in this release."
+    "Drawings are made of SOLIDWORKS parts and assemblies, of STEP, Parasolid and Alibre Design parts, "
+    "and, for reference, of STL, 3MF, OBJ, PLY, OFF, glTF and AMF meshes, in this release."
 )
 ASSEMBLIES_ONLY = "Drawings of assemblies are made from SOLIDWORKS assemblies in this release."
 NEW_TEXT = experimental.tagged("New &Drawing...")
@@ -126,14 +128,18 @@ STARTS = ("express", "guided", "expert")  # how a drawing can start (drawingmode
 def refusal(target: PrintTarget) -> tuple[str, str] | None:
     """Why no drawing can be made of ``target``, as a few words for a menu entry and the
     reason in full; None for a SOLIDWORKS part or assembly of its own file, and for a
-    part of a STEP, Parasolid or Alibre Design file named as one
-    (:data:`solidseas.drawing.source.MODEL_FORMATS`). A drawing, a part or sub-assembly
-    stored inside an assembly (with no file of its own), an assembly of another format
-    and a 3D file of any other format are refused. A Parasolid file whose head says
-    assembly is let through: SOLIDWORKS writes a multi-body part's .x_b as one, and the
-    drawing process, which reads the whole transmit, tells the two apart."""
-    from solidseas.drawing.source import MODEL_FORMATS
+    part of a STEP, Parasolid or Alibre Design file or a mesh named as one
+    (:data:`solidseas.drawing.source.MODEL_FORMATS` and ``MESH_FORMATS``). A drawing, a
+    part or sub-assembly stored inside an assembly (with no file of its own), an
+    assembly of another format and a 3D file of any other format are refused. A
+    Parasolid file whose head says assembly is let through: SOLIDWORKS writes a
+    multi-body part's .x_b as one, and the drawing process, which reads the whole
+    transmit, tells the two apart. So is a mesh of several objects, drawn as one part
+    with a body for each."""
+    from solidseas.drawing.source import MESH_FORMATS, MODEL_FORMATS
     from solidseas.formats import registry
+
+    drawn = (*MODEL_FORMATS, *MESH_FORMATS)
 
     name = target.name
     if target.doc_type == "drawing":
@@ -141,19 +147,19 @@ def refusal(target: PrintTarget) -> tuple[str, str] | None:
     fmt = target.model_format
     if fmt is not None:
         label = format_label(fmt)
-        if fmt not in MODEL_FORMATS:
+        if fmt not in drawn:
             return (
                 "not a format drawings are made from",
                 f"{name} is a 3D file of another format ({label}). {PARTS_ONLY}",
             )
         named = registry.by_extension(target.source.path)
-        if named is None or named.id not in MODEL_FORMATS:
+        if named is None or named.id not in drawn:
             return (
                 "named as another format",
                 f"{name} holds a {label} file under the name of another format. Give it the extension of "
                 f"a {label} file to draw it.",
             )
-        if target.doc_type == "assembly" and fmt != "parasolid":
+        if target.doc_type == "assembly" and fmt not in ("parasolid", *MESH_FORMATS):
             return "an assembly of another format", f"{name} is a {label} assembly. {ASSEMBLIES_ONLY}"
         return None
     if target.source.nested or target.virtual:

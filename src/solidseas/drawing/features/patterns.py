@@ -251,7 +251,11 @@ def _circular(holes, members, pts, u, v, tol, hubs=()):
     # a member on a centre line needs no angle, so it is the first when there is one;
     # otherwise the member nearest the first axis counter-clockwise (C13)
     on_axis = [k for k in members if _on_axis(angles[k])]
-    first = min(on_axis or members, key=lambda k: (round(_turn(angles[k], step), 9), angles[k]))
+    pool = on_axis or members
+    low = min(_turn(angles[k], step) for k in pool)
+    # members whose angles reduce alike are tied, whatever their last digits say: a mesh's
+    # centres carry the noise of its numbers (docs/drawings/meshes.md)
+    first = min((k for k in pool if _turn(angles[k], step) <= low + TIED), key=lambda k: angles[k])
     ordered = sorted(members, key=lambda k: (angles[k] - angles[first]) % (2 * math.pi))
     spaced = all(
         abs(((angles[ordered[(i + 1) % n]] - angles[ordered[i]]) % (2 * math.pi)) - step) <= 1e-6
@@ -286,6 +290,7 @@ def _circular(holes, members, pts, u, v, tol, hubs=()):
 
 
 ON_AXIS = 1e-6  # radians from a principal axis: a member there is located by the centre lines
+TIED = 1e-6  # radians: members whose angles reduced by the step differ by less are tied
 
 
 def _turn(a: float, period: float) -> float:

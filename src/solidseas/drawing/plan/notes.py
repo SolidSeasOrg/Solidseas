@@ -29,6 +29,11 @@ MODEL_NOTE_WORDS = "REDUCED-DIMENSION DRAWING OF MODEL"
 # the notes an Express drawing keeps, by how they start: the model-governs note, and a
 # printed part's general tolerance note, which its tolerance block points at
 EXPRESS_NOTES = (MODEL_NOTE_WORDS, "GENERAL TOLERANCES")
+# a drawing made from triangles: its sizes are measured from facets, so it is for
+# reference and never for manufacture (docs/drawings/meshes.md)
+MESH_NOTE = (
+    "REFERENCE ONLY - NOT FOR MANUFACTURE. MADE FROM A TRIANGLE MESH: SIZES ARE MEASURED FROM ITS FACETS."
+)
 
 
 def upper(text: str) -> str:
@@ -244,4 +249,4 @@ def tolerance_block(ctx: Context, note_numbers: dict[str, int] | None = None) ->
     return tuple(lines)
 
 
-__all__ = ["PROFILE_WORDS", "fill", "model_note", "notes", "title_fields", "tolerance_block"]
+__all__ = ["MESH_NOTE", "PROFILE_WORDS", "fill", "model_note", "notes", "title_fields", "tolerance_block"]

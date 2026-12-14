@@ -107,14 +107,10 @@ def test_a_file_that_names_no_body_gets_a_name_for_each():
 
 
 # --------------------------------------------------------------------------- refusals
-@pytest.mark.parametrize(
-    "name, rule",
-    [("o18_drw_boxA.SLDDRW", "drawing"), ("o02_boxA.STL", "format_later"), ("o02_boxA.3mf", "format_later")],
-)
-def test_drawings_and_meshes_are_refused_by_their_extension(name, rule):
+def test_a_drawing_is_refused_by_its_extension():
     with pytest.raises(UnsupportedOperationError) as info:
-        src.open_source(fixture(name))
-    assert info.value.code == "not_implemented" and info.value.detail["rule"] == rule
+        src.open_source(fixture("o18_drw_boxA.SLDDRW"))
+    assert info.value.code == "not_implemented" and info.value.detail["rule"] == "drawing"
 
 
 def test_a_step_assembly_is_refused_for_now():
@@ -148,12 +144,12 @@ def _written(xt):
     return xt
 
 
-def test_a_file_of_triangles_is_refused_until_mesh_drawings_come():
+def test_a_step_file_of_triangles_is_drawn_as_a_mesh():
     f, _ids = P.part_file(lambda f: [P.tessellated_box(f)], kind="TESSELLATED_SHAPE_REPRESENTATION")
     with open_model(f.bytes(), name="mesh.step") as doc:
-        with pytest.raises(UnsupportedOperationError) as info:
-            src.open_source(doc)
-    assert info.value.detail["rule"] == "format_later" and "meshes" in str(info.value)
+        s = src.open_source(doc)
+    assert s.kind == "mesh" and s.format == "step" and src.is_mesh(s)
+    assert len(s.bodies) == 1 and s.bodies[0].faces == 6
 
 
 def test_an_alibre_assembly_is_refused():
@@ -201,8 +197,8 @@ def test_an_alibre_part_is_drawn():
 
 
 def test_the_drawing_process_probes_a_part_of_another_format():
-    """What page 1 of the wizard reads (``drawingproc``'s probe): a STEP part has no
-    configurations, and a mesh is refused by its extension, opening nothing."""
+    """What page 1 of the wizard reads (``drawingproc``'s probe): a STEP part or a mesh
+    has no configurations, and a drawing is refused by its extension, opening nothing."""
     from solidseas_app.viewer import drawingproc
 
     out, _files = drawingproc._do_probe({"op": "probe", "part": fixture("o02_boxA.step")})
@@ -211,6 +207,12 @@ def test_the_drawing_process_probes_a_part_of_another_format():
     assert [(b["name"], b["faces"], b["selected"]) for b in out["bodies"]] == [("Boss-Extrude1", 6, True)]
     assert [round(v * 1000, 6) for v in out["size_m"]] == [10.0, 20.0, 30.0]
     out, _files = drawingproc._do_probe({"op": "probe", "part": fixture("o02_boxA.STL")})
-    assert out["refused"] and out["refused_rule"] == "format_later"
+    assert out["refused"] is None and out["configurations"] == []
+    assert out["units"]["origin"] != "file"  # an STL states no unit
+    assert [(b["faces"], b["selected"]) for b in out["bodies"]] == [(6, True)]
+    assert out["counts"]["faces"] == 6 and out["counts"]["edges"] == 12
+    assert [round(v * 1000, 6) for v in out["size_m"]] == [10.0, 20.0, 30.0]
+    out, _files = drawingproc._do_probe({"op": "probe", "part": fixture("o18_drw_boxA.SLDDRW")})
+    assert out["refused"] and out["refused_rule"] == "drawing"
     with pytest.raises(ConfigurationNotFoundError):
         drawingproc._do_probe({"op": "probe", "part": fixture("o02_boxA.x_t"), "configuration": "Default"})

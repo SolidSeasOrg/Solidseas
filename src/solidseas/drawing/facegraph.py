@@ -361,7 +361,15 @@ def from_bodies(
 
     Inside :func:`solidseas.tesscache.using`, a body the source stage told the cache
     about is taken from the cache when it holds the body's tessellation with these
-    settings, and a whole tessellation made here is kept in it (:func:`_tessellated`)."""
+    settings, and a whole tessellation made here is kept in it (:func:`_tessellated`).
+
+    The bodies of a mesh file (:class:`.meshmodel.MeshBody`) carry the model their
+    source found in their triangles, which is merged as it is: a mesh has no other
+    triangles to make at another quality."""
+    from .meshmodel import MeshBody, models_of
+
+    if bodies and all(isinstance(b, MeshBody) for b in bodies):
+        return models_of(bodies, name=name)
     bases = [getattr(b, "body", b) for b in bodies]
     transmits = [b.transmit for b in bases]
     placed = any(getattr(b, "placement", None) is not None for b in bodies)

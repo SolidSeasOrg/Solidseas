@@ -32,6 +32,7 @@ from ..types import (
     Datum,
     GraphResult,
     Hole,
+    NoteLine,
     Pattern,
     Plan,
     PlannedDimension,
@@ -215,6 +216,19 @@ def make_plan(
             else:
                 detail.warnings.append(f"datum {d.letter} has no view where its face is a visible line")
 
+    # ------------------------------------------------------------------ a mesh's overall size
+    # A sculpted mesh has few faces to dimension: its overall size along the axes it
+    # ends on triangles alone is given for reference (docs/drawings/meshes.md)
+    mesh = getattr(source, "kind", None) == "mesh"
+    size_notes: tuple[NoteLine, ...] = ()
+    if mesh:
+        from .assembly import overall_size
+
+        short = _unspanned(kept_ctx)
+        if short:
+            sizes, size_notes = overall_size(kept_ctx, detail, axes=short, assigner=assigner, ids=ids)
+            dims.extend(sizes)
+
     # ------------------------------------------------------------------ checks
     results: list[GraphResult] = []
     for ax, g in ({} if simplified else graphs).items():
@@ -234,6 +248,8 @@ def make_plan(
     note_lines = notes.notes(kept_ctx, title, fields, fillet=req.fillet_radius, reduced=reduced)
     if express:  # not the shop's general notes: the model-governs and a printed part's process note
         note_lines = tuple(n for n in note_lines if n.text.startswith(notes.EXPRESS_NOTES))
+    if mesh:  # first, on every drawing of a mesh, whatever its level or status
+        note_lines = (NoteLine(notes.MESH_NOTE), *size_notes, *note_lines)
     note_numbers = {"process": 1 + (1 if kept_ctx.scheme == "datum" else 0)}
     block = notes.tolerance_block(kept_ctx, note_numbers)
     detail.seconds = time.perf_counter() - t0
@@ -249,6 +265,31 @@ def make_plan(
         bands=values.bands(kept_ctx, dims),
     )
     return Planned(plan, detail)
+
+
+def _unspanned(ctx: Context) -> tuple[str, ...]:
+    """The axes along which an end of the part lies on triangles alone, where no
+    plane, cylinder, cone or sphere was found to dimension it to: a mesh's drawing
+    states its overall size along those. A part exported from CAD has none."""
+    model = ctx.model
+    if not model.points:
+        return ()
+    slack = ctx.tol + 2.0 * model.chord  # a facet's sag inside a curved face's extreme
+    fitted = [f for f in model.faces if f.kind != "other"]
+    out = []
+    for axis in AXES:
+        along = [ctx.along(axis, p) for p in model.points]
+        lo, hi = min(along), max(along)
+        ends = set()
+        for f in fitted:
+            for v in along[f.vertices[0] : f.vertices[1]]:
+                if v - lo <= slack:
+                    ends.add("lo")
+                if hi - v <= slack:
+                    ends.add("hi")
+        if len(ends) < 2:
+            out.append(axis)
+    return tuple(out)
 
 
 def simplified_keeps(ctx: Context, need: Any) -> bool:

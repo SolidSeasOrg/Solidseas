@@ -50,6 +50,7 @@ DRILL_POINT = 118.0
 DRILL_POINT_TOL = 6.0
 SPOTFACE_MAX = 1e-3  # metres: a counterbore this shallow or less is a spotface
 EDGE_BREAK_MAX = 0.5e-3  # metres: an entry cone or round this small is an edge break
+HALF_TOL = 1e-2  # degrees over 180 a slot end may cover: a mesh's corners carry its noise
 
 
 @dataclass
@@ -255,7 +256,7 @@ def recognise_holes(model: BrepModel, frame: Frame, rays: Rays, claimed: dict[in
             d_min = min(f.surface.radius for f in cyl)
             bore = [f for f in cyl if abs(f.surface.radius - d_min) <= tol]
             gap = angular_cover(model, bore, P, A)
-            if 360.0 - gap <= 180.0 + 1e-6:
+            if 360.0 - gap <= 180.0 + HALF_TOL:
                 continue  # a fillet or a slot end
             comp_faces = [model.faces[i] for i in comp]
             lo = min(extent(model, f, A)[0] for f in comp_faces)

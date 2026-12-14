@@ -25,6 +25,7 @@ describe what is built. Everything here is provisional until the first release.
 | [assemblies.md](assemblies.md) | drawings of assemblies: the parts list and item balloons | yes |
 | [turned.md](turned.md) | turned (lathe) parts: which parts are turned, their profile view, datums, diameters and runout | in part (stage 2) |
 | [iso.md](iso.md) | drawings to ISO as well as ASME: the switch, what differs, the six slices | slice 1 |
+| [meshes.md](meshes.md) | drawings of meshes (STL, 3MF and the rest), for reference only: the faces found in the triangles | yes |
 
 ## What is built
 
@@ -40,7 +41,8 @@ loops, one clock per stage, typed results, and only the public modules of
 | `standards.py` | sheets, margins, zones, scales, lines, text heights, the tolerance blocks, ISO 2768-1, process figures, thread tables, revision and view letters, GD&T characteristics |
 | `numbers.py` | values and tolerances as a sheet shows them (10.8), the rounding guard, bands, unit guessing |
 | `fonts.py` | Helvetica and Helvetica-Bold widths in WinAnsi, `measure`, the cap-height rule |
-| `source.py` | `DrawingSource` from a SOLIDWORKS part, or a STEP, Parasolid or Alibre Design part (6.2): identity, bodies, units and their origin, properties, hashes and digests |
+| `source.py` | `DrawingSource` from a SOLIDWORKS part, a STEP, Parasolid or Alibre Design part, or a mesh (6.2): identity, bodies, units and their origin, properties, hashes and digests |
+| `meshmodel.py` | `BrepModel` from a mesh's triangles: its planes, cylinders, cones and spheres and its edges ([meshes.md](meshes.md)) |
 | `assembly.py` | `DrawingSource` from a SOLIDWORKS assembly: its part instances placed, each part's bodies once, the parts list ([assemblies.md](assemblies.md)) |
 | `facegraph.py` | `BrepModel` (6.3) from the tessellator's detail (`detail=True`) |
 | `keys.py` | geometric signatures and feature descriptors (6.4.1) |

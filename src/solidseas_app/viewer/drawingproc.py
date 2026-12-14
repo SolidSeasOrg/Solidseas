@@ -1073,8 +1073,9 @@ def _do_probe(request: dict) -> tuple[dict, list]:
     out: dict[str, Any] = {"name": model.clean_text(os.path.basename(part)), "refused": None}
     try:
         if os.path.splitext(part)[1].lower() not in (*SOLIDWORKS_PARTS, *SOLIDWORKS_ASSEMBLIES):
-            # a part of another format (STEP, Parasolid, Alibre), which has no
-            # configurations; any other file is refused by its extension, opening nothing
+            # a part of another format (STEP, Parasolid, Alibre, or a mesh such as STL),
+            # which has no configurations; any other file is refused by its extension,
+            # opening nothing
             src = open_source(part, configuration=configuration, limits=limits)
             out["configurations"] = []
             out["active_configuration"] = None
@@ -1127,11 +1128,21 @@ def _do_probe(request: dict) -> tuple[dict, list]:
         "evidence": None if u.evidence is None else u.evidence.to_dict(),
     }
     warnings = [str(w) for w in src.warnings]
-    transmits = [b.transmit for b in src.selected_bodies()]
-    counts = dict(facegraph.topology_counts(transmits, ("solid", "sheet")))
-    if asm is None:
+    if src.kind == "mesh":  # its faces and edges found already, from the triangles
+        transmits = src.selected_bodies()  # what there is to draw
+        counts = {
+            "bodies": len(transmits),
+            "faces": sum(len(b.model.faces) for b in transmits),
+            "edges": sum(len(b.model.edges) for b in transmits),
+        }
+        box, blends = _mesh_box(transmits), 0
+    elif asm is None:
+        transmits = [b.transmit for b in src.selected_bodies()]
+        counts = dict(facegraph.topology_counts(transmits, ("solid", "sheet")))
         box, blends = _extent(transmits)
     else:  # a part's bodies count once, its faces and edges for every instance
+        transmits = [b.transmit for b in src.selected_bodies()]
+        counts = dict(facegraph.topology_counts(transmits, ("solid", "sheet")))
         unique = list({id(t): t for t in transmits}.values())
         counts["bodies"] = facegraph.topology_counts(unique, ("solid", "sheet"))["bodies"]
         box = facegraph.placed_box(src.selected_bodies(), lambda t: _extent([t])[0])
@@ -1395,6 +1406,16 @@ _HANDLERS = {
     "export": _do_export,
     "forget": _do_forget,
 }
+
+
+def _mesh_box(meshes: Sequence[Any]) -> Any:
+    """The box of mesh bodies (``meshmodel.MeshBody``), from their models', or None."""
+    boxes = [b.model.box for b in meshes if b.model.points]
+    if not boxes:
+        return None
+    lo = tuple(min(bx[0][i] for bx in boxes) for i in range(3))
+    hi = tuple(max(bx[1][i] for bx in boxes) for i in range(3))
+    return lo, hi
 
 
 def _extent(transmits: Sequence[Any]) -> tuple[Any, int]:

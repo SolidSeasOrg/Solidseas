@@ -298,8 +298,8 @@ and 5: it needs only the format readers, the tessellator and the viewer.
 Status: stage 1 is built, in the viewer and in `solidseas drawing`, tagged
 Experimental and provisional until a release makes drawings stable
 ([docs/drawings](drawings/README.md)). Built ahead of their stage: STEP,
-Parasolid and Alibre Design parts, assemblies with a parts list and balloons,
-turned parts in part, and the first slice of ISO drawings.
+Parasolid and Alibre Design parts, meshes for reference, assemblies with a parts
+list and balloons, turned parts in part, and the first slice of ISO drawings.
 
 Done when: from a SOLIDWORKS part, a user gets a datum-referenced, dimensioned
 PDF and DXF stamped PRELIMINARY, edits the drawing, has it signed and released,

@@ -6,7 +6,13 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- Drawings can be made of meshes: STL, 3MF, OBJ, PLY, OFF, glTF and AMF files, and STEP files that hold only triangles. SolidSeas finds the planes, cylinders, cones and spheres in the triangles, so holes, counterbores, countersinks, drill points, bosses, slots, pockets and fillets are dimensioned as they are on a drawing of the solid; a part exported from CAD gets the same dimensions from its STL or 3MF as from its own file, at any export quality we tried, from 30 degrees between facets down to a hundredth of a millimetre. A mesh records the facets, not the design, so every mesh drawing's first note reads REFERENCE ONLY - NOT FOR MANUFACTURE, on every level and through release. A sculpted shape with no flat or round faces is drawn with its views and its overall size, for reference. A file of several objects, such as a 3MF build plate, is drawn as one part with a body for each, and the wizard's first page chooses which to draw. An STL, OBJ, PLY or OFF file states no unit: it is read in millimetres, and the drawing's unit is guessed and confirmed as for a Parasolid file. File > New Drawing..., every Make Drawing entry, the editor's Find the Model and `solidseas drawing new` take them. See `docs/drawings/meshes.md`.
+
 ### Changed
+
+- A slot is located from the same end however the part's file lists its faces, and a circular pattern's first member is chosen alike when two members' angles differ only in their last digits, so a part gets the same drawing from SOLIDWORKS, STEP or a mesh.
 
 - On Windows, a PDM library reads its records far sooner. Each check-in, snapshot and library record was read with room for the largest record allowed, 32 MiB, and Windows set that much memory aside for every read, about 10 ms a record however small it was. The first status or log of a library with 10,000 check-ins, which reads them all to build its index, spent 107 s on those reads and now spends under 1 s.
 

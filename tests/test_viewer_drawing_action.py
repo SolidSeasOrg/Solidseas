@@ -36,13 +36,21 @@ PART = "o02_boxA.SLDPRT"
 ASSEMBLY = "o08_asm_2x_boxA.SLDASM"
 DRAWING = "o18_drw_boxA.SLDDRW"
 MESH = "o02_boxA.STL"
+OTHER = "cube.sab"  # a 3D file of a format drawings are not made from, written by _other
 O16 = "o16_asm_features.SLDASM"
 INNER = "o15_sub_asm-1/o07_boxB_h31-1"  # a part of o16's sub-assembly
 VIRTUAL_INSTANCE = "Part12^o16_asm_features-1"  # a virtual part, stored inside o16
 PARTS_ONLY = (
-    "Drawings are made of SOLIDWORKS parts and assemblies, and of STEP, Parasolid and Alibre Design parts, "
-    "in this release."
+    "Drawings are made of SOLIDWORKS parts and assemblies, of STEP, Parasolid and Alibre Design parts, "
+    "and, for reference, of STL, 3MF, OBJ, PLY, OFF, glTF and AMF meshes, in this release."
 )
+
+
+def _other(models: Path) -> None:
+    """An ACIS file in the models folder: a 3D file of a format drawings are not made of."""
+    import sab_writers
+
+    (models / OTHER).write_bytes(sab_writers.cube().sab())
 
 
 @pytest.fixture
@@ -279,8 +287,11 @@ def test_a_solidworks_part_or_assembly_of_its_own_file_can_be_drawn():
         _target("/f/top.SLDASM", "Sub^top", doc_type="assembly", nested=("VirtualComp/Sub-sldasm",))
     )
     assert words == "stored inside its assembly" and "Save it as an assembly of its own" in why
-    words, why = refusal(_target("/f/box.stl", "box.stl", doc_type="part", content_format="stl"))
-    assert words == "not a format drawings are made from" and "(STL)" in why and why.endswith(PARTS_ONLY)
+    words, why = refusal(_target("/f/box.sab", "box.sab", doc_type="part", content_format="acis"))
+    assert words == "not a format drawings are made from" and "(ACIS)" in why and why.endswith(PARTS_ONLY)
+    # A mesh is drawn, for reference; one of several objects as a part with a body each.
+    assert refusal(_target("/f/box.stl", "box.stl", doc_type="part", content_format="stl")) is None
+    assert refusal(_target("/f/plate.3mf", "plate.3mf", doc_type="assembly", content_format="3mf")) is None
     # What the file holds decides, whatever its name says: a STEP saved as .SLDPRT.
     words, why = refusal(_target("/f/odd.SLDPRT", "odd.SLDPRT", doc_type="part", content_format="step"))
     assert words == "named as another format" and "extension of a STEP file" in why
@@ -384,6 +395,7 @@ def test_switched_off_drawings_hide_their_entries_and_switched_on_bring_them_bac
 
 
 def test_new_drawing_is_on_for_a_part_and_off_with_the_reason_for_the_rest(viewer, models):
+    _other(models)
     v = viewer()
     c = v.controller
     action = c.new_action
@@ -394,7 +406,9 @@ def test_new_drawing_is_on_for_a_part_and_off_with_the_reason_for_the_rest(viewe
     v.open(models, DRAWING)
     assert not action.isEnabled() and action.statusTip().endswith(f"SOLIDWORKS drawing. {PARTS_ONLY}")
     v.open(models, MESH)
-    assert not action.isEnabled() and f"(STL). {PARTS_ONLY}" in action.statusTip()
+    assert action.isEnabled()
+    v.open(models, OTHER)
+    assert not action.isEnabled() and f"(ACIS). {PARTS_ONLY}" in action.statusTip()
     # Ctrl+D (the action) does nothing while it is off, and says why when called anyway.
     action.trigger()
     assert v.wizards == []
@@ -429,6 +443,7 @@ def test_new_drawing_opens_the_wizard_on_the_part_shown(viewer, models):
 def test_the_list_offers_make_drawing_beside_3d_print_once_the_menu_opens(viewer, models):
     from solidseas_app.viewer import opening
 
+    _other(models)
     v = viewer()
     v.open(models, ASSEMBLY)
     c = v.controller
@@ -452,8 +467,12 @@ def test_the_list_offers_make_drawing_beside_3d_print_once_the_menu_opens(viewer
     entry.trigger()
     assert v.wizards[-1].part == str(models / ASSEMBLY)
     v.wizards[-1].visible = False
-    # A 3D file of another format, and a SOLIDWORKS drawing, which offers no 3D Print.
+    # A mesh is drawn; a 3D file of another format, and a SOLIDWORKS drawing, which
+    # offers no 3D Print, are not.
     menu = v.list_menu(MESH)
+    c.fill(menu)
+    assert _entry(menu, "Make Drawing of").isEnabled()
+    menu = v.list_menu(OTHER)
     c.fill(menu)
     entry = _entry(menu, "Make Drawing of")
     assert entry.text().endswith("(not a format drawings are made from)") and not entry.isEnabled()
