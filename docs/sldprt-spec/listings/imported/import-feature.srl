@@ -1,0 +1,81 @@
+# The records of a STEP import made through 3D Interconnect (section 15.7.4): the feature
+# moMBimport_c, its twelve sub-folders written in place as its children, its body and the
+# file it was read from. Included for an item of features with `imported` by the loop of
+# config-0-resolvedfeatures.srl, as section 15.7.9 amends it. Proved on o09 and o10.
+@section 15.7.4
+
+# A folder and its end folder. BACK is how far below the import's creation number the
+# folder's lies (the end folder's is one above); KEY names its time in $f.folders.
+@define folderpair CLASS NAME END BACK KEY
+class %CLASS 1 as %KEY
+@use nodehead NAME=%NAME FLAGS=0x40000000 UID==$f.id-%BACK
+u16 0                              # children
+@use feattail ID=101 STAMP=0 MEMO=0.0 TIME=$f.folders.%KEY.time
+u32 1 0 0                          # not decoded, constant
+class moFtrFolder_c 1 as %KEY_end
+@use nodehead NAME=%END FLAGS=0x40000000 UID==$f.id-%BACK+1
+u16 0                              # children
+@use feattail ID=101 STAMP=0 MEMO=0.0 TIME=$f.folders.%KEY_end.time
+u32 1 1 0                          # not decoded, constant
+objref %KEY                        # the folder it ends
+u32 0 0 1 1 0 1                    # not decoded, constant
+objref %KEY_end                    # itself
+@end
+
+class moMBimport_c 1 as $f.name
+class moNodeName_c 1
+cstr $f.name                       # the file's name with <1>
+u32 0 0 $f.id 128                  # the feature head: flags 0, the creation number, 128
+cstr ""
+rep 6 00
+u16 12                             # children: the twelve folders
+class moFeatSurfaceBodyFolder_c 1
+@use nodehead NAME="Surface Bodies1" FLAGS=0x40000000 UID==$f.id-12
+u16 0                              # children
+@use feattail ID=101 STAMP=0 MEMO=0.0 TIME=$f.folders.surface.time
+u32 1                              # not decoded, constant
+rep 20 00
+class moFeatSolidBodyFolder_c 1
+@use nodehead NAME="Solid Bodies1" FLAGS=0x40000000 UID==$f.id-11
+u16 0                              # children
+@use feattail ID=101 STAMP=0 MEMO=0.0 TIME=$f.folders.solid.time
+u32 1 1                            # not decoded, constant
+rep 16 00
+@use folderpair CLASS=moRefAxisFtrFolder_c NAME="Axes1" END="Axes1___EndTag___" BACK=10 KEY=axes
+@use folderpair CLASS=moRefPlaneFtrFolder_c NAME="Planes1" END="Planes1___EndTag___" BACK=8 KEY=planes
+@use folderpair CLASS=moFeatGraphicsBodyFolder_c NAME="Graphics Bodies1" END="Graphics Bodies1___EndTag___" BACK=6 KEY=graphics
+@use folderpair CLASS=moProfileFtrFolder_c NAME="Sketches1" END="Sketches1___EndTag___" BACK=4 KEY=sketches
+@use folderpair CLASS=moCurveFtrFolder_c NAME="Curves1" END="Curves1___EndTag___" BACK=2 KEY=curves
+@use feattail ID==$fixed.id_base+11+$f_index STAMP=1 MEMO=$f.cache_memo TIME=$f.time
+
+# The body, in the form of a boss extrusion's (15.5.8).
+u32 1                              # not decoded, constant
+rep 10 00
+u32 1                              # one body
+u8 1 0
+objref $f.body_label               # the body's moAtom_c (15.4.6)
+rep 6 00
+u32 1
+u32 $f.body_id                     # its id
+rep 14 00
+u32 1                              # not decoded, constant
+rep 16 00
+u32 1                              # not decoded, constant
+
+# What the import read: the file, and the map of the ids it gave the body.
+class moPMarkRecord_c 1
+u16 $f.counter_marks               # a counter, free
+rep 64 00
+cstr =$doc.name+".SLDPRT"          # the document's file name
+cstr $import.path                  # the file imported
+u32 1 1 $f.body_id                 # not decoded, constant; the body's id
+class mbBodyImportIDMaps_c 1
+u32 1                              # one map
+cstr "MISSING_PERSISTENT_ID"
+u32 5 0 $f.map_counter             # not decoded; a counter, free
+u16 4                              # not decoded, constant
+u32 1                              # not decoded, constant
+u64 $import.time                   # the file's last write time, a FILETIME
+cstr $import.format                # "STEP"
+cstr $import.protocol              # "AP203"
+u32 0 6 0                          # not decoded; the 6 equals the body's face count

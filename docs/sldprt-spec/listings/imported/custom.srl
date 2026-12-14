@@ -1,0 +1,38 @@
+# docProps/custom.xml with the property elements before the name dictionary (section
+# 15.7.6), as o09, o10 and o14 write it with five properties. Included by custom.srl as
+# section 15.7.9 amends it. Every ${...} is XML-escaped by the generator (15.1.2).
+@section 15.7.6
+@text utf8 eol=crlf final=no
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><propertySection xmlns="" name="DocumentSummaryInformation" fmtid="{D5CDD502-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><property name="" pid="22" TypeID="0"><vt:bool>No</vt:bool></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement></propertySection><propertySection xmlns="" name="UserDefinedProperties" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property>
+@endtext
+@for p in $props
+@if =$p.code==0
+@text utf8 final=no
+<property name="${p.name}" pid="${p.pid}" IsEquation="False" TypeID="${p.type_id}"><vt:${p.vt}>
+@endtext
+@else
+@text utf8 final=no
+<property name="${p.name}" pid="${p.pid}" TypeID="${p.type_id}"><vt:${p.vt}>
+@endtext
+@endif
+utf8 $p.xml_value                  # the stored value
+@text utf8 final=no
+</vt:${p.vt}><FPVals><vt:${p.vt}>
+@endtext
+utf8 $p.xml_text                   # the value as typed
+@text utf8 final=no
+</vt:${p.vt}></FPVals></property>
+@endtext
+@endfor
+@text utf8 final=no
+<propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement>
+@endtext
+@for p in $props_by_name
+@text utf8 final=no
+<propertyNameDictionaryElement name="${p.name}" pid="${p.pid}"></propertyNameDictionaryElement>
+@endtext
+@endfor
+@text utf8 eol=crlf
+</propertySection></Properties>
+@endtext

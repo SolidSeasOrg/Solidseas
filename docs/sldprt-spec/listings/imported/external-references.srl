@@ -1,0 +1,20 @@
+# The model header's external references (section 15.7.5): the file a part's body was
+# imported from. Included by model-header.srl as section 15.7.9 amends it.
+@section 15.7.5
+class moExtObjectList_c 1
+u16 1                              # one file
+class moExtObject_c 1
+class moCStringHandle_c 1
+cstr $import.path                  # the file's path when it was imported
+class moCStringHandle_c 1
+cstr $import.stem                  # its name without the extension
+hex 05 00 00                       # not decoded, constant; the document's own has 02 00 00
+u32 0                              # where the document's own has its creation time
+cstr ""
+cstr ""
+cstr ""
+u16 0
+u32 0 0 1 0                        # not decoded, constant
+cstr ""
+i32 -1
+rep 12 00

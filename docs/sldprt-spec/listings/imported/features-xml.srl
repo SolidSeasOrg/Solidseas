@@ -1,0 +1,18 @@
+# swXmlContents/Features of a part with an imported body (section 15.7.5): a second file
+# entry and model for the file imported, and the import in the external feature list.
+# Included by features-xml.srl as section 15.7.9 amends it. Every ${...} is XML-escaped.
+@section 15.7.5
+@text utf8 eol=crlf final=no
+<?xml version="1.0" encoding="UTF-8"?>
+<swSolidWorks xmlns="http://www.solidworks.com/sw2003/schema" swObjCount="6" swVersion="17000"><swHeader swObjCount="2"><swFile id="3" swDocType="PART" swCreationTime="${doc.created}" swPath="${meta.file_stem}.sldprt"/><swFile id="5" swDocType="PART" swCreationTime="${doc.unix}" swPath="${import.path}"/></swHeader><swModelList swObjCount="1"><swModel id="2" swName="${meta.file_stem}" swConfigurationName="Default" swConfigurationId="0" swLastModifiedStamp="${doc.stamp}" swConfigurationFlags="-2143288960" swFileRef="3"/><swModel id="6" swName="${import.path}" swConfigurationName="" swConfigurationId="-1" swFileRef="5"/></swModelList><swConfigurationList swObjCount="1"><swConfiguration id="1" swName="Default" swID="0" swReference="${doc.name}" swMostRecentConfiguration="YES" swConfigurationNeedsUpdate="NO" swDefeatureConfiguration="NO" swModelRef="2"/></swConfigurationList><swExtFeatureList swObjCount="1">
+@endtext
+@for f in $features
+@if $f.imported
+@text utf8 final=no
+<swExtFeature id="4" swName="${f.name}" swFeatureType="MBimport" swConfigurationName="Default" swSuppressed="0" swModelRef="6" swID="${f.id}"/>
+@endtext
+@endif
+@endfor
+@text utf8 eol=crlf
+</swExtFeatureList></swSolidWorks>
+@endtext

@@ -1,0 +1,22 @@
+# Config-0-FeatureBodies/LocalBodies: the bodies the imports hold (section 15.7.3), each
+# as a Parasolid transmit in one ZLB block. Proved on o09 and o10.
+@member Config-0-FeatureBodies/LocalBodies
+@section 15.7.3
+u32 1                              # the features that hold bodies: the import
+@for f in $features
+@if $f.imported
+cstr $f.name                       # the feature, by name
+u32 0                              # not decoded, constant
+u32 1                              # its bodies: one
+u32 =int($f.used_up)               # 1 once a later feature has used the body up
+u8 0
+@sized u32 body_size               # the bytes from here to the end of the body
+u8 0
+@sized u32 block_size              # the ZLB block's bytes
+@zlb level=1
+bytes $f.transmit                  # the body (15.7.7)
+@endzlb
+@endsized
+@endsized
+@endif
+@endfor

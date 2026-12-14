@@ -77,6 +77,7 @@ section 15.1.1. Sections, by subject:
 | 15.4 | `15.4-config-archive.md` | `Contents/Config-0`: the document's settings archive |
 | 15.5 | `15.5-feature-stream.md` | `Contents/Config-0-ResolvedFeatures`: the feature tree |
 | 15.6 | `15.6-design-to-slots.md` | how a `ParametricDocumentIR` part becomes the slot values, its file custom properties included (15.6.9), and what the generator refuses |
+| 15.7 | `15.7-imported-body.md` | a part whose body is imported from STEP: `Config-0-FeatureBodies/LocalBodies`, the import feature, the amendments to the listings above, and what the transmit of the body must hold |
 
 ### 15.0.2 Slots
 
@@ -222,7 +223,9 @@ by member (15.5.10). o11 (a box, a fillet on its four edges along its depth, a h
 a fillet on the hole's edge) is a part the generator writes: its 35 members are proved
 whole, from one slot dict and from its design by the rules of 15.6, but for the 4 bytes of
 a session counter (15.2.3.2), and each of its circle, cut and fillets record by record
-(15.5.10, 15.5.14). A listing is claimed for
+(15.5.10, 15.5.14). o10 and o09 (the same import with nothing after it) are proved
+member by member with section 15.7's listings and amendments, in
+`tests/test_sldprt_spec_imported.py` (15.7.8). A listing is claimed for
 exactly the parts it was proved on. A claim marked "VERIFIED (5 parts)" in a
 section was made on o01, o02, o03, o07 and o12, before o04 was added.
 
