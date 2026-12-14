@@ -868,7 +868,9 @@ def test_head_answers_the_headers_of_get(srv):
 
 
 @pytest.mark.parametrize(
-    "extra", [["Content-Length: 5"], ["Transfer-Encoding: chunked"]], ids=["length", "chunked"]
+    "extra",
+    [["Content-Length: 5"], ["Transfer-Encoding: chunked"], ["Content-Length: 0", "Content-Length: 5"]],
+    ids=["length", "chunked", "second-length"],
 )
 def test_a_request_body_is_refused_and_the_connection_closed(srv, extra):
     raw = _raw(

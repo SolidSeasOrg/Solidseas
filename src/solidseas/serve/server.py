@@ -2159,10 +2159,9 @@ class _Handler(BaseHTTPRequestHandler):
             raise ServiceError("forbidden_host", "the Host header names a host this service does not serve")
 
     def _check_no_body(self) -> None:
-        length = self.headers.get("Content-Length")
-        if self.headers.get("Transfer-Encoding") is not None or (
-            length is not None and length.strip() != "0"
-        ):
+        # every Content-Length: a second one after "Content-Length: 0" is a body too
+        lengths = self.headers.get_all("Content-Length") or []
+        if self.headers.get("Transfer-Encoding") is not None or any(n.strip() != "0" for n in lengths):
             raise ServiceError("invalid_argument", "a request body is not accepted", detail={"rule": "body"})
 
     def _guard(self) -> None:
