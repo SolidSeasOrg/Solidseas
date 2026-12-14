@@ -374,7 +374,13 @@ def test_storing_a_key_goes_through_the_store_given_and_into_no_file(app, config
         assert KEY not in _texts(d)
         for root, _dirs, files in os.walk(tmp_path):
             for name in files:
-                with open(os.path.join(root, name), "rb") as fh:
+                path = os.path.join(root, name)
+                if name.endswith(".lock"):
+                    # the usage ledger's lock is never written, and on Windows its locked
+                    # byte cannot be read while the dialog's ledger read holds it
+                    assert os.path.getsize(path) == 0, name
+                    continue
+                with open(path, "rb") as fh:
                     assert KEY.encode() not in fh.read(), name
         assert AISettingsStore(config.settings.path).load().provider == "anthropic"
     finally:
