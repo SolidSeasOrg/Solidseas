@@ -144,7 +144,14 @@ class Expressions:
             tree = ast.parse(src, mode="eval")
         except SyntaxError as e:
             raise SolidCraftError(f"expression {text!r}: {e.msg}") from e
-        return self._node(tree.body, text) * scale
+        try:
+            return self._node(tree.body, text) * scale
+        except SolidCraftError:
+            raise
+        except (ArithmeticError, TypeError, ValueError) as e:
+            # a division by zero, a root of a negative number, a function given the wrong
+            # number of values: the design's own mistake, said as one
+            raise SolidCraftError(f"expression {text!r}: {e}") from e
 
     @staticmethod
     def _unit(u: str) -> float:

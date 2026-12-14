@@ -1916,11 +1916,12 @@ def cmd_batch(args: argparse.Namespace) -> int:
     # raises for a missing folder or a file
     walk = Walk(folder, recursive=not args.no_recurse, max_examined=args.max_examined)
     args.output = check_output_dir(args.output, [folder], allow_source_dir=args.allow_source_dir)
-    report_csv = os.path.join(args.output, "report.csv")
-    report_jsonl = os.path.join(args.output, "report.jsonl")
-    for p in (report_csv, report_jsonl):
-        if os.path.exists(p) and not args.force:
-            raise _refused(f"{p} already exists; pass --force to overwrite it", "exists")
+    # The reports are checked as every output file is: an existing one is replaced only with
+    # --force, and never a link (a dangling one included), a hard link or a SOLIDWORKS file.
+    report_csv, report_jsonl = (
+        check_output_file(os.path.join(args.output, name), [], allow_source_dir=True, force=args.force)
+        for name in ("report.csv", "report.jsonl")
+    )
     if args.no_parasolid:
         for flag, attr in _ASSEMBLY_PARASOLID_FLAGS:
             if getattr(args, attr):

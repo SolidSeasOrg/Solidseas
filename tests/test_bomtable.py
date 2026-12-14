@@ -221,3 +221,10 @@ def test_a_damaged_bom_file_is_refused(data):
 
     with pytest.raises(InvalidArgumentError):
         loads(data)
+
+
+def test_a_bom_file_nested_too_deep_is_not_a_bom_file():
+    from solidseas.bomfile import loads
+
+    with pytest.raises(InvalidArgumentError, match="not a BOM file"):
+        loads(b"[" * 200_000)

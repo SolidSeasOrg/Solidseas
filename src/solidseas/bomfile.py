@@ -103,7 +103,7 @@ def loads(data: bytes) -> BomFile:
         )
     try:
         raw = json.loads(data.decode("utf-8-sig"), object_pairs_hook=_strict, parse_constant=_no_constant)
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):  # RecursionError: nested too deep
         raise InvalidArgumentError("not a BOM file: it is not JSON", detail={"parameter": "path"}) from None
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise InvalidArgumentError("not a SolidSeas BOM file", detail={"parameter": "path"})

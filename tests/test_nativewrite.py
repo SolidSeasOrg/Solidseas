@@ -351,6 +351,12 @@ def test_solidcraft_expressions_refuse_anything_else(text):
         SC.Expressions([]).eval(text)
 
 
+@pytest.mark.parametrize("text", ["1/0", "sqrt(0-1)", "max()", "min(1)", "sqrt()"])
+def test_solidcraft_expressions_say_an_arithmetic_mistake_as_their_own_error(text):
+    with pytest.raises(SC.SolidCraftError):
+        SC.Expressions([]).eval(text, "")
+
+
 def test_solidcraft_zip_container_and_refusals(tmp_path):
     import io
     import zipfile

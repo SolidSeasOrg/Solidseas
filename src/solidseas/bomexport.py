@@ -52,7 +52,8 @@ def csv_bytes(table: ShownTable) -> bytes:
     w = csv.writer(buf, lineterminator="\r\n")
     for row in table.cells():
         w.writerow([_csv_cell(c) for c in row])
-    return ("﻿" + buf.getvalue()).encode("utf-8")
+    # "replace": half of a surrogate pair, which UTF-8 has no form for, becomes a question mark
+    return ("﻿" + buf.getvalue()).encode("utf-8", "replace")
 
 
 # --------------------------------------------------------------------------- Excel
@@ -67,8 +68,13 @@ def _col(n: int) -> str:
 
 
 def _xml_text(text: str) -> str:
-    # XML 1.0 has no place for most control characters; a cell never holds one but a line end
-    clean = "".join(c for c in text if c in "\t\n" or ord(c) >= 32)
+    # XML 1.0 has no place for most control characters, half a surrogate pair, U+FFFE or
+    # U+FFFF; a cell never holds a control character but a line end
+    clean = "".join(
+        c
+        for c in text
+        if c in "\t\n" or (ord(c) >= 32 and not 0xD800 <= ord(c) <= 0xDFFF and ord(c) not in (0xFFFE, 0xFFFF))
+    )
     return escape(clean)
 
 

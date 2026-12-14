@@ -386,6 +386,29 @@ def test_batch_refuses_output_inside_input(tmp_path, capsys):
     assert not (src / "out").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="making a symbolic link needs a privilege on Windows")
+@pytest.mark.parametrize("name", ["report.csv", "report.jsonl"])
+@pytest.mark.parametrize("force", [False, True])
+def test_batch_never_writes_its_report_through_a_link(tmp_path, capsys, name, force):
+    src = _batch_input(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    victim = kept / "victim.txt"
+    victim.write_text("mine")
+    os.symlink(victim, out / name)
+    extra = ["--force"] if force else []
+    code, err = run_json(capsys, "batch", str(src), "-o", str(out), "--no-preview", *extra)
+    assert code == EXIT_REFUSED and err["detail"]["rule"] == ("link" if force else "exists")
+    assert victim.read_text() == "mine"
+    # a link to a file that is not there yet is not followed either
+    os.remove(out / name)
+    os.symlink(kept / "new.txt", out / name)
+    code, err = run_json(capsys, "batch", str(src), "-o", str(out), "--no-preview", *extra)
+    assert code == EXIT_REFUSED and not (kept / "new.txt").exists()
+
+
 def test_batch_report_cells_never_start_a_formula(tmp_path, capsys, monkeypatch):
     import solidseas.cli as cli
 

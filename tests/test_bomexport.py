@@ -82,6 +82,23 @@ def test_excel_holds_text_as_text_quantities_as_numbers_and_never_a_formula(o16)
     assert data == xlsx_bytes(_edited(o16), "o16 [BOM]"), "the same table writes the same bytes"
 
 
+def test_text_no_file_can_hold_is_left_out_not_an_error(o16):
+    """Half a surrogate pair and U+FFFF have no place in UTF-8 or XML 1.0; a cell with one
+    still exports, and the workbook is still XML."""
+    keys = row_keys(o16)
+    table = apply(
+        spec(
+            "indented",
+            ["item", "part_number", "description", "quantity"],
+            overrides={(keys["1"], "description"): "BRACKET\ud800 \uffff\ufffeLEFT"},
+        ),
+        o16,
+    )
+    assert "BRACKET? " in csv_bytes(table).decode("utf-8")
+    rows = _cells(xlsx_bytes(table, "o16"))  # parses: the sheet is well-formed
+    assert rows[1][2] == ("text", "BRACKET LEFT")
+
+
 def test_pdf_is_lettered_as_the_drawings_and_says_what_it_cannot_show(o16):
     out = pdf_bytes(_edited(o16), "BILL OF MATERIALS - o16_asm_features")
     assert out.data.startswith(b"%PDF-1.7") and out.pages == 1

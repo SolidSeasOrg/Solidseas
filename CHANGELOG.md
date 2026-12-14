@@ -24,6 +24,9 @@ while the project takes shape.
 - `solidseas serve` refuses a request that carries more than one `Content-Length` header unless every one of them is zero.
 - The modeling assistant ends a script and reports it as crashed when the script's process sends something that is not a message, where the script could run on with nothing shown. A very long error line from a script no longer grows the app's memory, and a plan whose unit is not text is refused as an invalid reply.
 - An Automatic run whose run folder can no longer be written (the folder was removed, the disk is full) still ends, says what happened and gives the SOLIDWORKS session back, so the run can be kept and another started.
+- `solidseas batch` checks `report.csv` and `report.jsonl` as it checks every other output file: an existing report is replaced only with `--force`, and never when it is a link, a hard link or a SOLIDWORKS file.
+- Exporting a BOM no longer stops on text that no file can hold (half of a surrogate pair, U+FFFE or U+FFFF): the Excel workbook leaves it out and the CSV file shows a question mark. A `.ssbom` file nested too deeply is refused as not a BOM file.
+- A SolidCraft design whose expression divides by zero, takes the root of a negative number or gives a function the wrong number of values is refused with the expression named.
 
 ## [0.2.636] - 2026-12-14
 
