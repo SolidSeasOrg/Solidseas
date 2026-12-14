@@ -171,6 +171,10 @@ def _identity(old_model: Mapping[str, Any], new_model: Mapping[str, Any], *, ext
     model = dict(old_model)
     for k in _IDENTITY:
         model[k] = new_model.get(k)
+    # a drawing moved from a mesh to its solid, or back, says what it is read from now
+    model.pop("mesh", None)
+    if new_model.get("mesh") is True:
+        model["mesh"] = True
     if extents:
         model["extents"] = new_model.get("extents")
     return model

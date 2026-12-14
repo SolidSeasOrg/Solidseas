@@ -125,6 +125,7 @@ MODEL_KEYS = (
     "model_revision",
     "units",
     "extents",
+    "mesh",
 )
 OPTION_KEYS = (
     "process",
@@ -494,6 +495,8 @@ def _model_out(model: Mapping[str, Any]) -> dict:
     for k, v in model.items():
         if k not in out:
             out[k] = v
+    if out.get("mesh") is None:
+        del out["mesh"]  # written only for a drawing made from triangles, so every other file is as it was
     return out
 
 
@@ -1070,10 +1073,13 @@ class _Reader:
             "model_revision": lambda v: _opt(_text, v, L.title_chars),
             "units": lambda v: _opt(units, v),
             "extents": lambda v: _opt(extents, v),
+            "mesh": lambda v: _opt(_flag, v),
         }
         out: dict[str, Any] = {}
         for k in MODEL_KEYS:
             out[k] = self.field("model", raw, k, checks[k], None)
+        if out["mesh"] is None:
+            del out["mesh"]  # only a drawing made from triangles has it
         extra = {k: v for k, v in raw.items() if k not in out}
         if extra:
             self.count(extra)  # unknown model members live in the model itself, written back after the rest
@@ -2490,11 +2496,13 @@ def _title(
 def model_identity(source: Any, settings: settings_mod.DrawingSettings, extents: Any) -> dict[str, Any]:
     """The ``model`` member of 13.1 from a ``DrawingSource``: name, the relative path
     (the name: next to the part), format, configuration, the three hashes, part number,
-    model revision, units, and the part's extents in the datum frame when known."""
+    model revision, units, the part's extents in the datum frame when known, and
+    ``mesh`` true when the part was read from triangles (a STEP file of triangles too,
+    whose format is ``step``), so the checks know its reference-only note is needed."""
     ts = settings.title_sources
     units = getattr(source, "units", None)
     name = getattr(source, "name", None)
-    return {
+    out = {
         "name": name,
         "relative": name,  # next to the part, the default; locate.with_model_path sets it for another folder
         "stored": None,
@@ -2508,6 +2516,9 @@ def model_identity(source: Any, settings: settings_mod.DrawingSettings, extents:
         "units": None if units is None else {"unit": units.unit, "origin": units.origin},
         "extents": extents,
     }
+    if getattr(source, "kind", None) == "mesh":
+        out["mesh"] = True
+    return out
 
 
 def _direction_name(v: Any) -> str | None:

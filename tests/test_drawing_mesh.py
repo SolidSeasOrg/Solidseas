@@ -1,11 +1,11 @@
-"""Drawings of meshes (``docs/drawings/meshes.md``): the planes, cylinders, cones and
-spheres and the sharp edges a drawing needs, found in the triangles of an STL, 3MF or
-other mesh, and the drawing made from them, which says it is for reference only.
+"""Drawings of meshes (``docs/drawings/meshes.md``): the planes, cylinders, cones,
+spheres and tori and the sharp edges a drawing needs, found in the triangles of an STL,
+3MF or other mesh, and the drawing made from them, which says it is for reference only.
 
-The synthetic parts of the golden set are tessellated here and written as binary STL
-in millimetres, as an exporter does, so the drawing from the triangles can be held to
-the drawing from the solid; the box fixture SOLIDWORKS exported as STL and 3MF is held
-to its .SLDPRT. Every other mesh is written by code."""
+The synthetic parts of the golden set and the turned parts are tessellated here and
+written as binary STL in millimetres, as an exporter does, so the drawing from the
+triangles can be held to the drawing from the solid; the box fixture SOLIDWORKS
+exported as STL and 3MF is held to its .SLDPRT. Every other mesh is written by code."""
 
 import math
 import struct
@@ -17,6 +17,7 @@ import pytest
 import drawing_golden_support as G
 import drawing_parts as D
 import mesh_writers as mw
+import turned_parts as TP
 from drawing_support import fixture
 from model_writers import IDENTITY, Item, Mesh, Scene, box, stl_binary
 from solidseas.drawing import make_drawing, pipeline
@@ -119,6 +120,123 @@ def test_the_box_exported_as_stl_and_3mf_is_planned_as_its_sldprt():
         assert plan(fixture(name)) == expected, name
 
 
+# --------------------------------------------------------------------------- turned parts
+def _rounded_disc():
+    """A disc, Ø40 by 10, an R2 round on both outer edges."""
+    profile = [
+        (0.0, 0.0),
+        (18 * MM, 0.0),
+        TP.Arc((18 * MM, 2 * MM), (20 * MM, 2 * MM)),
+        (20 * MM, 8 * MM),
+        TP.Arc((18 * MM, 8 * MM), (18 * MM, 10 * MM)),
+        (0.0, 10 * MM),
+    ]
+    return TP.revolve(profile, "rounded_disc")
+
+
+def _oring_groove():
+    """A shaft, Ø20 by 50, with a full-round groove R1.5 at 20 from its end."""
+    profile = [
+        (0.0, 0.0),
+        (10 * MM, 0.0),
+        (10 * MM, 20 * MM),
+        TP.Arc((10 * MM, 21.5 * MM), (10 * MM, 23 * MM), ccw=False),
+        (10 * MM, 50 * MM),
+        (0.0, 50 * MM),
+    ]
+    return TP.revolve(profile, "oring_groove")
+
+
+def _rounded_bushing():
+    """A bushing, Ø30 outside and Ø12 bore by 20, an R3 round on its outer top edge."""
+    profile = [
+        (6 * MM, 0.0),
+        (15 * MM, 0.0),
+        (15 * MM, 17 * MM),
+        TP.Arc((12 * MM, 17 * MM), (12 * MM, 20 * MM)),
+        (6 * MM, 20 * MM),
+    ]
+    return TP.revolve(profile, "rounded_bushing")
+
+
+def _ball_end():
+    """A shaft, Ø10 by 30, with a hemispherical end."""
+    profile = [(0.0, 0.0), (5 * MM, 0.0), (5 * MM, 30 * MM), TP.Arc((0.0, 30 * MM), (0.0, 35 * MM))]
+    return TP.revolve(profile, "ball_end")
+
+
+TURNED = {
+    name: getattr(TP, name)
+    for name in (
+        "solid_shaft",
+        "stepped_shaft",
+        "filleted_shaft",
+        "bored_shaft",
+        "bushing",
+        "grooved_shaft",
+        "small_end_first_shaft",
+    )
+}
+ROUNDED = {"rounded_disc": _rounded_disc, "oring_groove": _oring_groove, "rounded_bushing": _rounded_bushing}
+
+
+def _turned(name, make, angle, tmp_path, chord=None):
+    xt, truth = make()
+    g = G.Golden(name, "synthetic", name, "mm")
+    solid, _stage = G._synthetic(name, xt, truth, g)
+    return solid, _from_stl(stl_of(xt, angle=angle, chord=chord), g, tmp_path, name)
+
+
+@pytest.mark.parametrize("name", [*TURNED, *ROUNDED])
+def test_a_turned_part_drawn_from_its_stl_states_what_its_solid_does(name, tmp_path):
+    """A shaft's fillet, a disc's rounds and an O-ring groove are tori in the triangles
+    as in the solid, so the turned profile is read whole and the diameters beside them
+    are not lost."""
+    solid, mesh = _turned(name, {**TURNED, **ROUNDED}[name], 15.0, tmp_path)
+    assert stated(mesh) == stated(solid)
+
+
+@pytest.mark.parametrize("angle, chord", [(30.0, None), (10.0, 1e-5)], ids=["coarse", "very-fine"])
+@pytest.mark.parametrize("name", [*ROUNDED, "filleted_shaft"])
+def test_rounds_and_grooves_are_found_at_coarse_and_very_fine_triangles(name, angle, chord, tmp_path):
+    make = ROUNDED.get(name) or TURNED[name]
+    solid, mesh = _turned(name, make, angle, tmp_path, chord)
+    assert stated(mesh) == stated(solid)
+
+
+def test_fillets_rounds_and_grooves_are_read_as_tori_with_their_radii(tmp_path):
+    """Each torus has the major and minor radius of the solid's, convex for a round and
+    concave for a fillet or a groove. The groove's facets are not a regular grid, so its
+    axis from their normals is refined on its corners."""
+
+    def tori(name, make):
+        _solid, mesh = _turned(name, make, 15.0, tmp_path)
+        return sorted(
+            (round(f.surface.major / MM, 4), round(f.surface.minor / MM, 4), f.surface.concave)
+            for f in mesh.model.faces
+            if f.kind == "torus"
+        )
+
+    assert tori("filleted_shaft", TURNED["filleted_shaft"]) == [(10.0, 2.0, True)]
+    assert tori("rounded_disc", _rounded_disc) == [(18.0, 2.0, False), (18.0, 2.0, False)]
+    assert tori("oring_groove", _oring_groove) == [(10.0, 1.5, True)]
+    assert tori("rounded_bushing", _rounded_bushing) == [(12.0, 3.0, False)]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="SolidSeas-4ah7: the hemisphere's first facets lie in the plane of the shaft's strips",
+)
+def test_a_ball_end_drawn_from_its_stl_states_what_its_solid_does(tmp_path):
+    solid, mesh = _turned("ball_end", _ball_end, 15.0, tmp_path)
+    assert stated(mesh) == stated(solid)
+
+
+def test_a_ball_end_is_found_at_very_fine_triangles(tmp_path):
+    solid, mesh = _turned("ball_end", _ball_end, 10.0, tmp_path, 1e-5)
+    assert stated(mesh) == stated(solid)
+
+
 # --------------------------------------------------------------------------- reference only
 @pytest.mark.parametrize(
     "options",
@@ -141,6 +259,50 @@ def test_the_note_comes_back_when_the_drawing_is_updated_from_its_mesh(tmp_path)
     drawing.save(make_drawing(part, options=OPTIONS, settings=G.settings()), str(path))
     merged, _report = drawing.regenerate(drawing.load(str(path)), source=part)
     assert [n.text for _id, n in merged.notes][0] == MESH_NOTE
+
+
+def test_a_mesh_drawing_records_that_it_is_made_from_triangles(tmp_path):
+    """The model record says so (a STEP file of triangles has format step), through a
+    save and a load; a drawing of a solid's file has no such member at all."""
+    import json
+
+    from solidseas import drawing
+
+    mesh = make_drawing(fixture("o02_boxA.STL"), options=OPTIONS, settings=G.settings())
+    solid = make_drawing(fixture("o02_boxA.SLDPRT"), options=OPTIONS, settings=G.settings())
+    assert mesh.model["mesh"] is True and solid.model.get("mesh") is None
+    for d, name in ((mesh, "mesh.ssdrw"), (solid, "solid.ssdrw")):
+        drawing.save(d, str(tmp_path / name))
+    assert drawing.load(str(tmp_path / "mesh.ssdrw")).model["mesh"] is True
+    assert "mesh" not in json.loads((tmp_path / "solid.ssdrw").read_text("utf-8"))["model"]
+
+
+def test_a_mesh_drawing_that_has_lost_its_reference_note_fails_its_checks():
+    from solidseas.drawing import checks
+
+    d = make_drawing(fixture("o02_boxA.STL"), options=OPTIONS, settings=G.settings())
+    assert MESH_NOTE.startswith(checks._MESH_NOTE)
+
+    def found(drawing):
+        return [c for c in checks.run_checks(drawing, release=True) if c.item == "mesh note"]
+
+    assert found(d) == []
+    kept = tuple((i, n) for i, n in d.notes if n.text != MESH_NOTE)
+    assert len(kept) == len(d.notes) - 1
+    (c,) = found(replace(d, notes=kept))
+    assert c.code == "R15.process" and c.level == "error" and c.fixes == ("Edit Notes",)
+    # a solid's drawing needs no such note
+    solid = make_drawing(fixture("o02_boxA.SLDPRT"), options=OPTIONS, settings=G.settings())
+    assert found(solid) == []
+
+
+def test_a_drawing_updated_from_another_kind_of_model_says_what_it_is_read_from_now():
+    from solidseas.drawing import merge
+
+    mesh = make_drawing(fixture("o02_boxA.STL"), options=OPTIONS, settings=G.settings())
+    solid = make_drawing(fixture("o02_boxA.SLDPRT"), options=OPTIONS, settings=G.settings())
+    assert "mesh" not in merge._identity(mesh.model, solid.model, extents=True)
+    assert merge._identity(solid.model, mesh.model, extents=True)["mesh"] is True
 
 
 def blob(n: int = 24) -> Mesh:

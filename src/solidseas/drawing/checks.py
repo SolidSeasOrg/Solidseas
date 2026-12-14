@@ -165,6 +165,7 @@ _LABEL = re.compile(r"^(SECTION|DETAIL) ([A-Z]{1,2})(?:-([A-Z]{1,2}))?(?: .*)?$"
 _PROCESS_NOTE = "GENERAL TOLERANCES"
 _SEE_NOTE = re.compile(r"SEE NOTE ([0-9]+)")
 _MODEL_NOTE = "REDUCED-DIMENSION DRAWING"
+_MESH_NOTE = "REFERENCE ONLY - NOT FOR MANUFACTURE"  # how plan.notes.MESH_NOTE starts
 
 
 @dataclass(frozen=True)
@@ -2353,6 +2354,13 @@ def _r15_process(s: _In, out: _Out) -> None:
     for t in _fixed_templates(s):
         if t.upper() not in texts:
             out.add("R15.process", f"the {s.process} note '{t}' is missing", "R15.process", ("Edit Notes",))
+    if (s.drawing.model or {}).get("mesh") is True and not any(t.startswith(_MESH_NOTE) for t in texts):
+        out.add(
+            "R15.process",
+            "the drawing is made from a triangle mesh and no note says it is for reference only",
+            "mesh note",
+            ("Edit Notes",),
+        )
     lines = " ".join(_tolerance_lines(s)).upper()
     if s.process == "printed":
         process = [k for k, t in enumerate(texts, 1) if t.startswith(_PROCESS_NOTE)]
