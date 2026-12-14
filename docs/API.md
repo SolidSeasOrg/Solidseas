@@ -5168,8 +5168,13 @@ Alibre part's bodies as read, and a mesh file's triangles as solids and sheets
 of planar faces, as the STEP export makes them. One body is the transmit's BODY;
 several are an ASSEMBLY placing each at the identity, each instance named with
 `SDL/TYSA_NAME`, as SOLIDWORKS writes a multi-body part. The transmit is of the
-base schema, `SCH_1300000_13006_13006`, and a size box or resolution a reader
-left unset is Parasolid's own (1000 m and 1e-8 m). The conversion engine's
+base schema, `SCH_1300000_13006_13006`, and each body is given what the XT
+format has a body carry and the readers leave out: a solid's void exterior and
+cavity regions and their shells, the chains of edges, vertices, fins and
+geometry with their owners, unique node ids, `state` 1 and Parasolid's own size
+box and resolution (1000 m and 1e-8 m). `m.transmit_bytes()` is the transmit
+alone, neutral binary with no header, the form a SOLIDWORKS part keeps a body
+in (`docs/sldprt-spec` 15.7.7). The conversion engine's
 `parasolid` target (`convert --format parasolid`, `x_t` or `x_b`) uses it.
 
 ```python

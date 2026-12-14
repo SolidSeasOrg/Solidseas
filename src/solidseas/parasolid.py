@@ -89,6 +89,7 @@ BASE_SCHEMA = 13006
 FLAG_TRANSLATION, FLAG_ROTATION, FLAG_REFLECTION, FLAG_GENERAL = 1, 2, 8, 16
 
 ASSEMBLY, INSTANCE, BODY, FACE, LIST, POINTER_LIS_BLOCK = 10, 11, 12, 14, 70, 74
+SHELL, HALFEDGE, REGION = 13, 17, 19
 ATT_DEF_ID, ATTRIB_DEF, ATTRIBUTE, CHAR_VALUES, TRANSFORM = 79, 80, 81, 84, 100
 VAR = S.VAR
 
@@ -194,6 +195,11 @@ class ModelParasolid:
     def x_t(self, key: str | None = None) -> bytes:
         """The transmit as a text Parasolid file (.x_t). Numbers keep 15 significant digits."""
         return text_file(self.transmit, key or self.name)
+
+    def transmit_bytes(self) -> bytes:
+        """The transmit alone, as neutral binary with no text header: the form a SOLIDWORKS
+        part keeps a body in (``docs/sldprt-spec/15.7-imported-body.md`` 15.7.7)."""
+        return write_binary(self.transmit)
 
     def data(self, format: str = "x_b", key: str | None = None) -> bytes:
         if format not in FORMATS:
@@ -1016,7 +1022,12 @@ def model_parasolid(
     for (``NothingToExportError``). A transmit that fails SolidSeas' own structural
     check is not returned (``NotRepresentableError``, rule ``transmit_invalid``).
     ``max_nodes`` bounds the transmit and ``max_seconds`` the call
-    (``SldLimitError``). Nothing is written."""
+    (``SldLimitError``). Nothing is written.
+
+    Each body is given what the XT Format Reference has a body carry and the readers
+    leave out (:func:`_finish_body`): a solid's void exterior and cavity regions and
+    their shells, the chains of edges, vertices, fins at a vertex and geometry, owners,
+    unique node ids and the body's state."""
     from .errors import UnsupportedOperationError
 
     t0 = time.perf_counter()
@@ -1059,12 +1070,18 @@ def model_parasolid(
         raise SldLimitError(
             f"the file's bodies hold more than {max_nodes:,} Parasolid nodes", detail={"limit": "max_nodes"}
         )
+    finished = []
+    for _label, x in kept:
+        one = _copy(x)
+        _complete(one)
+        _finish_body(one)
+        finished.append(one)
     if len(kept) == 1:
-        xt = _copy(kept[0][1])
+        xt = finished[0]
     else:
-        out = _Merged([x for _l, x in kept])
+        out = _Merged(finished)
         w = _Writer(out, (RES_SIZE, RES_LINEAR))
-        placed = [out.add(x) for _l, x in kept]
+        placed = [out.add(x) for x in finished]
         w.assembly(stem, index=1)
         for (label, _x), body in zip(kept, placed, strict=True):
             w.place(1, body, IDENTITY, label)
@@ -1244,6 +1261,196 @@ def _complete(xt: XtTransmit) -> None:
             for field_name, value in (("res_size", RES_SIZE), ("res_linear", RES_LINEAR)):
                 if field_name in names and nd.vals[names.index(field_name)] in (0, 0.0, NULL_DOUBLE):
                     nd.vals[names.index(field_name)] = value
+
+
+class _Body:
+    """One body's transmit being finished (:func:`_finish_body`): its nodes by index, read
+    and set by field name, and new nodes made in its layouts."""
+
+    def __init__(self, xt: XtTransmit) -> None:
+        self.xt = xt
+        self.idx = {nd.index: nd for nd in xt.nodes}
+        self.next = max(self.idx, default=0) + 1
+        self.names: dict[int, list[str]] = {}
+
+    def fields(self, t: int) -> list[str]:
+        names = self.names.get(t)
+        if names is None:
+            if t not in self.xt.layouts:
+                self.xt.layouts[t] = [tuple(f[:3]) for f in S.BASE[t]]  # type: ignore[misc]
+                self.xt.schema_info[t] = SchemaInfo("base")
+            names = self.names[t] = [f[0] for f in self.xt.layouts[t]]
+        return names
+
+    def get(self, i: int, name: str, default: Any = 0) -> Any:
+        nd = self.idx.get(i)
+        if nd is None or name not in self.fields(nd.type):
+            return default
+        return nd.vals[self.fields(nd.type).index(name)]
+
+    def set(self, i: int, name: str, value: Any) -> None:
+        nd = self.idx[i]
+        if name in self.fields(nd.type):
+            nd.vals[self.fields(nd.type).index(name)] = value
+
+    def type_of(self, i: int) -> int | None:
+        nd = self.idx.get(i)
+        return nd.type if nd is not None else None
+
+    def new(self, t: int, **fields: Any) -> int:
+        i = self.next
+        self.next += 1
+        self.fields(t)  # the base layout, when the transmit has none of the type yet
+        vals, count = [], None
+        for name, kind, n in self.xt.layouts[t]:
+            v = fields[name] if name in fields else _default(kind, n)
+            if n == VAR:
+                count = len(v)
+            vals.append(v)
+        nd = Node(t, i, vals, count)
+        self.idx[i] = nd
+        self.xt.nodes.append(nd)
+        return i
+
+    def chain(self, first: int, link: str, limit: int) -> list[int]:
+        """The nodes from ``first`` along ``link``, each once."""
+        out, seen = [], set()
+        i = first
+        while i and i in self.idx and i not in seen and len(out) < limit:
+            seen.add(i)
+            out.append(i)
+            i = self.get(i, link)
+        return out
+
+
+def _link(b: _Body, nodes: list[int], head_owner: int, head: str) -> None:
+    """Chain ``nodes`` by ``next`` and ``previous``, ``head_owner``'s ``head`` naming the first."""
+    b.set(head_owner, head, nodes[0] if nodes else 0)
+    for k, i in enumerate(nodes):
+        b.set(i, "previous", nodes[k - 1] if k else 0)
+        b.set(i, "next", nodes[k + 1] if k + 1 < len(nodes) else 0)
+
+
+def _finish_body(xt: XtTransmit) -> None:
+    """Give the one body of ``xt`` (a transmit a reader built, its BODY at index 1) what the
+    XT Format Reference has a body carry and SolidSeas' builders leave out (the transmit's
+    contract, ``docs/sldprt-spec/15.7-imported-body.md`` section 15.7.7):
+
+    * a solid's exterior void region, first in the body's chain of regions, and a void
+      region for each cavity, each with a shell (``body`` null) holding the faces that
+      bound it from the solid by ``front_face`` and ``next_front``, every face's
+      ``front_shell`` that shell. The builders put a solid's outer shell first in its
+      region, its cavities after it, as STEP's BREP_WITH_VOIDS lists them;
+    * the body's chains of edges and vertices (``BODY.edge``, ``BODY.vertex``) with the
+      body their owner, each vertex's chain of the fins that end at it (``VERTEX`` fin
+      and ``FIN.next_at_vx``);
+    * the chains of the surfaces, curves and points the topology uses
+      (``BODY.boundary_surface``, ``boundary_curve``, ``boundary_point``), each owned by
+      the one face, edge, fin or vertex that uses it, or by the body when several do;
+    * a unique node id on every node that has one, the body's ``highest_node_id`` the
+      largest, and ``state`` and ``nom_geom_state`` 1 (a new part, no nominal geometry).
+
+    A sheet body keeps the regions and shells its builder gave it."""
+    b = _Body(xt)
+    body = 1
+    limit = len(xt.nodes) + 1
+    regions = b.chain(b.get(body, "region"), "next", limit)
+    solid = b.get(body, "body_type") == 1
+    shells_of = {r: b.chain(b.get(r, "shell"), "next", limit) for r in regions}
+    faces_of = {s: b.chain(b.get(s, "face"), "next", limit) for ss in shells_of.values() for s in ss}
+    faces = [f for ss in shells_of.values() for s in ss for f in faces_of[s]]
+    has_void = any(b.get(r, "type") == "V" for r in regions)
+    if solid and regions and not has_void and not any(b.get(f, "front_shell") for f in faces):
+        voids = []
+        for r in regions:
+            for k, s in enumerate(shells_of[r]):
+                v = b.new(REGION, body=body, type="V")
+                sh = b.new(SHELL, body=0, region=v)
+                b.set(v, "shell", sh)
+                front = faces_of[s]
+                b.set(sh, "front_face", front[0] if front else 0)
+                for j, f in enumerate(front):
+                    b.set(f, "front_shell", sh)
+                    b.set(f, "previous_front", front[j - 1] if j else 0)
+                    b.set(f, "next_front", front[j + 1] if j + 1 < len(front) else 0)
+                if k == 0:
+                    voids.insert(0, v)  # the exterior, bounded by the first (outer) shell
+                else:
+                    voids.append(v)
+        order = [voids[0], *regions, *voids[1:]]
+        b.set(body, "region", order[0])
+        for k, r in enumerate(order):
+            b.set(r, "previous", order[k - 1] if k else 0)
+            b.set(r, "next", order[k + 1] if k + 1 < len(order) else 0)
+    # Edges, vertices and the fins at each vertex, as the faces' loops reach them, and
+    # what uses each surface, curve and point.
+    edges: list[int] = []
+    vertices: list[int] = []
+    fins_at: dict[int, list[int]] = {}
+    seen_edges: set[int] = set()
+    used: dict[str, dict[int, set[int]]] = {
+        "boundary_surface": {},
+        "boundary_curve": {},
+        "boundary_point": {},
+    }
+
+    def use(head: str, g: int, user: int) -> None:
+        if g and g in b.idx:
+            used[head].setdefault(g, set()).add(user)
+
+    for f in faces:
+        use("boundary_surface", b.get(f, "surface"), f)
+        for lp in b.chain(b.get(f, "loop"), "next", limit):
+            first = b.get(lp, "halfedge")
+            fin = first
+            for _ in range(limit):
+                if not fin or b.type_of(fin) != HALFEDGE:
+                    break
+                e, v = b.get(fin, "edge"), b.get(fin, "vertex")
+                if e and e not in seen_edges:
+                    seen_edges.add(e)
+                    edges.append(e)
+                if v and v not in fins_at:
+                    vertices.append(v)
+                    fins_at[v] = []
+                if v:
+                    fins_at[v].append(fin)
+                use("boundary_curve", b.get(fin, "curve"), fin)
+                fin = b.get(fin, "forward")
+                if fin == first:
+                    break
+    _link(b, edges, body, "edge")
+    _link(b, vertices, body, "vertex")
+    for e in edges:
+        b.set(e, "owner", body)
+        use("boundary_curve", b.get(e, "curve"), e)
+    for v in vertices:
+        b.set(v, "owner", body)
+        fins = fins_at[v]
+        b.set(v, "halfedge", fins[0])
+        for k, fin in enumerate(fins):
+            b.set(fin, "next_at_vx", fins[k + 1] if k + 1 < len(fins) else 0)
+        use("boundary_point", b.get(v, "point"), v)
+    for head, users in used.items():
+        nodes = sorted(users)
+        for g in nodes:
+            who = users[g]
+            b.set(g, "owner", next(iter(who)) if len(who) == 1 else body)
+        _link(b, nodes, body, head)
+    # Node ids: unique, the body's highest the largest.
+    taken: set[int] = set()
+    with_id = [nd for nd in xt.nodes if b.fields(nd.type)[:1] == ["node_id"]]
+    top = max((nd.vals[0] for nd in with_id if nd.vals[0]), default=0)
+    for nd in with_id:
+        if not nd.vals[0] or nd.vals[0] in taken:
+            top += 1
+            nd.vals[0] = top
+        taken.add(nd.vals[0])
+    b.set(body, "highest_node_id", top)
+    for name in ("state", "nom_geom_state"):
+        if not b.get(body, name):
+            b.set(body, name, 1)
+    xt._by_index = None
 
 
 def write_parasolid(

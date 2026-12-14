@@ -43,17 +43,34 @@ def _built(data: bytes, name: str) -> list:
         return [b.transmit for b in doc.bodies()]
 
 
+# What the writer fills that the readers leave unset (docs/sldprt-spec 15.7.7), by node type.
+FILLED = {
+    12: {"res_size", "res_linear", "region", "edge", "vertex", "highest_node_id", "state", "nom_geom_state"}
+    | {"boundary_surface", "boundary_curve", "boundary_point"},
+    19: {"next", "previous"},
+    14: {"front_shell", "next_front", "previous_front"},
+    16: {"owner", "next", "previous"},
+    18: {"owner", "next", "previous", "halfedge"},
+    17: {"next_at_vx"},
+}
+GEOMETRY_FILLED = {"owner", "next", "previous"}
+
+
 def _same_nodes(source, written) -> None:
-    """``written`` holds ``source``'s nodes as they are, but for the BODY's size box and
-    resolution, which the writer fills where the reader left them unset."""
-    assert [(n.type, n.index) for n in written.nodes] == [(n.type, n.index) for n in source.nodes]
-    fields = source.field_names(12)
-    keep = [i for i, name in enumerate(fields) if name not in ("res_size", "res_linear")]
-    for a, b in zip(source.nodes, written.nodes, strict=True):
-        if a.type == 12:
-            assert [a.vals[i] for i in keep] == [b.vals[i] for i in keep]
-        else:
-            assert a.vals == b.vals, (a.tname, a.index)
+    """``written`` holds ``source``'s nodes at their indices, as they are but for the fields
+    the writer fills, and the nodes it adds after them."""
+    have = {n.index: n for n in written.nodes}
+    for a in source.nodes:
+        b = have[a.index]
+        assert b.type == a.type, a.index
+        names = source.field_names(a.type)
+        filled = FILLED.get(a.type, GEOMETRY_FILLED if a.type in range(29, 140) else set())
+        for name, x, y in zip(names, a.vals, b.vals, strict=True):
+            if name not in filled and not (name == "node_id" and not x):
+                assert x == y, (a.tname, a.index, name)
+    assert min(n.index for n in written.nodes if n.index not in {a.index for a in source.nodes}) > max(
+        a.index for a in source.nodes
+    )
 
 
 def _back(m, rel: float = 1e-9) -> dict:
@@ -113,6 +130,67 @@ def test_a_step_part_is_written_from_the_bodies_the_reader_built(items, faces, v
             fields = got["xt"].field_names(12)
             assert nd.vals[fields.index("res_size")] == RES_SIZE
             assert nd.vals[fields.index("res_linear")] == RES_LINEAR
+
+
+def _walk(xt, first: int, link: str) -> list:
+    idx = xt.by_index()
+    out, i = [], first
+    while i and len(out) <= len(xt.nodes):
+        out.append(idx[i])
+        i = idx[i].vals[xt.field_names(idx[i].type).index(link)]
+    return out
+
+
+def test_a_written_body_carries_what_the_xt_format_has_a_body_carry():
+    """The contract of docs/sldprt-spec 15.7.7, on a box and a box with a cavity: the void
+    exterior region first, a void shell holding each solid shell's faces as front faces,
+    edges and vertices chained in the body and owned by it, the fins at each vertex
+    chained, the geometry chained and owned by what uses it, unique node ids."""
+    for items, regions in ((lambda f: [W.box_brep(f)], "VS"), (lambda f: [W.void_box_brep(f)], "VSV")):
+        f, _ids = W.part_file(items)
+        xt = read_file(_model(f.bytes(), "part.step").x_b())
+        idx = xt.by_index()
+        fn = xt.field_names
+
+        def get(nd, name, fn=fn):
+            return nd.vals[fn(nd.type).index(name)]
+
+        body = idx[1]
+        chain = _walk(xt, get(body, "region"), "next")
+        assert "".join(get(r, "type") for r in chain) == regions
+        assert all(get(r, "body") == 1 for r in chain)
+        faces = [nd for nd in xt.nodes if nd.type == 14]
+        for r in chain:
+            for sh in _walk(xt, get(r, "shell"), "next"):
+                if get(r, "type") == "S":
+                    assert get(sh, "body") == 1 and get(sh, "front_face") == 0
+                else:  # a void shell: the same faces seen from the void
+                    front = _walk(xt, get(sh, "front_face"), "next_front")
+                    assert get(sh, "body") == 0 and front and get(sh, "face") == 0
+                    assert all(get(face, "front_shell") == sh.index for face in front)
+        assert all(get(face, "front_shell") and get(face, "shell") for face in faces)
+        edges = _walk(xt, get(body, "edge"), "next")
+        vertices = _walk(xt, get(body, "vertex"), "next")
+        assert sorted(e.index for e in edges) == sorted(nd.index for nd in xt.nodes if nd.type == 16)
+        assert sorted(v.index for v in vertices) == sorted(nd.index for nd in xt.nodes if nd.type == 18)
+        assert all(get(e, "owner") == 1 for e in edges) and all(get(v, "owner") == 1 for v in vertices)
+        for v in vertices:  # three fins end at each corner of a box
+            fins = _walk(xt, get(v, "halfedge"), "next_at_vx")
+            assert len(fins) == 3 and all(get(fin, "vertex") == v.index for fin in fins)
+        for head, used_by in (("boundary_surface", 14), ("boundary_curve", 16), ("boundary_point", 18)):
+            geometry = _walk(xt, get(body, head), "next")
+            assert geometry and all(idx[get(g, "owner")].type == used_by for g in geometry), head
+        ids = [nd.vals[0] for nd in xt.nodes if fn(nd.type)[:1] == ["node_id"]]
+        assert len(set(ids)) == len(ids) and 0 not in ids and get(body, "highest_node_id") == max(ids)
+        assert (get(body, "state"), get(body, "nom_geom_state")) == (1, 1)
+
+
+def test_the_transmit_alone_is_neutral_binary_with_no_header():
+    m = _model(W.box_file(), "box.step")
+    data = m.transmit_bytes()
+    after_header = m.x_b().split(b"**END_OF_HEADER", 1)[1].split(b"\n", 1)[1]
+    assert data.startswith(b"PS\x00\x00") and data == after_header
+    assert validate(read_file(data))["ok"]
 
 
 def test_the_header_says_solidseas_made_the_bodies():

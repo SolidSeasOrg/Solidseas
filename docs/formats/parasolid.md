@@ -217,8 +217,15 @@ extension, and refused (below).
   schema's layouts as `SCH_1300000_13006_13006` with every node type unchanged
   from the base, one body as the root BODY and several as an ASSEMBLY of them at
   the identity, named with `SDL/TYSA_NAME` (verified: read back node for node,
-  text and binary, `tests/test_parasolid_model_files.py`). The header's `FRU` is
-  `SolidSeas`. Whether a Parasolid kernel loads them is unknown.
+  text and binary, `tests/test_parasolid_model_files.py`). Each body is given
+  what the XT format has a body carry and the readers leave out
+  (`docs/sldprt-spec/15.7-imported-body.md` 15.7.7): a solid's void exterior
+  region and a void region for each cavity, with shells holding the faces as
+  front faces; the body's chains of edges, vertices and geometry, each owned;
+  the fins at each vertex chained; unique node ids; `state` and
+  `nom_geom_state` 1; `res_size` 1000 and `res_linear` 1e-8. A sheet body keeps
+  the regions its reader gave it. The header's `FRU` is `SolidSeas`. Whether a
+  Parasolid kernel loads them is unknown.
 
 ## Measured
 
