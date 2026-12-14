@@ -16,6 +16,11 @@ while the project takes shape.
 - SolidSeas Viewer for Windows is built with Qt and PySide6 6.12.1. Qt 6.12.1 brings newer FreeType, HarfBuzz, libpng, libjpeg-turbo, PCRE2, zlib, MD4C and TinyCBOR, and the third-party notices name those versions.
 - The video export package's ffmpeg is built from FFmpeg 9.1, with the same build settings as before.
 
+### Fixed
+
+- `solidseas pdm rename` and `solidseas pdm repath` refuse a file whose folder is reached through a link or junction inside the library, as a check-in already does, so they only ever work on files that are in the library itself.
+- `solidseas pdm restore` and `solidseas pdm library update` no longer replace a file that was saved again while its current content was being stored as a version. They stop, say the file changed and leave it as it is; run the command again once the save is done. `pdm library update` also replaces only files the vault tracks.
+
 ## [0.2.636] - 2026-12-14
 
 ### Added

@@ -34,6 +34,7 @@ from solidseas.errors import (
     BusyError,
     FeatureDisabledError,
     InvalidArgumentError,
+    LinkRefusedError,
     OutputRefusedError,
 )
 from solidseas.pdm import repath
@@ -454,6 +455,23 @@ def test_rename_with_no_reference_needs_no_bridge(lib):
     data = repath.rename(pdm.open(lib), a / "parts" / "r.SLDPRT", "R2.SLDPRT", apply=True)
     assert data["documents"] == [] and data["run"]["ok"] is True and data["run"]["solidworks"] is None
     assert (a / "parts" / "R2.SLDPRT").is_file() and not (a / "parts" / "r.SLDPRT").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="making a symbolic link needs a privilege on Windows")
+def test_rename_and_repath_refuse_a_file_below_a_linked_folder(lib, tmp_path):
+    outside = tmp_path / "outside"
+    write(outside / "user.SLDPRT", part())
+    write(outside / "user.SLDASM", assembly([P_OLD]))
+    a = lib / "Jobs" / "A"
+    os.symlink(outside, a / "linked")
+    before = snapshot(outside)
+    with pytest.raises(LinkRefusedError):
+        repath.rename(pdm.open(lib), a / "linked" / "user.SLDPRT", "renamed.SLDPRT", apply=True)
+    with pytest.raises(LinkRefusedError):
+        repath.rename(pdm.open(lib), a / "linked" / "user.SLDPRT", "renamed.SLDPRT")
+    with pytest.raises(LinkRefusedError):
+        repath.repath(pdm.open(lib), a / "linked" / "user.SLDASM", "p.SLDPRT", a / "parts" / "r.SLDPRT")
+    assert snapshot(outside) == before
 
 
 def test_a_rename_that_differs_only_in_case(lib):

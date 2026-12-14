@@ -368,9 +368,18 @@ def _document(vault, path: str | os.PathLike, what: str = "document") -> tuple[s
             "that the vault tracks",
             detail={"rule": "not_a_document", "parameter": what},
         )
+    _check_folder(vault, full)
     if _regular_or_none(full) is None:
         raise FileNotFoundError(2, "no such file", full)
     return full, rel
+
+
+def _check_folder(vault, full: str) -> None:
+    """Refuse a file whose folder is reached through a link or junction below the library,
+    as a check-in does: the file would be one outside the library."""
+    from ..formats.solidworks._io import check_folder_within
+
+    check_folder_within(os.path.dirname(full), vault.root)
 
 
 def _check_name(vault, full: str, rel: str, new_name: Any) -> tuple[str, str]:
@@ -447,6 +456,7 @@ def _moves(vault, rows: list[tuple[str, str]]) -> list[_Move]:
             raise InvalidArgumentError(
                 f"{full}: not a file the vault tracks", detail={"rule": "not_tracked", "parameter": "file"}
             )
+        _check_folder(vault, full)
         if _regular_or_none(full) is None:
             raise FileNotFoundError(2, "no such file", full)
         target, new_rel = _check_name(vault, full, rel, new_name)

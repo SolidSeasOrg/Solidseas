@@ -1151,7 +1151,9 @@ class Library:
         links = [
             link
             for link in self.current_links().values()
-            if _key(link.project) == _key(proj.path) and fold(link.item) in numbers
+            if _key(link.project) == _key(proj.path)
+            and fold(link.item) in numbers
+            and v._tracked_rel(link.path)  # a copy is a file the vault tracks, whatever a record says
         ]
         if not links:
             raise InvalidArgumentError(
@@ -1187,11 +1189,11 @@ class Library:
                 if link.item_sha256 != version.sha256:
                     row["link"] = self._write_link(item, version, proj.path, link.path, "update").data()
                 continue
+            before = _regular(full)  # before it is stored: a save meanwhile is seen below
             first, new = v.store.add(full, note=f"stored before updating from library item {item.id}")
             row["stored_first"] = {"version": first.id, "new": new, "sha256": first.sha256}
             if new:
                 entries.append(CheckinFile(link.path, first.sha256, first.size, first.id, True))
-            before = _regular(full)
             tmp = _copy_snapshot_to_temp(v.store, version, folder)
             try:
                 now = _regular(full)

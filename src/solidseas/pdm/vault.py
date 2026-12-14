@@ -1949,9 +1949,10 @@ class Vault:
         current = _regular_or_none(full)
         stored_first = None
         if current is not None:
+            # ``current`` is the file as it was before it was stored, so a save that lands
+            # while it is stored is seen below and the file is not replaced.
             snap, new = self.store.add(full, note=f"stored before restoring {name}")
             stored_first = {"version": snap.id, "new": new, "sha256": snap.sha256}
-            current = _regular_or_none(full)
         written = not (target == full and stored_first is not None and stored_first["sha256"] == v.sha256)
         record = None
         if written:  # else the file already holds that version

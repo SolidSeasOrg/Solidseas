@@ -16,7 +16,13 @@ import pytest
 
 from jsonschema_subset import validate
 from solidseas import cli, model, pdm, versions
-from solidseas.errors import InvalidArgumentError, LinkRefusedError, OutputRefusedError, PathRefusedError
+from solidseas.errors import (
+    BusyError,
+    InvalidArgumentError,
+    LinkRefusedError,
+    OutputRefusedError,
+    PathRefusedError,
+)
 from solidseas.pdm.checkins import parse_checkin
 from solidseas.versions import snapstore
 from support import FIXTURES, within
@@ -1491,3 +1497,23 @@ def test_damaged_check_in_records_are_reported(capsys, lib):
     assert vault.status().damaged_checkins == []
     assert cli.main(["pdm", "status", str(lib)]) == 0
     assert "damaged" not in capsys.readouterr().out
+
+
+def test_restore_leaves_a_file_saved_while_it_was_stored(lib, monkeypatch):
+    vault = pdm.init(lib)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    vault.checkin([part], "first")
+    write(part, "edited, never checked in")
+    real = vault.store.add
+
+    def add_then_save(path, *args, **kwargs):  # a save that lands just after the file was read
+        result = real(path, *args, **kwargs)
+        if os.fspath(path) == str(part) and part.read_bytes() == b"edited, never checked in":
+            write(part, "saved meanwhile, longer")
+        return result
+
+    monkeypatch.setattr(vault.store, "add", add_then_save)
+    with pytest.raises(BusyError):
+        vault.restore(part, "v1")
+    assert part.read_text() == "saved meanwhile, longer"
+    assert not [p for p in part.parent.iterdir() if p.name.startswith(".")]  # no temporary file left

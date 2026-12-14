@@ -11,7 +11,13 @@ import pytest
 
 from jsonschema_subset import validate
 from solidseas import cli, model, pdm
-from solidseas.errors import InvalidArgumentError, LinkRefusedError, OutputRefusedError, PathRefusedError
+from solidseas.errors import (
+    BusyError,
+    InvalidArgumentError,
+    LinkRefusedError,
+    OutputRefusedError,
+    PathRefusedError,
+)
 from solidseas.pdm.library import parse_item, parse_link, valid_item_id
 
 
@@ -494,3 +500,36 @@ def test_library_actions_take_their_path_after_the_options(capsys, lib, monkeypa
     assert code == 0 and check(env, "pdm_result")["action"] == "library_updates"
     code, env = run(capsys, "pdm", "library", "edit", "B-1", "-d", "x", str(lib), "extra")
     assert code == 2 and check(env, "error")["reader_message"] == "unrecognized arguments: extra"
+
+
+def test_update_leaves_a_copy_saved_while_it_was_stored(lib, used, monkeypatch):
+    vault, _r = used
+    copy = lib / "Jobs" / "1046" / "bolt.sldprt"
+    write(lib / "Library" / "bolt.sldprt", "bolt two")
+    real = vault.store.add
+
+    def add_then_save(path, *args, **kwargs):  # a save that lands just after the copy was read
+        result = real(path, *args, **kwargs)
+        if os.fspath(path) == str(copy) and copy.read_bytes() == b"bolt one":
+            write(copy, "saved meanwhile, longer")
+        return result
+
+    monkeypatch.setattr(vault.store, "add", add_then_save)
+    with pytest.raises(BusyError):
+        vault.library.update(lib / "Jobs" / "1046", "SS-00001")
+    assert copy.read_text() == "saved meanwhile, longer"
+
+
+def test_update_writes_only_files_the_vault_tracks(lib, used):
+    vault, _r = used
+    links = lib / ".solidseas" / "vault" / "library" / "links"
+    (link,) = links.iterdir()
+    good = json.loads(link.read_bytes())
+    notes = lib / "Jobs" / "1046" / "notes.txt"  # in the project, but not a file the vault tracks
+    write(notes, "bolt one")
+    record = dict(good, id="ffffffffffff", path="Jobs/1046/notes.txt", when_utc="2999-01-01T00:00:00.000000Z")
+    (links / "29990101T000000000000Z-ffffffffffff.json").write_text(json.dumps(record))
+    write(lib / "Library" / "bolt.sldprt", "bolt two")
+    vault.library.update(lib / "Jobs" / "1046", "SS-00001")
+    assert notes.read_text() == "bolt one"
+    assert (lib / "Jobs" / "1046" / "bolt.sldprt").read_bytes() == b"bolt two"
