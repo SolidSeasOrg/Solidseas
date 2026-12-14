@@ -431,6 +431,9 @@ PRINT_FORMATS = {
     "3mf": "3MF (each part once, placed by its items, in millimetres)",
     "stl": "STL (one binary mesh, in millimetres)",
 }
+CONVERT_TO_TEXT = "Convert To"
+CONVERT_TO_TIP = "Write {name} in another format, to a file or folder you choose"
+CONVERT_ITEM_TIP = "Write {name} as {format}, to a file or folder you choose"
 AS_IS_TEXT = "&Open 3MF and STL Files As They Are"
 AS_IS_TIP = (
     "3D Print opens a 3MF or STL file in the program as it is when it would be sent in its own format: a "
@@ -1351,6 +1354,7 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 0)
         self.progress.setMaximumWidth(160)
         self.progress.setMaximumHeight(14)
+        self.progress.setTextVisible(False)  # the status text counts what it shows
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.clicked.connect(self.cancel_listing)
         sb.addWidget(self.status_label, 1)
@@ -1361,6 +1365,24 @@ class MainWindow(QMainWindow):
         sb.addPermanentWidget(read_only)
         self.progress.hide()
         self.cancel_button.hide()
+        sb.messageChanged.connect(self._status_message_changed)
+
+    def _show_busy(self, *widgets: QWidget) -> None:
+        """Show the status bar's progress bar or Cancel, but never over a message the
+        status bar shows for a while ("SolidSeas Viewer was updated to ..."): then they
+        wait for it to go (:meth:`_status_message_changed`)."""
+        message = bool(self.statusBar().currentMessage())
+        for widget in widgets:
+            widget.setVisible(not message)
+
+    def _status_message_changed(self, text: str) -> None:
+        """A message of the status bar gone: what a listing or a load shows comes back."""
+        if text:
+            return
+        if self._listing is not None or self._feed is not None:
+            self.progress.show()
+        if self._listing is not None:
+            self.cancel_button.show()
 
     # -- jobs ----------------------------------------------------------------------------
     def _start(self, pool: QThreadPool, job: Job, on_progress=None, on_finished=None) -> Job:
@@ -1672,7 +1694,7 @@ class MainWindow(QMainWindow):
         self._feed = feed
         self.progress.setRange(0, max(1, total))
         self.progress.setValue(0)
-        self.progress.show()
+        self._show_busy(self.progress)
         self._show_fed(feed)
         self._update_actions()
         QTimer.singleShot(0, lambda: self._feed_turn(feed))
@@ -1739,8 +1761,7 @@ class MainWindow(QMainWindow):
         else:
             self.status_label.setText(f"Listing {folder}...")
         self.progress.setRange(0, 0)
-        self.progress.show()
-        self.cancel_button.show()
+        self._show_busy(self.progress, self.cancel_button)
         work = listing_work(
             folder,
             self.settings.thumbnail_pixels,
@@ -3036,13 +3057,83 @@ class MainWindow(QMainWindow):
             action.setToolTip(tip(opening.F3D_TIP))
             action.setEnabled(f3d_why is None)
             action.triggered.connect(lambda _on=False: self.open_in_f3d(path))
-        if self.entry_print_target(entry) is not None:
+        got = self.entry_print_target(entry)
+        if got is not None:
             menu.addSeparator()
             self.printer.add_action(
                 menu, f"3D Print {name}", lambda: self.entry_print_target(entry), what=name
             )
+            self.add_convert_menu(menu, entry, got)
         self.pdm.add_to_menu(menu, path, folder=False)
         return menu
+
+    def add_convert_menu(self, menu: QMenu, entry: dict[str, Any], got: PrintTarget | str) -> QAction:
+        """The Convert To submenu of the list's row of ``entry`` (a part or an assembly),
+        whose target ``got`` is :meth:`entry_print_target`'s: an entry for each format the
+        document can be written as (:func:`.convertfile.menu_items`), each opening the
+        dialog of the export that writes it for that row; off, saying why, for a row the
+        listing could not read. Returns the submenu's own entry."""
+        from . import convertfile
+
+        sub = QMenu(CONVERT_TO_TEXT, menu)
+        sub.setToolTipsVisible(True)
+        menu.addMenu(sub)
+        entry_action = sub.menuAction()
+        name = entry["path"].rpartition("/")[2]
+        if not isinstance(got, PrintTarget):
+            path = reading.host_path(self.folder, entry["path"]) if self.folder else entry["path"]
+            why = f"{name} cannot be converted.\n\n{unread_text(entry, path)}"
+            entry_action.setEnabled(False)
+            entry_action.setToolTip(tip(why))
+            entry_action.setStatusTip(why.split("\n", 1)[0])
+            return entry_action
+        entry_action.setToolTip(tip(CONVERT_TO_TIP.format(name=name)))
+        entry_action.setStatusTip(CONVERT_TO_TIP.format(name=name))
+        busy = {
+            "step": self.step.busy,
+            "convert": self.convert.busy,
+            "print": self._export_job is not None,
+            "parasolid": False,
+        }
+        meshes = False
+        for item in convertfile.menu_items(got.content_format, got.doc_type):
+            if item.format in convertfile.MESHES and not meshes and sub.actions():
+                sub.addSeparator()
+            meshes = meshes or item.format in convertfile.MESHES
+            if item.unavailable is not None:
+                action = sub.addAction(f"{item.name} ({item.reason})")
+                action.setEnabled(False)
+                text = sentence(item.unavailable)
+            else:
+                label = f"{item.name}..."
+                if item.extension is not None:
+                    label = experimental.tagged(label, experimental.extension_stage(item.extension))
+                action = sub.addAction(label)
+                action.setEnabled(not busy[item.how])
+                text = CONVERT_ITEM_TIP.format(name=name, format=item.name)
+                action.triggered.connect(lambda _on=False, it=item: self.convert_entry(entry, it))
+            action.setToolTip(tip(text))
+            action.setStatusTip(text.split("\n", 1)[0])
+        if not sub.actions():  # nothing it converts to: no submenu
+            menu.removeAction(entry_action)
+            sub.deleteLater()
+        return entry_action
+
+    def convert_entry(self, entry: dict[str, Any], item) -> None:
+        """Write the document of the list's row of ``entry`` as the Convert To entry
+        ``item`` (a :class:`.convertfile.MenuItem`) says: the dialog of the export that
+        writes that format, for that row, as the details show it when they show it."""
+        got = self.entry_print_target(entry)
+        if not isinstance(got, PrintTarget):
+            return
+        if item.how == "step":
+            self.step.start(got)
+        elif item.how == "convert":
+            self.convert.start(got, item.format)
+        elif item.how == "print":
+            self._export_for_printing(got, item.format)
+        elif item.how == "parasolid":
+            self._export("Export Parasolid", parasolid=True, source=got.source)
 
     def folder_menu(self, item: QTreeWidgetItem | None) -> QMenu | None:
         """The context menu of a folder in the folder tree: the PDM entries for it in a
@@ -3274,13 +3365,18 @@ class MainWindow(QMainWindow):
             QApplication.clipboard().setText(self.details.summary_json)
             self.statusBar().showMessage("Summary JSON copied to the clipboard", 4000)
 
-    def _export(self, title: str, *, parasolid: bool) -> None:
-        source, folder = self._source, self.folder
-        if self._entry is None or source is None or folder is None:
+    def _export(self, title: str, *, parasolid: bool, source: reading.Source | None = None) -> None:
+        """Export Parasolid or Export Preview Image of what the details panel shows, or with
+        ``source`` the Parasolid bodies of that document (a row's, from Convert To)."""
+        if source is None:
+            source = self._source if self._entry is not None else None
+        folder = self.folder
+        if source is None or folder is None:
             return
-        dialog = ExportDialog(
-            self, title, self._last_export_dir, text_option=parasolid, pick=self.pick_folder
-        )
+        first = self._last_export_dir
+        if parasolid:  # a conversion: the model's folder first, where its files are named "<name>_SSC"
+            first = printing.export_folder_default(source.path, folder, first)
+        dialog = ExportDialog(self, title, first, text_option=parasolid, pick=self.pick_folder)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         out_dir = dialog.folder.text().strip()
@@ -3491,18 +3587,25 @@ class MainWindow(QMainWindow):
         """File > Export for 3D Printing...: the part or assembly shown, as 3D Print makes it,
         written as STL or 3MF into a folder the user chooses, through the write guards, in
         the export's own process (:func:`.printing.export_to_folder`)."""
-        target = self.print_target()
+        self._export_for_printing(self.print_target())
+
+    def _export_for_printing(self, target: PrintTarget | None, fmt: str | None = None) -> None:
+        """Export for 3D Printing of ``target``, its dialog showing ``fmt`` (``stl`` or
+        ``3mf``, chosen in the list's Convert To menu) first; None: the last one chosen."""
         if target is None or self._export_job is not None:
             return
         title = "Export for 3D Printing"
+        first = printing.export_folder_default(target.source.path, target.folder, self._last_export_dir)
         dialog = ExportDialog(
             self,
             title,
-            self._last_export_dir,
+            first,  # the model's folder, where the file is named "<name>_SSC"
             text_option=False,
             pick=self.pick_folder,
             formats=PRINT_FORMATS,
         )
+        if fmt is not None and dialog.format.findData(fmt) >= 0:
+            dialog.format.setCurrentIndex(dialog.format.findData(fmt))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         out_dir = dialog.folder.text().strip()

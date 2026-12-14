@@ -26,7 +26,7 @@ from typing import Any
 
 from PySide6.QtWidgets import QFileDialog
 
-from . import convertfile, experimental, reading
+from . import convertfile, experimental, printing, reading
 from .stepaction import StepController
 
 TITLE = convertfile.TITLE
@@ -66,15 +66,17 @@ class ConvertController(StepController):
         fmt = formats[filters.index(chosen)] if chosen in filters else formats[0]
         return (files[0] if files else ""), fmt
 
-    def _ask(self, target) -> dict[str, Any] | None:
-        """Where to write and as what, from the save dialog: the conversion's request, or None."""
+    def _ask(self, target, fmt: str | None = None) -> dict[str, Any] | None:
+        """Where to write and as what, from the save dialog: the conversion's request, or
+        None. ``fmt``, chosen in the list's Convert To menu, is the one file type offered."""
         source, folder, configuration = target.source, target.folder, target.configuration
-        formats = convertfile.targets(target.content_format)
+        formats = (fmt,) if fmt else convertfile.targets(target.content_format)
         if not formats:
             return None
         stem = reading.export_stem(source.path, source.nested)
         first = convertfile.extensions(formats[0])[0]
-        path, fmt = self.ask_path(os.path.join(self.last_folder or "", stem + first), formats)
+        suggested = printing.suggested_path(source.path, folder, stem, first, self.last_folder)
+        path, fmt = self.ask_path(suggested, formats)  # next to the model, named "<name>_SSC"
         if not path:
             return None
         path = os.path.normpath(path)

@@ -1873,12 +1873,12 @@ def test_a_row_of_the_list_prints_its_part_or_assembly(printer, models):
     assert _texts(w.list_menu(index("o18_drw_boxA.SLDDRW"))) == opens  # a drawing is not printed
     assert w.list_menu(index("~$o02_boxA.SLDPRT")) is None
     menu = w.list_menu(index("o02_boxA.SLDPRT"))  # not the one shown
-    assert _texts(menu) == [*opens, "", "3D Print o02_boxA.SLDPRT"]
-    assert "next to the model" in menu.actions()[-1].toolTip()
-    outcome = p.choose(menu.actions()[-1])
+    assert _texts(menu) == [*opens, "", "3D Print o02_boxA.SLDPRT", "Convert To"]
+    assert "next to the model" in _entry(menu, "3D Print").toolTip()
+    outcome = p.choose(_entry(menu, "3D Print"))
     assert outcome["ok"] and outcome["file"] == str(models / f"o02_boxA {TODAY}.3mf")
     assert requests[-1]["path"] == str(models / "o02_boxA.SLDPRT") and requests[-1]["configuration"] is None
-    again = p.choose(w.list_menu(index("o02_boxA.SLDPRT")).actions()[-1])
+    again = p.choose(_entry(w.list_menu(index("o02_boxA.SLDPRT")), "3D Print"))
     assert again["file"] == str(models / f"o02_boxA {TODAY} (2).3mf")
     # The row shown prints as the button does, in the configuration shown.
     shown = p.choose(_entry(w.list_menu(index("o08_asm_2x_boxA.SLDASM")), "3D Print"))

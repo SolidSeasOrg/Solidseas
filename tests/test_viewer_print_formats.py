@@ -858,7 +858,7 @@ def test_the_self_test_exports_step_into_a_temporary_folder_and_checks_it(app, t
     report = json.loads((shots / "selftest.json").read_text(encoding="utf-8"))
     assert report["ok"], (report["errors"], [d["errors"] for d in report["documents"]])
     part, asm = (d["export_step"] for d in report["documents"])
-    assert part["ok"] and part["file"] == "o11_curved.step" and part["exact"] and part["faces"] == 14
+    assert part["ok"] and part["file"] == "o11_curved_SSC.step" and part["exact"] and part["faces"] == 14
     assert part["step_check"]["problems"] == [] and part["step_check"]["solids"] == 1
     assert part["message"].startswith("Wrote ") and "kept_in" not in part
     assert asm["available"] and asm.get("declined") == "instances_left_out" and not asm.get("problems"), asm

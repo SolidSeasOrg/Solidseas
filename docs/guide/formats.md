@@ -74,9 +74,12 @@ writes of it, in the configuration shown, so the same bodies are written and the
 same questions asked, and so does a Parasolid or mesh file; use Export STEP itself for a STEP file, which keeps an
 assembly's structure. SolidSeas writes STEP itself wherever it can (an ACIS or
 Alibre Design part's, say), and Open CASCADE writes IGES and BREP, and STEP of an
-IGES or BREP file; the message after Convert says which wrote the file. The file
-is written outside the folder you opened, and an existing file is replaced only
-when the save dialog asked you. Convert is in the File menu only while the
+IGES or BREP file; the message after Convert says which wrote the file. The save
+dialog suggests the model's own folder and its name with `_SSC` added. There, and
+anywhere in the folder you opened, the file is always a new one; elsewhere an
+existing file is replaced only when the save dialog asked you. The list's
+right-click menu offers the same conversions under Convert To (see
+[Converting a file](viewer.md#converting-a-file)). Convert is in the File menu only while the
 extension is on. On the command line, `solidseas convert` does the same
 conversions, and writes STEP of a SOLIDWORKS part or assembly, a Parasolid
 file or a mesh file too, without the extension (see

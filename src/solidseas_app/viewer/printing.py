@@ -789,6 +789,92 @@ def folder_problem(folder: str, opened: str) -> str | None:
     return None
 
 
+# -- conversions written next to the model -------------------------------------------
+MARK = "_SSC"  # ends the name of a conversion written next to its model: "bracket_SSC.step"
+BESIDE_EXISTS = "beside_exists"  # the rule of a refusal to replace a file in a folder read
+BESIDE_FOLDER = "beside_folder"  # the rule of a refusal of a folder read that is no place to write
+
+
+def read_folders(path: str, folder: str) -> list[str]:
+    """The folders an export of the document at ``path`` reads: the opened ``folder`` and
+    the document's own."""
+    return [os.path.abspath(folder), model_folder(path)]
+
+
+def beside(out_dir: str, path: str, folder: str) -> bool:
+    """Whether ``out_dir`` is a folder an export of ``path`` reads, or one inside them:
+    where a conversion is written only as a new file named with :data:`MARK`."""
+    out = os.path.abspath(out_dir)
+    return any(inside(out, d) for d in read_folders(path, folder))
+
+
+def check_beside(out_dir: str, folder: str) -> None:
+    """Refuse ``out_dir``, a folder the export reads, for what refuses a 3D Print file's
+    folder (:func:`folder_problem`): a link or junction, a cloud placeholder, a network
+    folder outside the opened one, a device or stream path."""
+    why = folder_problem(out_dir, folder)
+    if why is not None:
+        raise OutputRefusedError(
+            f"refusing to write in {out_dir}: {why}", detail={"rule": BESIDE_FOLDER, "value": why}
+        )
+
+
+def free_name(out_dir: str, stem: str, ext: str) -> str:
+    """The first of :func:`candidate_names` of ``stem`` and ``ext`` no file in ``out_dir`` has."""
+    for name in candidate_names(stem, ext):
+        if not os.path.lexists(os.path.join(out_dir, name)):
+            return name
+    raise OutputRefusedError(f"{out_dir} has no free name left for {stem}{ext}", detail={"rule": "exists"})
+
+
+def check_target(
+    target: str, path: str, folder: str, *, overwrite: bool, part: bool = False
+) -> tuple[str, bool]:
+    """The file a conversion of the document at ``path`` writes, checked by the write
+    guard, and whether it may replace one: in a folder the export reads (:func:`beside`),
+    a new file only, in a folder :func:`check_beside` passes; elsewhere one replaced only
+    with ``overwrite``. ``part``: a SOLIDWORKS part, always a new file."""
+    from solidseas import cli as _cli
+
+    read = read_folders(path, folder)
+    near = beside(os.path.dirname(os.path.abspath(target)), path, folder)
+    if near:
+        check_beside(os.path.dirname(os.path.abspath(target)), folder)
+        if os.path.lexists(target):
+            raise OutputRefusedError(
+                f"{target} already exists; SolidSeas never replaces a file where it reads",
+                detail={"rule": BESIDE_EXISTS},
+            )
+    if part:
+        return _cli.check_new_part(
+            target, os.path.abspath(path), allow_source_dir=near, source_dirs=read
+        ), False
+    checked = _cli.check_output_file(
+        target, [os.path.abspath(path)], allow_source_dir=near, force=overwrite and not near, source_dirs=read
+    )
+    return checked, overwrite and not near
+
+
+def suggested_path(path: str, folder: str, stem: str, ext: str, elsewhere: str | None) -> str:
+    """Where a save dialog suggests writing a conversion of the document at ``path``:
+    next to it, named ``stem`` with :data:`MARK` (the first free name), unless that folder
+    is no place to write (:func:`folder_problem`); then in ``elsewhere``."""
+    here = model_folder(path)
+    if folder_problem(here, folder) is None:
+        try:
+            return os.path.join(here, free_name(here, stem + MARK, ext))
+        except (OutputRefusedError, OSError):
+            pass
+    return os.path.join(elsewhere or "", stem + MARK + ext)
+
+
+def export_folder_default(path: str, folder: str, elsewhere: str) -> str:
+    """The folder an export dialog of a conversion shows first: the document's own, unless
+    it is no place to write; then ``elsewhere``."""
+    here = model_folder(path)
+    return here if folder_problem(here, folder) is None else elsewhere
+
+
 def write_problem(exc: BaseException) -> str:
     """Why writing a print file in the model's folder failed, said for the user."""
     if isinstance(exc, OutputRefusedError):
@@ -1508,11 +1594,12 @@ def export_to_folder(
     :func:`export_for_print` reads it, any format SolidSeas reads, ``outside`` too)
     as ``fmt`` (``stl``
     or ``3mf``) into ``out_dir``, a folder the user chose, named after the document.
-    The command line's write guards apply (:func:`.reading.output_dir`): never the
-    folder of the document or the opened ``folder`` or inside either, never a
+    The command line's write guards apply (:func:`.reading.output_dir`): never a
     SOLIDWORKS file name, the document itself or a link, and an existing file only
-    with ``overwrite``. It is written as :func:`part_path` (``token``) and then named,
-    so a stopped export leaves no file of that name."""
+    with ``overwrite``; in the folder of the document or the opened ``folder`` or inside
+    either (:func:`beside`), a new file only, named with :data:`MARK`, in a folder a 3D
+    Print file could go to (:func:`check_beside`). It is written as :func:`part_path`
+    (``token``) and then named, so a stopped export leaves no file of that name."""
     from solidseas import cli as _cli
     from solidseas.export import EXTENSIONS, print_model, write_export
 
@@ -1520,7 +1607,7 @@ def export_to_folder(
 
     t0 = time.perf_counter()
     token = token or os.urandom(8).hex()
-    out = reading.output_dir(out_dir, path, folder)
+    out = reading.output_dir(out_dir, path, folder, near=True)
     nested = tuple(nested)
     with _opened(path, within or folder, nested) as doc:
         for stored in virtual:
@@ -1534,12 +1621,19 @@ def export_to_folder(
             document = os.path.splitext(os.path.basename(path))[0]
         roots = reading.roots_for(folder) if doc.doc_type == "assembly" else None
         model = print_model(doc, configuration, name=document, roots=roots, allow_outside_roots=outside)
+    stem, names = safe_stem(document), None
+    if beside(out, path, folder):  # next to the model: a new file, named with the mark
+        check_beside(out, folder)
+        overwrite = False
+        first = free_name(out, stem + MARK, EXTENSIONS[fmt])
+        tried = list(candidate_names(stem + MARK, EXTENSIONS[fmt]))
+        names = tried[tried.index(first) :]
     target = _cli.check_output_file(
-        os.path.join(out, safe_stem(document) + EXTENSIONS[fmt]),
+        os.path.join(out, names[0] if names else stem + EXTENSIONS[fmt]),
         [path],
-        allow_source_dir=False,
+        allow_source_dir=names is not None,
         force=overwrite,
-        source_dirs=[os.path.abspath(folder)],
+        source_dirs=read_folders(path, folder),
     )
     part = part_path(out, token)
     result = write_export(model, part, fmt)  # created new; a failed write removes it
@@ -1547,7 +1641,7 @@ def export_to_folder(
         if overwrite:
             os.replace(part, target)
         else:
-            target = _claim(part, out, [os.path.basename(target)])
+            target = _claim(part, out, names or [os.path.basename(target)])
     except BaseException:
         _remove_part(part)
         raise

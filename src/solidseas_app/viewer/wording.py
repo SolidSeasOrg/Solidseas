@@ -531,6 +531,10 @@ _REFUSALS = {
         "A file with that name is already in the output folder. Tick Overwrite existing files to replace "
         "it, or choose another folder."
     ),
+    "beside_exists": (
+        "A file with that name is already in the folder you opened or the model's folder, and "
+        "SolidSeas never replaces a file where it reads. Choose another name."
+    ),
     "solidworks_file": "The output would have a SOLIDWORKS file name, and SolidSeas never writes one.",
     "source_document": "The output would replace the document itself.",
     "hard_link": (
@@ -554,7 +558,10 @@ _REFUSALS = {
 
 def refusal_text(error: dict[str, Any] | None) -> str:
     """Why a write guard refused an export, in the window's terms (it has no command-line flags)."""
-    rule = ((error or {}).get("detail") or {}).get("rule")
+    detail = (error or {}).get("detail") or {}
+    rule = detail.get("rule")
+    if rule == "beside_folder" and detail.get("value"):  # why the model's folder takes no file
+        return f"SolidSeas does not write there: {detail['value']}. Choose another folder."
     return _REFUSALS.get(rule or "", "A write guard refused the output location.")
 
 

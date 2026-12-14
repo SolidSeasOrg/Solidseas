@@ -270,7 +270,7 @@ def test_open_comes_first_in_the_lists_menu(viewer, folder, opened):
 
     opens = [opening.OPEN_TEXT, opening.show_text()]
     part = menu(PART)
-    assert _texts(part) == [*opens, "", f"3D Print {PART}"]
+    assert _texts(part) == [*opens, "", f"3D Print {PART}", "Convert To"]
     assert "can save changes" in part.actions()[0].toolTip()
     drawing = menu(DRAWING)
     assert _texts(drawing) == opens  # a drawing opens; it is not 3D printed

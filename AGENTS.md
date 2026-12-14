@@ -128,7 +128,12 @@ Extend the test's allowlists only after reviewing what a regeneration added.
   by the user, are the viewer's files written next to a model. The 3D Print
   file is written next to the model as a new, dated file that never replaces
   an existing one, and the Save 3D Print Files Next to the Model setting sends
-  it to the temporary folder instead. A drawing's file (`.ssdrw`) and its PDF
+  it to the temporary folder instead. The viewer's conversions (Export STEP,
+  Convert, Export Parasolid, Export for 3D Printing and the list's Convert To)
+  are suggested next to the model with `_SSC` added to the name, and in the
+  opened folder or the model's folder are written only as new files, never
+  replacing one, under the 3D Print file's folder rules (the user's choice on
+  2026-12-14). A drawing's file (`.ssdrw`) and its PDF
   and DXF exports are written next to the part by default, under the 3D Print
   file's folder rules, and a Drawing Settings folder, checked the same way,
   chooses another (Q8, `docs/DRAWINGS.md` 12.6): a folder that is a link or

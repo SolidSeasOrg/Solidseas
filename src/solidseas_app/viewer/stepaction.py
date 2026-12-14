@@ -94,16 +94,18 @@ class StepController(QObject):
         self.cancel()
         self.pool.clear()
 
-    def start(self) -> None:
-        """Ask where, then export what the details panel shows."""
+    def start(self, target=None, fmt: str | None = None) -> None:
+        """Ask where, then export ``target`` (a :class:`.PrintTarget`: a row's, from the
+        list's Convert To menu), else what the details panel shows. ``fmt`` is the one
+        format Convert's save dialog offers, the one chosen in that menu; None offers each."""
         if self.busy:
             return
-        target = self.window.print_target()
+        target = target if target is not None else self.window.print_target()
         if target is None:
             return
         self.busy = True  # while its dialogs are open too: the action never runs twice at once
         try:
-            request = self._ask(target)
+            request = self._ask(target, fmt)
         finally:
             self.busy = False
         if request is not None:
@@ -111,11 +113,13 @@ class StepController(QObject):
         else:
             self.window._update_actions()
 
-    def _ask(self, target) -> dict[str, Any] | None:
-        """Where to write, from the save dialog: the export's request, or None."""
+    def _ask(self, target, fmt: str | None = None) -> dict[str, Any] | None:
+        """Where to write, from the save dialog: the export's request, or None. A STEP
+        export has no ``fmt`` to choose."""
         source, folder, configuration = target.source, target.folder, target.configuration
         stem = reading.export_stem(source.path, source.nested)
-        path = self.ask_path(os.path.join(self.last_folder or "", stem + ".step"))
+        # next to the model, its name marked as SolidSeas' conversion: "bracket_SSC.step"
+        path = self.ask_path(printing.suggested_path(source.path, folder, stem, ".step", self.last_folder))
         if not path:
             return None
         path = os.path.normpath(path)

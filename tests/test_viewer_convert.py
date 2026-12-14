@@ -9,6 +9,7 @@ window's dialogs are stood in for, so none is ever shown.
 """
 
 import os
+import sys
 import time
 
 import pytest
@@ -206,9 +207,6 @@ def test_an_acis_part_goes_to_step_through_solidseas_own_writer(tmp_path, out):
 
 
 def test_convert_refusals_write_nothing(standin, out, monkeypatch):
-    inside = printing.export_in_process(_request(FIXTURES / "x.igs"))
-    assert not inside["ok"] and inside["error"]["code"] == "output_refused"
-    assert inside["error"]["detail"]["rule"] == "source_folder"
     other = printing.export_in_process(_request(out / "x.step"))  # asked for IGES
     assert not other["ok"] and other["error"]["detail"]["rule"] == "output_extension"
     # without the backend the export's process says what to add, and writes nothing
@@ -216,7 +214,7 @@ def test_convert_refusals_write_nothing(standin, out, monkeypatch):
     missing = printing.export_in_process(_request(out / "x.igs"))
     assert not missing["ok"] and missing["error"]["code"] == "format_not_supported"
     assert missing["error"]["detail"]["rule"] == "needs_extension"
-    assert os.listdir(out) == [] and not (FIXTURES / "x.igs").exists()
+    assert os.listdir(out) == []
     assert B._requests(standin) == []
 
 
@@ -345,7 +343,7 @@ def test_convert_writes_the_part_shown(converter, standin, out):
     outcome = c.press()
     assert outcome["ok"] and outcome["file"] == c.chosen[0] and os.path.isfile(c.chosen[0])
     ((suggested, formats),) = c.asked
-    assert suggested.endswith("o02_boxA.igs") and formats == ("iges", "brep")
+    assert suggested == str(FIXTURES / "o02_boxA_SSC.igs") and formats == ("iges", "brep")
     assert c.messages and "IGES through Open CASCADE: 1 solid(s), 6 face(s)" in c.messages[-1]
     assert sorted(os.listdir(out)) == ["out.igs"]
     # a name without an extension gets the file type's, and the type chosen decides
@@ -386,3 +384,210 @@ def test_convert_keeps_to_the_opened_folder_when_the_setting_says_so(converter, 
     c.window.change_settings(references_inside_only=True)
     c.press()
     assert [r.get("outside") for r in requests] == [None, False]
+
+
+# --------------------------------------------------------------------- the list's Convert To menu
+def test_the_lists_convert_to_menu_offers_each_format_a_document_can_be_written_as():
+    """Convert To lists every format a part or an assembly can be written as, never its
+    own, each by the export that writes it, and the ones a backend that is not here would
+    write off, saying what they need. A SOLIDWORKS part is listed on Windows alone."""
+
+    def listed(content, doc_type="part", windows=True):
+        return [
+            (i.format, i.how, i.reason) for i in convertfile.menu_items(content, doc_type, windows=windows)
+        ]
+
+    occt_needed = "needs the OCCT extension"
+    solidworks_needed = "needs SOLIDWORKS and the CAD Bridge"
+    assert (
+        listed(None)
+        == listed("solidworks")
+        == [
+            ("step", "step", None),
+            ("iges", "convert", occt_needed),
+            ("brep", "convert", occt_needed),
+            ("parasolid", "parasolid", None),
+            ("stl", "print", None),
+            ("3mf", "print", None),
+        ]
+    )
+    assert [f for f, _, _ in listed(None, "assembly")] == ["step", "iges", "brep", "stl", "3mf"]
+    assert listed("stl") == [
+        ("step", "step", None),
+        ("iges", "convert", occt_needed),
+        ("brep", "convert", occt_needed),
+        ("sldprt", "convert", solidworks_needed),
+        ("3mf", "print", None),
+    ]
+    assert [f for f, _, _ in listed("stl", windows=False)] == ["step", "iges", "brep", "3mf"]
+    assert listed("step") == [
+        ("iges", "convert", occt_needed),
+        ("brep", "convert", occt_needed),
+        ("sldprt", "convert", solidworks_needed),
+        ("stl", "print", None),
+        ("3mf", "print", None),
+    ]
+    assert listed("acis")[0] == ("step", "convert", None)  # SolidSeas writes its STEP itself
+    assert listed(None, "drawing") == [] and listed("stl", None) == []
+    item = convertfile.menu_items("step", "part", windows=True)[0]
+    assert item.name == "IGES" and "Tools > Extensions" in item.unavailable
+
+
+def test_the_convert_to_menu_runs_what_the_backends_here_can(tmp_path, monkeypatch):
+    """With the OCCT backend here, IGES and BREP are on and tagged with its stage; with
+    SolidSeas' own SOLIDWORKS here, SOLIDWORKS Part is, off Windows too."""
+    import test_convert_solidworks as W
+    from solidseas import convert
+    from solidseas.convert import native, occt
+    from solidseas.swapi import batch
+    from solidseas_app.viewer import experimental
+
+    occt.forget()
+    B.install_standin_program(tmp_path, monkeypatch)
+    template = tmp_path / "Part.prtdot"
+    template.write_bytes(b"")
+    monkeypatch.setattr(batch, "_registry_restore", lambda: None)
+    found = {b.name: b for b in (native.BACKEND, occt.BACKEND, W.make(template=template))}
+    monkeypatch.setattr(convert, "_backends", lambda: dict(found))
+    try:
+        items = {i.format: i for i in convertfile.menu_items("stl", "part", windows=False)}
+        assert [f for f in items] == ["step", "iges", "brep", "sldprt", "3mf"]
+        assert all(i.unavailable is None for i in items.values())
+        assert (items["iges"].extension, items["brep"].extension) == ("occt", "occt")
+        assert items["sldprt"].extension == "cad-bridge" and items["step"].extension is None
+        assert experimental.extension_stage("occt") and experimental.extension_stage("cad-bridge")
+    finally:
+        occt.forget()
+
+
+@needs_qt
+def test_a_rows_convert_to_menu_writes_that_row_as_the_format_chosen(converter, tmp_path, out, monkeypatch):
+    """Right-click a row, Convert To: each entry opens the dialog of the export that
+    writes that format, for the row clicked, not the document the details show."""
+    import shutil
+
+    from PySide6.QtWidgets import QDialog
+
+    from solidseas_app.viewer import window as window_module
+    from solidseas_app.viewer.documents import NAME
+
+    models = tmp_path / "models"
+    models.mkdir()
+    for name in ("o02_boxA.STL", "o02_boxA.SLDPRT", "o18_drw_boxA.SLDDRW"):
+        shutil.copy(fixture_path(name), models / name)
+    (models / "broken.SLDPRT").write_bytes(b"not a SOLIDWORKS part" * 40)
+    c = converter()
+    w = c.window
+    c.open("o02_boxA.SLDPRT", folder=models)
+
+    def submenu(name: str):
+        index = w.proxy.mapFromSource(w.model.index(w.model.find(name), NAME))
+        found = [a for a in w.list_menu(index).actions() if a.text() == "Convert To"]
+        return found[0] if found else None
+
+    def texts(action) -> list[str]:
+        return [a.text() for a in action.menu().actions()]
+
+    def choose(action, text: str) -> None:
+        (entry,) = [a for a in action.menu().actions() if a.text() == text]
+        assert entry.isEnabled(), text
+        entry.trigger()
+
+    windows = [] if sys.platform != "win32" else ["SOLIDWORKS Part (needs SOLIDWORKS and the CAD Bridge)"]
+    stl = submenu("o02_boxA.STL")
+    assert texts(stl) == [
+        "STEP...",
+        "IGES (needs the OCCT extension)",
+        "BREP (needs the OCCT extension)",
+        *windows,
+        "",
+        "3MF...",
+    ]
+    assert "o02_boxA.STL in another format" in stl.toolTip()
+    iges = stl.menu().actions()[1]
+    assert not iges.isEnabled() and "OCCT backend extension" in iges.toolTip()
+    assert texts(submenu("o02_boxA.SLDPRT"))[3:] == ["Parasolid...", "", "STL...", "3MF..."]
+    assert submenu("o18_drw_boxA.SLDDRW") is None  # a drawing has no Convert To
+    broken = submenu("broken.SLDPRT")
+    assert broken is not None and not broken.isEnabled() and "cannot be converted" in broken.toolTip()
+
+    # STEP of the mesh row, though the details show the SOLIDWORKS part: Export STEP's dialog
+    steps: list[dict] = []
+    w.step.finished.connect(steps.append)
+    w.step.ask_path = lambda suggested: str(out / "box.step")
+    w.step.message = lambda icon, text: None
+    choose(stl, "STEP...")
+    _wait(c.app, lambda: steps)
+    assert steps[0]["ok"] and steps[0]["file"] == str(out / "box.step")
+    assert (out / "box.step").read_bytes().startswith(b"ISO-10303-21;")
+
+    # 3MF of it: Export for 3D Printing's dialog, showing 3MF first
+    requests: list[dict] = []
+    shown: list[str] = []
+    formats: list[str] = []
+
+    def accept(dialog):
+        formats.append(dialog.format.currentData())
+        dialog.folder.setText(str(out))
+        return QDialog.DialogCode.Accepted
+
+    def record(request, cancelled):
+        requests.append(dict(request))
+        return {"ok": False, "error": {"code": "recorded", "message": "recorded"}}
+
+    monkeypatch.setattr(window_module.ExportDialog, "exec", accept)
+    monkeypatch.setattr(window_module, "show_message", lambda _p, _i, _t, text: shown.append(text))
+    monkeypatch.setattr(printing, "export_in_process", record)
+    choose(submenu("o02_boxA.STL"), "3MF...")
+    _wait(c.app, lambda: requests and w._export_job is None)
+    assert formats == ["3mf"] and requests[0]["fmt"] == "3mf"
+    assert requests[0]["path"] == str(models / "o02_boxA.STL") and requests[0]["out_dir"] == str(out)
+
+    # Parasolid of the part: Export Parasolid's dialog, writing the part's own bodies
+    choose(submenu("o02_boxA.SLDPRT"), "Parasolid...")
+    _wait(c.app, lambda: len(shown) == 2)
+    assert shown[-1].startswith("Wrote ") and any(p.suffix.lower() == ".x_b" for p in out.iterdir())
+
+
+# --------------------------------------------------------------------- next to the model, as _SSC
+def test_a_conversion_next_to_the_model_is_a_new_file_named_ssc(tmp_path):
+    """By default a conversion goes next to its model, named with _SSC: the dialogs
+    suggest the first free name there, a file there is never replaced, and a folder a 3D
+    Print file could not go to is not suggested."""
+    import shutil
+
+    from solidseas.errors import OutputRefusedError
+    from solidseas_app.viewer import wording
+
+    models = tmp_path / "models"
+    models.mkdir()
+    shutil.copy(fixture_path("o02_boxA.SLDPRT"), models)
+    part, folder = str(models / "o02_boxA.SLDPRT"), str(models)
+    assert printing.suggested_path(part, folder, "o02_boxA", ".step", "Docs") == str(
+        models / "o02_boxA_SSC.step"
+    )
+    assert printing.export_folder_default(part, folder, "Docs") == folder
+    for _ in range(2):
+        printing.export_to_folder(part, folder, "3mf", folder, overwrite=True)
+    assert sorted(os.listdir(models)) == ["o02_boxA.SLDPRT", "o02_boxA_SSC (2).3mf", "o02_boxA_SSC.3mf"]
+    (models / "o02_boxA_SSC.step").write_bytes(b"made before")
+    assert printing.suggested_path(part, folder, "o02_boxA", ".step", "Docs") == str(
+        models / "o02_boxA_SSC (2).step"
+    )
+    assert "never replaces a file where it reads" in wording.refusal_text(
+        {"detail": {"rule": printing.BESIDE_EXISTS}}
+    )
+    try:
+        (tmp_path / "linked").symlink_to(models, target_is_directory=True)
+    except OSError:  # no right to make links here
+        return
+    linked = str(tmp_path / "linked" / "o02_boxA.SLDPRT")
+    assert printing.suggested_path(linked, str(tmp_path / "linked"), "o02_boxA", ".step", "Docs") == (
+        os.path.join("Docs", "o02_boxA_SSC.step")
+    )
+    with pytest.raises(OutputRefusedError) as refused:
+        printing.export_to_folder(linked, str(tmp_path / "linked"), "stl", str(tmp_path / "linked"))
+    assert refused.value.detail["rule"] == printing.BESIDE_FOLDER
+    assert wording.refusal_text({"detail": refused.value.detail}).startswith(
+        "SolidSeas does not write there:"
+    )

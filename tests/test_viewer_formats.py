@@ -462,17 +462,20 @@ def test_export_for_3d_printing_writes_stl_and_3mf_in_its_own_process(sample_fol
             assert data["closed"] and data["triangles"] == triangles, (name, fmt)
             assert Path(data["file"]).parent == own and os.path.getsize(data["file"]) == data["bytes"]
             assert not [p for p in os.listdir(own) if p.endswith(".part")]
-    # Never into the opened folder: the write guards refuse it.
-    refused = printing.export_in_process(
-        {
-            "path": str(sample_folder / "box.stl"),
-            "folder": str(sample_folder),
-            "fmt": "stl",
-            "out_dir": str(sample_folder),
-        }
-    )
-    assert not refused["ok"] and refused["error"]["code"] == "output_refused"
     assert _state(sample_folder) == before
+    # Into the opened folder only as a new file named with _SSC, in a copy of it here so
+    # the samples the other tests list stay as they are.
+    import shutil
+
+    copy = tmp_path / "copy"
+    shutil.copytree(sample_folder, copy)
+    kept = _state(copy)
+    beside = printing.export_in_process(
+        {"path": str(copy / "box.stl"), "folder": str(copy), "fmt": "3mf", "out_dir": str(copy)}
+    )
+    assert beside["ok"] and beside["data"]["file"] == str(copy / "box_SSC.3mf")
+    after = _state(copy)
+    assert sorted(set(after) - set(kept)) == ["box_SSC.3mf"] and all(after[k] == v for k, v in kept.items())
 
 
 def test_a_3mf_or_stl_opens_as_it_is_when_the_program_takes_its_format():

@@ -44,7 +44,7 @@ from typing import Any
 from solidseas import Root, Roots, model, open_document
 from solidseas import bom as bom_lib
 from solidseas import cli as _cli
-from solidseas.errors import InvalidArgumentError, NoPreviewError
+from solidseas.errors import InvalidArgumentError, NoPreviewError, OutputRefusedError
 from solidseas.resolve import IndexCache, resolve_references
 
 ROOT_ID = "folder"  # the root id the opened folder gets for reference resolution
@@ -460,12 +460,19 @@ def read_section_pooled(
 
 
 # --------------------------------------------------------------------------- exports
-def output_dir(out_dir: str, path: str, folder: str) -> str:
-    """The output folder, refused inside the document's folder or the opened folder."""
+def output_dir(out_dir: str, path: str, folder: str, *, near: bool = False) -> str:
+    """The output folder, refused inside the document's folder or the opened folder, but
+    with ``near``, for a conversion, which is written there as a new file named with the
+    mark (:func:`.printing.beside`), in a folder a 3D Print file could go to."""
     if not out_dir.strip():
         raise InvalidArgumentError("no output folder was given", detail={"parameter": "out_dir"})
+    from . import printing
+
     sources = [os.path.dirname(os.path.abspath(path)), os.path.abspath(folder)]
-    return _cli.check_output_dir(out_dir, sources, allow_source_dir=False)
+    allow = near and printing.beside(out_dir, path, folder)
+    if allow:
+        printing.check_beside(os.path.abspath(out_dir), folder)
+    return _cli.check_output_dir(out_dir, sources, allow_source_dir=allow)
 
 
 def export_parasolid(
@@ -480,23 +487,35 @@ def export_parasolid(
 ) -> dict[str, Any]:
     """Write the document's Parasolid bodies (``.x_b``, and ``.x_t`` with ``text``) into
     ``out_dir``: the ``parasolid_result`` data. Every output path is checked before
-    the first file is written; a refusal raises ``OutputRefusedError``. ``within``
-    and ``nested`` are as for :func:`read_document`."""
-    out = output_dir(out_dir, path, folder)
+    the first file is written; a refusal raises ``OutputRefusedError``. In the
+    document's folder or the opened one (:func:`.printing.beside`) the files are new
+    ones named with the mark, the first name none of them takes. ``within`` and
+    ``nested`` are as for :func:`read_document`."""
+    from . import printing
+
+    out = output_dir(out_dir, path, folder, near=True)
+    near = printing.beside(out, path, folder)
     with opened(path, within or folder, nested) as doc:
         res = doc.parasolid()
         stem = export_stem(path, nested)
-        written = _cli._write_parasolid(
-            res,
-            stem,
-            out,
-            [path],
-            text=text,
-            raw=False,
-            allow_source_dir=False,
-            force=overwrite,
-            source_dirs=[os.path.abspath(folder)],
-        )
+        stems = list(printing.candidate_names(stem + printing.MARK, "")) if near else [stem]
+        for i, name in enumerate(stems):
+            try:
+                written = _cli._write_parasolid(
+                    res,
+                    name,
+                    out,
+                    [path],
+                    text=text,
+                    raw=False,
+                    allow_source_dir=near,
+                    force=overwrite and not near,
+                    source_dirs=printing.read_folders(path, folder),
+                )
+                break
+            except OutputRefusedError as exc:  # next to the model: a name taken, the next one
+                if not near or (exc.detail or {}).get("rule") != "exists" or i == len(stems) - 1:
+                    raise
     return model.build_parasolid_result(len(res.bodies), written, res.problems)
 
 

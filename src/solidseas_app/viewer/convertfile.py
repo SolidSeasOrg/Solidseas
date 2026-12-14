@@ -21,15 +21,24 @@ backend, an ACIS or Alibre Design part through the STEP SolidSeas writes of it. 
 file made is written to ``.<name>.<token>.part`` beside the file the user chose (created
 new) and then given that file's name, as Export STEP's is (:func:`.stepexport.part_path`),
 so a process stopped while writing leaves no file under that name. A SOLIDWORKS part is
-always a new file: one already there is never replaced. The file must lie
-outside the opened folder and the document's own folder, as every export of the viewer
-does.
+always a new file: one already there is never replaced, and so is any file in the
+opened folder or the document's own folder (:func:`.printing.check_target`), which the
+save dialog suggests, with ``_SSC`` added to the document's name.
+
+The list's right-click menu has a Convert To submenu for a part's or an assembly's row
+(:func:`menu_items`): every format the document can be written as, each entry opening
+the save dialog of the export that writes it, File > Export STEP for STEP where that
+writes the document's format, Export Parasolid for a SOLIDWORKS part's own bodies,
+Export for 3D Printing for STL and 3MF, and Convert for the rest. An entry whose
+conversion needs what is not here (the OCCT backend extension, or SOLIDWORKS and the
+CAD Bridge on Windows) is there but off, saying what it needs.
 """
 
 import os
+import sys
+from dataclasses import dataclass
 from typing import Any
 
-from solidseas import cli as _cli
 from solidseas.errors import OutputRefusedError
 
 from . import reading, stepexport
@@ -57,6 +66,13 @@ MESH_STEP = (
     "SOLIDWORKS part needs SOLIDWORKS and the CAD Bridge"
 )
 OTHER = "SolidSeas converts {formats} files, not {name} files"
+# The list's Convert To submenu: its entries in the order it lists them, the names they
+# show, and what an entry that is off says it needs, by the backend that is not here.
+MENU = ("step", "iges", "brep", "parasolid", "sldprt", "stl", "3mf")
+MENU_NAMES = {**NAMES, "sldprt": "SOLIDWORKS Part", "parasolid": "Parasolid", "stl": "STL", "3mf": "3MF"}
+MESHES = ("stl", "3mf")  # written by Export for 3D Printing, listed after a separator
+NEEDS = {"occt": "needs the OCCT extension", "solidworks": "needs SOLIDWORKS and the CAD Bridge"}
+EXTENSION_OF = {"occt": "occt", "solidworks": "cad-bridge"}  # the extension each backend comes with
 
 
 def extensions(name: str) -> tuple[str, ...]:
@@ -120,6 +136,82 @@ def unavailable(content: str | None, doc_type: str | None) -> str | None:
     return OTHER.format(formats=convert.names(every), name=name)
 
 
+@dataclass(frozen=True)
+class MenuItem:
+    """An entry of the list's Convert To submenu. ``format`` is one of :data:`MENU`;
+    ``how`` the export that writes it: ``step`` (File > Export STEP), ``parasolid``
+    (Export Parasolid), ``print`` (Export for 3D Printing) or ``convert`` (Convert, as
+    ``format``). ``unavailable`` says in full why it cannot run here now and ``reason``
+    the same in a few words, for an entry that is off; ``extension`` names the extension
+    whose stage tags the entry (:func:`.experimental.extension_stage`), for a conversion
+    one does."""
+
+    format: str
+    how: str
+    unavailable: str | None = None
+    reason: str | None = None
+    extension: str | None = None
+
+    @property
+    def name(self) -> str:
+        return MENU_NAMES[self.format]
+
+
+def menu_items(
+    content: str | None, doc_type: str | None, *, windows: bool | None = None
+) -> tuple[MenuItem, ...]:
+    """The Convert To entries of the list's row of a document whose content is
+    ``content`` (a registry id; None for a SOLIDWORKS document) and whose type is
+    ``doc_type``: none but for a part or an assembly, never the document's own format,
+    and a SOLIDWORKS part, which only SOLIDWORKS makes, only on Windows (``windows``:
+    None for this computer) or while a route to it can run here."""
+    from solidseas import convert
+
+    from .printing import STEP_SOURCES
+
+    if doc_type not in ("part", "assembly"):
+        return ()
+    source = content or convert.SOLIDWORKS
+    windows = sys.platform == "win32" if windows is None else windows
+    found: list[MenuItem] = []
+    for name in MENU:
+        if name in MESHES:
+            if source != name:
+                found.append(MenuItem(name, "print"))
+        elif name == "parasolid":
+            if source == convert.SOLIDWORKS and doc_type == "part":
+                found.append(MenuItem(name, "parasolid"))
+        elif name == "step" and source in STEP_SOURCES:
+            found.append(MenuItem(name, "step"))
+        elif convert.TARGETS[name] != source:
+            item = _converted(source, name, windows)
+            if item is not None:
+                found.append(item)
+    return tuple(found)
+
+
+def _converted(source: str, name: str, windows: bool) -> MenuItem | None:
+    """The Convert entry for ``name`` of a document of ``source``: on while a route of the
+    conversion engine can run here, else off saying what the best route needs; None when
+    no backend converts the pair, or for a SOLIDWORKS part off Windows."""
+    from solidseas import convert
+
+    declared = convert.routes(source, convert.TARGETS[name])
+    for r in declared:
+        if r.unavailable() is None:
+            used = [EXTENSION_OF[b] for b in r.backends if b in EXTENSION_OF]
+            return MenuItem(name, "convert", extension=used[0] if used else None)
+    if not declared or (name == "sldprt" and not windows):
+        return None
+    missing = next(h.backend for h in declared[0].hops if h.backend.unavailable() is not None)
+    return MenuItem(
+        name,
+        "convert",
+        unavailable=missing.unavailable(),
+        reason=NEEDS.get(missing.name, f"needs {missing.title}"),
+    )
+
+
 def format_of_name(path: str, offered: tuple[str, ...]) -> str | None:
     """The format among ``offered`` whose extension ``path`` ends in, if any."""
     ext = os.path.splitext(path)[1].lower()
@@ -157,17 +249,13 @@ def convert_file(
     from solidseas.formats import open_model
     from solidseas.step import step_bytes
 
-    from .printing import STEP_SOURCES, _opened
+    from .printing import STEP_SOURCES, _opened, check_target
 
     fmt = convert.target_format(format)
-    read = [os.path.abspath(folder), os.path.dirname(os.path.abspath(path))]
-    if fmt == convert.SOLIDWORKS:  # a new file, always
-        overwrite = False
-        target = _cli.check_new_part(target, os.path.abspath(path), allow_source_dir=False, source_dirs=read)
-    else:
-        target = _cli.check_output_file(
-            target, [os.path.abspath(path)], allow_source_dir=False, force=overwrite, source_dirs=read
-        )
+    # a SOLIDWORKS part is a new file always, and so is any file next to the model
+    target, overwrite = check_target(
+        target, path, folder, overwrite=overwrite, part=fmt == convert.SOLIDWORKS
+    )
     ext = os.path.splitext(target)[1].lower()
     accepted = convert.EXTENSIONS[fmt]
     if ext not in accepted:

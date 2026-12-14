@@ -120,6 +120,42 @@ def test_a_large_saved_index_is_shown_a_batch_at_a_time_while_the_window_answers
         w.close()
 
 
+def test_the_progress_bar_waits_for_a_status_message_to_go(tmp_path, monkeypatch):
+    """A message the status bar shows for a while (the one after an update) is never
+    drawn over: the progress bar and Cancel of a listing, and the bar of a saved index
+    loading, wait for it to go, and the bar shows no percentage (SolidSeas-us6y)."""
+    qt = _qt()
+    from solidseas_app.viewer import savedindex
+    from solidseas_app.viewer import window as window_module
+
+    monkeypatch.setattr(window_module, "FEED_TURN_S", 0.0)
+    folder = _folder(tmp_path)
+    w = _window(tmp_path)
+    try:
+        assert not w.progress.isTextVisible()
+        w.statusBar().showMessage("SolidSeas Viewer was updated to 9.9.9.", 15000)
+        w.open_folder(folder)  # a listing
+        assert w.busy_listing and w.progress.isHidden() and w.cancel_button.isHidden()
+        w.statusBar().clearMessage()
+        assert not w.progress.isHidden() and not w.cancel_button.isHidden()
+        _wait(qt, lambda: w.listing_info is not None)
+        _wait(qt, lambda: _saved(w, folder) is not None)
+        total = 4 * window_module.FEED_BATCH
+        savedindex.save(
+            folder, w._formats(), w.settings.thumbnail_pixels, _many(w, total), read_at=time.time()
+        )
+        w.statusBar().showMessage("SolidSeas Viewer was updated to 9.9.9.", 15000)
+        w.open_folder(folder)  # a saved index, loading
+        assert w.busy_listing and w.progress.isHidden()
+        w.statusBar().clearMessage()
+        assert not w.progress.isHidden() and w.cancel_button.isHidden()
+        _wait(qt, lambda: w.listing_info is not None)
+        assert w.progress.isHidden()
+    finally:
+        w.shutdown()
+        w.close()
+
+
 def test_a_saved_index_that_breaks_while_it_is_shown_gives_way_to_reading_the_folder(tmp_path):
     import sqlite3
 

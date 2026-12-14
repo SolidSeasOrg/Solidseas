@@ -539,11 +539,16 @@ opened folder as the listing opens them (a component's file that reference
 resolution found outside it is opened within its own folder, as the
 resolution's identity reads open it, and a virtual component is read as a
 nested document of its assembly), and its exports of a document's own data
-(Parasolid, preview image, BOM) go through the CLI's write guards with the
-opened folder counted as a source folder, so they land only outside it. The one
-file the viewer writes inside the opened folder is the 3D Print file, by
-design: a new file next to the model it was made from, never over, through or
-in place of one that is there (the 3D Print button below). A component that
+(preview image, BOM) go through the CLI's write guards with the
+opened folder counted as a source folder, so they land only outside it. The
+files the viewer writes inside the opened folder are the 3D Print file and its
+conversions, by design: a new file next to the model it was made from, never
+over, through or in place of one that is there (the 3D Print button below). A
+conversion (Export STEP, Convert, Export Parasolid, Export for 3D Printing, and
+the list's Convert To) may be written in the opened folder or the model's own
+folder only as a new file named with `_SSC`, in a folder the 3D Print file's
+rules accept (`viewer.printing.check_target`, `check_beside`); elsewhere the
+CLI's write guards apply as before. A component that
 reference resolution found outside the opened folder, on a drive of this
 computer (a library folder, say), gets its print file next to its own file
 there, so 3D Print may also add that one file to such a folder; never to a

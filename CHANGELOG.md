@@ -6,6 +6,18 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a part or an assembly in the list for **Convert To**, which lists every format the file can be written as: STEP, IGES, BREP, Parasolid, a SOLIDWORKS part, STL and 3MF, never the file's own. Each entry opens the dialog of the export that writes it, for the file you clicked. An entry that needs something this computer does not have is greyed out and says what, for example "IGES (needs the OCCT extension)".
+
+### Changed
+
+- A conversion now goes next to its model by default. Export STEP, Convert, Export Parasolid, Export for 3D Printing and Convert To suggest the model's own folder, with `_SSC` added to the name so a SolidSeas conversion stands out from your own files: `bracket.SLDPRT` becomes `bracket_SSC.step`, or `bracket_SSC (2).step` when that name is taken. They used to refuse the folder you opened ("SolidSeas never writes where it reads"). In the folder you opened and the model's folder they only add files and never replace one, and they refuse a folder 3D Print would refuse (a link or junction, a cloud placeholder, a network share outside the folder you opened).
+
+### Fixed
+
+- The status bar's progress bar no longer covers a message such as "SolidSeas Viewer was updated to ...": it waits for the message to go, and no longer shows a percentage over the status text.
+
 ## [0.2.635] - 2026-12-14
 
 ### Fixed

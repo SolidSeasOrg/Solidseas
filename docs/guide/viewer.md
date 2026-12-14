@@ -15,9 +15,12 @@ To get it, see [Installing SolidSeas](installing.md). From a checkout, run
 
 The viewer never changes a file. It writes only:
 
-- the exports you ask for (Parasolid, STEP, a preview image, a BOM, and STL or
-  3MF from File > Export for 3D Printing), into a folder you pick outside the
-  one you opened;
+- the conversions you ask for (STEP, IGES, BREP, Parasolid, STL, 3MF, and a
+  SOLIDWORKS part through the CAD Bridge), by default next to the model as a new
+  file with `_SSC` added to its name, never replacing a file there, or in a
+  folder you choose (see [Converting a file](#converting-a-file));
+- a preview image or a BOM you export, into a folder you pick outside the one
+  you opened;
 - the files 3D Print sends to your slicer, each a new file next to the model it
   was made from, or in the system's temporary folder (see [3D Print](3d-print.md));
 - drawings you make, next to the part or in a folder you choose (see
@@ -268,6 +271,34 @@ as the program opens it.
 Open is offered only for a file that is there, of a 3D format SolidSeas lists,
 and never for a link or a SOLIDWORKS lock file. A component stored inside its
 assembly, or one that was not found, has it greyed with the reason.
+
+## Converting a file
+
+Right-click a part or an assembly in the list and choose **Convert To** for the
+formats it can be written as. The file's own format is not listed.
+
+| Entry | Writes | Through |
+|---|---|---|
+| STEP... | the exact faces and edges, or a mesh file's triangles as solids of planar faces | File > Export STEP (see [Exporting STEP](3d-print.md#exporting-step-for-other-cad-systems)) |
+| IGES..., BREP... | the model as IGES or BREP | File > Convert, with the OCCT backend extension |
+| Parasolid... | a SOLIDWORKS part's own bodies, as `.x_b` (and `.x_t` if you tick it) | File > Export Parasolid |
+| SOLIDWORKS Part... | a new part, made by SOLIDWORKS | File > Convert, on Windows with SOLIDWORKS and the CAD Bridge |
+| STL..., 3MF... | the mesh 3D Print makes | File > Export for 3D Printing |
+
+An entry that needs something this computer does not have is greyed out and
+says what, for example "IGES (needs the OCCT extension)"; its tooltip says how
+to add it. Drawings have no Convert To.
+
+Each entry's dialog starts in the model's own folder, with the file named after
+the model and `_SSC` added, so you can tell a SolidSeas conversion from your own
+files: `bracket.SLDPRT` becomes `bracket_SSC.step`, or `bracket_SSC (2).step`
+when that name is taken. Change the folder or the name as you like. In the
+folder you opened and the model's own folder, SolidSeas only adds files: it never
+replaces one there, and it does not write in a folder that is a link or a
+junction, a cloud placeholder, or a network share outside the folder you opened.
+Anywhere else a file of the same name is replaced only when you say so. File >
+Export STEP, File > Convert, File > Export Parasolid and File > Export for 3D
+Printing work the same way for the document shown.
 
 ## A file's history
 

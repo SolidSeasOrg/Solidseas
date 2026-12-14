@@ -136,16 +136,24 @@ def test_exports_write_only_where_asked(crafted, tmp_path):
 
 
 @pytest.mark.parametrize("where", [".", "sub"])
-def test_exports_refuse_the_opened_folder(crafted, where):
-    before = _state(crafted)
+def test_exports_into_the_opened_folder_only_add_marked_conversions(crafted, where):
+    """Export Parasolid, a conversion, adds new files named with _SSC in the opened folder,
+    the next free name each time, and changes no file there; Export Preview Image is
+    refused there."""
     part = str(crafted / "o02_boxA.SLDPRT")
     target = crafted / where
     target.mkdir(exist_ok=True)
-    with pytest.raises(OutputRefusedError):
-        reading.export_parasolid(part, str(crafted), str(target), text=False, overwrite=True)
+    before = _state(crafted)
     with pytest.raises(OutputRefusedError):
         reading.export_preview(part, str(crafted), str(target), overwrite=True)
     assert _state(crafted) == before
+    for _ in range(2):
+        reading.export_parasolid(part, str(crafted), str(target), text=False, overwrite=True)
+    after = _state(crafted)
+    added = sorted(set(after) - set(before))
+    prefix = "" if where == "." else "sub" + os.sep
+    assert added == [f"{prefix}o02_boxA_SSC (2)_Default_body1.x_b", f"{prefix}o02_boxA_SSC_Default_body1.x_b"]
+    assert all(after[k] == v for k, v in before.items())
 
 
 def _admin_share(path: Path) -> str | None:

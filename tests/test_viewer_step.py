@@ -56,10 +56,30 @@ def test_export_step_runs_in_the_export_process_and_writes_the_chosen_file(tmp_p
     assert os.listdir(tmp_path) == ["box.stp"]
 
 
+def test_next_to_the_model_export_step_writes_a_new_file_only(tmp_path):
+    """The opened folder and the model's own take a STEP as a new file, never one
+    replacing a file there, whatever the save dialog was told."""
+    import shutil
+
+    models = tmp_path / "models"
+    (models / "sub").mkdir(parents=True)
+    shutil.copy(fixture_path("o02_boxA.SLDPRT"), models / "sub" / "o02_boxA.SLDPRT")
+    request = {**_request(models / "sub" / "o02_boxA_SSC.step"), "folder": str(models)}
+    request["path"] = str(models / "sub" / "o02_boxA.SLDPRT")
+    written = printing.export_in_process(request)
+    assert written["ok"] and written["data"]["file"] == str(models / "sub" / "o02_boxA_SSC.step")
+    for again in (request, {**request, "overwrite": True}):
+        refused = printing.export_in_process(again)
+        assert not refused["ok"] and refused["error"]["detail"]["rule"] == printing.BESIDE_EXISTS
+    in_opened = printing.export_in_process({**request, "target": str(models / "box.step")})
+    assert in_opened["ok"]  # the opened folder is read too: a new file there as well
+    assert sorted(os.listdir(models)) == ["box.step", "sub"]
+    assert sorted(os.listdir(models / "sub")) == ["o02_boxA.SLDPRT", "o02_boxA_SSC.step"]
+    source = printing.export_in_process({**request, "target": request["path"]})
+    assert not source["ok"] and source["error"]["code"] == "output_refused"
+
+
 def test_export_step_refusals_write_nothing(tmp_path):
-    inside = printing.export_in_process(_request(FIXTURES / "x.step"))
-    assert not inside["ok"] and inside["error"]["code"] == "output_refused"
-    assert inside["error"]["detail"]["rule"] == "source_folder"
     other = printing.export_in_process(_request(tmp_path / "x.stl"))
     assert not other["ok"] and other["error"]["detail"]["rule"] == "output_extension"
     unstored = printing.export_in_process(
@@ -67,7 +87,6 @@ def test_export_step_refusals_write_nothing(tmp_path):
     )
     assert not unstored["ok"] and unstored["error"]["code"] == "nothing_to_export"
     assert os.listdir(tmp_path) == []
-    assert not (FIXTURES / "x.step").exists()
 
 
 def test_a_cancelled_step_export_ends_its_process_and_leaves_nothing(tmp_path):
@@ -274,7 +293,7 @@ def test_export_step_writes_the_part_shown(exporter, tmp_path):
     assert e.window.act_step.isEnabled()
     outcome = e.press()
     assert outcome["ok"] and outcome["file"] == e.chosen and os.path.isfile(e.chosen)
-    assert e.paths and e.paths[0].endswith("o11_curved.step")
+    assert e.paths == [str(FIXTURES / "o11_curved_SSC.step")]  # next to the model, marked
     # 14 faces: o11's hole and rim each written as two, cut at their seams as SOLIDWORKS does
     assert e.messages and "Exact" in e.messages[-1] and "14 faces" in e.messages[-1]
     assert sorted(os.listdir(tmp_path)) == ["out.step"]

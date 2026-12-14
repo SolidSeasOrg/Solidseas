@@ -275,6 +275,11 @@ within 0.001 mm of the true geometry and says so. A body it cannot write within
 that is never written broken: the viewer names the body and asks whether to
 write the file without it.
 
+The save dialog suggests the model's own folder and its name with `_SSC` added,
+`bracket_SSC.step`, and never replaces a file there (see
+[Converting a file](viewer.md#converting-a-file)). Right-click a file in the list
+and choose Convert To > STEP... for the same export of that file.
+
 Before you send the file, know what it holds:
 
 - every solid body of the part SOLIDWORKS shows: the bodies it hides are left

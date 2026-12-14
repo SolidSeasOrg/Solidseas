@@ -8,14 +8,14 @@ written to ``.<name>.<token>.part`` beside the file the user chose (created new)
 and then given that file's name: by a rename that refuses a file that is there, or,
 when the user's own save dialog asked to replace it, over it. A process stopped
 while writing leaves only the part file, which :func:`.printing.export_in_process`
-removes. The file must lie outside the opened folder and the document's own
-folder, as every export of the viewer does.
+removes. In the opened folder or the document's own folder, or one inside them, it
+is a new file only, never one replacing a file there (:func:`.printing.check_target`);
+the save dialog suggests the document's folder and its name with ``_SSC`` added.
 """
 
 import os
 from typing import Any
 
-from solidseas import cli as _cli
 from solidseas.errors import OutputRefusedError
 
 from . import reading
@@ -71,7 +71,11 @@ def step_of(
     roots = reading.roots_for(folder) if doc.doc_type == "assembly" else None  # finds its parts
     try:
         return step_model(
-            doc, configuration, name=stem, allow_partial=allow_partial, roots=roots,
+            doc,
+            configuration,
+            name=stem,
+            allow_partial=allow_partial,
+            roots=roots,
             allow_outside_roots=outside,
         )
     except NothingToExportError as exc:
@@ -113,16 +117,10 @@ def export_step_file(
     ``OutputRefusedError``."""
     from solidseas.step import write_step
 
-    from .printing import _opened
+    from .printing import _opened, check_target
 
-    sources = [os.path.abspath(path)]
-    target = _cli.check_output_file(
-        target,
-        sources,
-        allow_source_dir=False,
-        force=overwrite,
-        source_dirs=[os.path.abspath(folder), os.path.dirname(os.path.abspath(path))],
-    )
+    # next to the model a new file only; elsewhere one replaced only with overwrite
+    target, overwrite = check_target(target, path, folder, overwrite=overwrite)
     ext = os.path.splitext(target)[1].lower()
     if ext not in (".step", ".stp"):
         raise OutputRefusedError(

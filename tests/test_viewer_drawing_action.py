@@ -450,10 +450,10 @@ def test_the_list_offers_make_drawing_beside_3d_print_once_the_menu_opens(viewer
     opens = [opening.OPEN_TEXT, opening.show_text()]
     # As the print controller made it, until it opens.
     menu = v.list_menu(PART)
-    assert _texts(menu) == [*opens, "", f"3D Print {PART}"]
+    assert _texts(menu) == [*opens, "", f"3D Print {PART}", "Convert To"]
     added = c.fill(menu)
-    assert _texts(menu) == [*opens, "", f"3D Print {PART}", f"Make Drawing of {PART}..."]
-    assert added == [menu.actions()[-1]] and added[0].isEnabled()
+    assert _texts(menu) == [*opens, "", f"3D Print {PART}", f"Make Drawing of {PART}...", "Convert To"]
+    assert added == [menu.actions()[-2]] and added[0].isEnabled()
     assert "New Drawing wizard" in added[0].toolTip()
     assert c.fill(menu) == []  # once
     added[0].trigger()
