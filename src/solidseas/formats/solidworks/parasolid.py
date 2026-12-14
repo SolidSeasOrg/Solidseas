@@ -844,13 +844,18 @@ def _kw(v: str) -> str:
     return v.replace("^", "^^").replace(";", "^;").replace(" ", "^_").replace("\n", "^n")
 
 
-def text_header(xt: XtTransmit, *, fmt: str, key: str, file: str, guise: str = "transmit") -> str:
+def text_header(
+    xt: XtTransmit, *, fmt: str, key: str, file: str, guise: str = "transmit", fru: str | None = None
+) -> str:
     """The common text header of the XT Format Reference ("Physical Layout").
 
     PART2 SCH names the schema without the base-schema suffix, as Parasolid writes
-    it. Machine, user and date fields are written as ``unknown``."""
+    it. Machine, user and date fields are written as ``unknown``. ``fru`` names the
+    application that made the bodies (default: SolidSeas, extracting them from the
+    transmit's modeller)."""
     sch = "_".join(xt.schema.split("_")[:3])
-    fru = _kw(xt.modeller.strip(": ").replace(" ", "_"))
+    modeller = _kw(xt.modeller.strip(": ").replace(" ", "_"))
+    made = _kw(fru) if fru else "SolidSeas^_extraction^_from^_" + modeller
     lines = [
         _PRE1,
         _PRE2,
@@ -860,7 +865,7 @@ def text_header(xt: XtTransmit, *, fmt: str, key: str, file: str, guise: str = "
         "MC_ID=unknown;",
         "OS=unknown;",
         "OS_RELEASE=unknown;",
-        f"FRU=SolidSeas^_extraction^_from^_{fru};",
+        f"FRU={made};",
         "APPL=SolidSeas;",
         "SITE=;",
         "USER=unknown;",

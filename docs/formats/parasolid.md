@@ -212,6 +212,13 @@ extension, and refused (below).
   vertices the SLDPRT gives, and the tests' own STEP checker passes the files,
   `tests/test_viewer_formats_wiring.py`). A transmit with an assembly or
   instances, `o12_multibody.x_b` among them, is not written as STEP yet.
+- Written from other formats (`docs/API.md` 3.25, `model_parasolid`): the bodies
+  the STEP, ACIS, Alibre and mesh readers build in memory, written in the base
+  schema's layouts as `SCH_1300000_13006_13006` with every node type unchanged
+  from the base, one body as the root BODY and several as an ASSEMBLY of them at
+  the identity, named with `SDL/TYSA_NAME` (verified: read back node for node,
+  text and binary, `tests/test_parasolid_model_files.py`). The header's `FRU` is
+  `SolidSeas`. Whether a Parasolid kernel loads them is unknown.
 
 ## Measured
 

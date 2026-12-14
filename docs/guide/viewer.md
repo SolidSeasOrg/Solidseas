@@ -282,6 +282,7 @@ formats it can be written as. The file's own format is not listed.
 | STEP... | the exact faces and edges, or a mesh file's triangles as solids of planar faces | File > Export STEP (see [Exporting STEP](3d-print.md#exporting-step-for-other-cad-systems)) |
 | IGES..., BREP... | the model as IGES or BREP | File > Convert, with the OCCT backend extension |
 | Parasolid... | a SOLIDWORKS part's own bodies, as `.x_b` (and `.x_t` if you tick it) | File > Export Parasolid |
+| Parasolid... | a STEP, ACIS or Alibre Design part's bodies, or a mesh file's triangles as solids of planar faces, as `.x_t` (or `.x_b` if you name it so) | File > Convert, written by SolidSeas; IGES and BREP files need the OCCT backend extension |
 | SOLIDWORKS Part... | a new part, made by SOLIDWORKS | File > Convert, on Windows with SOLIDWORKS and the CAD Bridge |
 | STL..., 3MF... | the mesh 3D Print makes | File > Export for 3D Printing |
 

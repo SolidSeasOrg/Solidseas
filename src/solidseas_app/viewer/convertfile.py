@@ -1,5 +1,5 @@
-"""File > Convert's workings, without Qt: the document shown, written as STEP, IGES, BREP
-or a SOLIDWORKS part through :mod:`solidseas.convert`, run in the export's own process
+"""File > Convert's workings, without Qt: the document shown, written as STEP, IGES, BREP,
+Parasolid or a SOLIDWORKS part through :mod:`solidseas.convert`, run in the export's own process
 (:func:`.printing.export_in_process`, job ``convert``).
 
 What a document converts to comes from the conversion engine: the formats a route of its
@@ -17,7 +17,10 @@ writes of it (:func:`.stepexport.step_of`): the configuration the details panel 
 assembly's components found in the opened folder, a part of surfaces only as its
 surfaces; that STEP then takes the rest of its route. Any other file goes to the engine
 as it is, along the route :func:`solidseas.convert.route` picks: an IGES file to the OCCT
-backend, an ACIS or Alibre Design part through the STEP SolidSeas writes of it. The
+backend, an ACIS or Alibre Design part through the STEP SolidSeas writes of it. Parasolid
+is written by SolidSeas from the bodies the file's reader builds, a mesh file's triangles
+as solids and sheets of planar faces, never through STEP: a text file (``.x_t``) unless
+the name chosen ends in ``.x_b``. The
 file made is written to ``.<name>.<token>.part`` beside the file the user chose (created
 new) and then given that file's name, as Export STEP's is (:func:`.stepexport.part_path`),
 so a process stopped while writing leaves no file under that name. A SOLIDWORKS part is
@@ -29,7 +32,8 @@ The list's right-click menu has a Convert To submenu for a part's or an assembly
 (:func:`menu_items`): every format the document can be written as, each entry opening
 the save dialog of the export that writes it, File > Export STEP for STEP where that
 writes the document's format, Export Parasolid for a SOLIDWORKS part's own bodies,
-Export for 3D Printing for STL and 3MF, and Convert for the rest. An entry whose
+Export for 3D Printing for STL and 3MF, and Convert for the rest, Parasolid of a STEP,
+ACIS, Alibre Design or mesh file among them. An entry whose
 conversion needs what is not here (the OCCT backend extension, or SOLIDWORKS and the
 CAD Bridge on Windows) is there but off, saying what it needs.
 """
@@ -46,38 +50,41 @@ from . import reading, stepexport
 TITLE = "Convert"
 # The formats Convert writes, by the names solidseas.convert takes, in the order the save
 # dialog lists them, each with its file type and the extension a name without one gets.
-OFFERED = ("step", "iges", "brep", "sldprt")
-NAMES = {"iges": "IGES", "brep": "BREP", "step": "STEP", "sldprt": "SOLIDWORKS part"}
+OFFERED = ("step", "iges", "brep", "parasolid", "sldprt")
+NAMES = {
+    "iges": "IGES",
+    "brep": "BREP",
+    "step": "STEP",
+    "parasolid": "Parasolid",
+    "sldprt": "SOLIDWORKS part",
+}
 FILTERS = {
     "iges": "IGES files (*.igs *.iges)",
     "brep": "BREP files (*.brep)",
     "step": "STEP files (*.step *.stp)",
+    "parasolid": "Parasolid files (*.x_t *.x_b)",
     "sldprt": "SOLIDWORKS part files (*.sldprt)",
 }
 # The formats offered only while a route to them can run here, not merely declared.
 HERE_ONLY = ("sldprt",)
 DRAWING = (
-    "IGES, BREP, STEP and SOLIDWORKS parts hold 3D models, not drawings: convert the model the drawing "
-    "shows instead"
+    "IGES, BREP, STEP, Parasolid and SOLIDWORKS parts hold 3D models, not drawings: convert the model the "
+    "drawing shows instead"
 )
 MESH = "{name} files hold triangles, not the exact faces and edges IGES and BREP are made of"
-MESH_STEP = (
-    "File > Export STEP writes {name} files as STEP. IGES and BREP of them need the OCCT extension, and a "
-    "SOLIDWORKS part needs SOLIDWORKS and the CAD Bridge"
-)
 OTHER = "SolidSeas converts {formats} files, not {name} files"
 # The list's Convert To submenu: its entries in the order it lists them, the names they
 # show, and what an entry that is off says it needs, by the backend that is not here.
 MENU = ("step", "iges", "brep", "parasolid", "sldprt", "stl", "3mf")
-MENU_NAMES = {**NAMES, "sldprt": "SOLIDWORKS Part", "parasolid": "Parasolid", "stl": "STL", "3mf": "3MF"}
+MENU_NAMES = {**NAMES, "sldprt": "SOLIDWORKS Part", "stl": "STL", "3mf": "3MF"}
 MESHES = ("stl", "3mf")  # written by Export for 3D Printing, listed after a separator
 NEEDS = {"occt": "needs the OCCT extension", "solidworks": "needs SOLIDWORKS and the CAD Bridge"}
 EXTENSION_OF = {"occt": "occt", "solidworks": "cad-bridge"}  # the extension each backend comes with
 
 
 def extensions(name: str) -> tuple[str, ...]:
-    """The file extensions of the format ``name`` (``iges``, ``brep``, ``step`` or
-    ``sldprt``), the one a name without an extension gets first."""
+    """The file extensions of the format ``name`` (one of :data:`OFFERED`), the one a name
+    without an extension gets first."""
     from solidseas import convert
 
     return convert.EXTENSIONS[convert.target_format(name)]
@@ -131,7 +138,7 @@ def unavailable(content: str | None, doc_type: str | None) -> str | None:
     spec = registry.FORMATS.get(content or "")
     name = spec.name if spec is not None else str(content)
     if spec is not None and spec.kind == "mesh":
-        return (MESH_STEP if convert.routes(content, "step") else MESH).format(name=name)
+        return MESH.format(name=name)
     every = set().union(*(convert.sources(convert.TARGETS[f]) for f in OFFERED))
     return OTHER.format(formats=convert.names(every), name=name)
 
@@ -179,8 +186,12 @@ def menu_items(
             if source != name:
                 found.append(MenuItem(name, "print"))
         elif name == "parasolid":
-            if source == convert.SOLIDWORKS and doc_type == "part":
+            if source == convert.SOLIDWORKS and doc_type == "part":  # its own bodies, exactly
                 found.append(MenuItem(name, "parasolid"))
+            elif source != convert.TARGETS[name]:
+                item = _converted(source, name, windows)
+                if item is not None:
+                    found.append(item)
         elif name == "step" and source in STEP_SOURCES:
             found.append(MenuItem(name, "step"))
         elif convert.TARGETS[name] != source:
@@ -236,8 +247,8 @@ def convert_file(
     outside: bool = True,
 ) -> dict[str, Any]:
     """Write the document at ``path`` (opened read-only ``within`` the opened ``folder``, or
-    the nested document ``nested`` leads to) as ``format`` (``iges``, ``brep``, ``step`` or
-    ``sldprt``) to ``target``, along the route the conversion engine picks (module notes); an
+    the nested document ``nested`` leads to) as ``format`` (one of :data:`OFFERED`) to
+    ``target``, along the route the conversion engine picks (module notes); an
     assembly's component files are found as Export STEP finds them, without ``outside``
     in the opened folder alone (:func:`.stepexport.step_of`). Returns what was written,
     for the window; raises what :func:`solidseas.convert.convert_document` raises
@@ -263,6 +274,8 @@ def convert_file(
             f"{NAMES.get(format, format)} files end in {' or '.join(accepted)}, not {ext or 'nothing'}",
             detail={"rule": "output_extension"},
         )
+    # the backend is told which Parasolid to write: the part file's name does not say
+    named = ("x_b" if ext == ".x_b" else "x_t") if fmt == convert.PARASOLID else format
     part = stepexport.part_path(target, token or os.urandom(8).hex())
     nested = tuple(nested)
     stem = reading.export_stem(path, nested)
@@ -270,7 +283,7 @@ def convert_file(
     warnings: list[dict[str, str]] = []
     with _opened(path, within or folder, nested) as doc:
         source = convert.source_format(doc)
-        if source in STEP_SOURCES:  # SolidSeas' own STEP of it, as Export STEP writes it
+        if source in STEP_SOURCES and fmt != convert.PARASOLID:  # its STEP, as Export STEP writes it
             model = stepexport.step_of(
                 doc, path, folder, nested, configuration, allow_partial=allow_partial, outside=outside
             )
@@ -281,11 +294,11 @@ def convert_file(
             ][: stepexport.MAX_LISTED]
             warnings = [{"code": w.code, "message": w.message} for w in model.warnings]
             with open_model(step_bytes(model), name=stem + ".step") as step_doc:
-                result = convert.convert_document(step_doc, part, format)
+                result = convert.convert_document(step_doc, part, named)
             # and what the backend that took that STEP said of it (SOLIDWORKS' link, say)
             warnings += [{"code": w.code, "message": w.message} for w in result.warnings]
         else:
-            result = convert.convert_document(doc, part, format, allow_partial=allow_partial)
+            result = convert.convert_document(doc, part, named, allow_partial=allow_partial)
             left_out = list(result.report.get("left_out") or [])[: stepexport.MAX_LISTED]
             warnings = [{"code": w.code, "message": w.message} for w in result.warnings]
     try:

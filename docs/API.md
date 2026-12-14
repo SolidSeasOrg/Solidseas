@@ -5160,6 +5160,46 @@ def write_parasolid(model, path, format=None, *, overwrite=False) -> tuple[str, 
   hold no SOLIDWORKS export of an assembly, and these files have not been
   loaded in a Parasolid kernel.
 
+#### Parasolid of a STEP, ACIS, Alibre Design or mesh file
+
+`model_parasolid` writes the bodies the readers of those files build (3.19's
+`BODY_FILE_FORMATS` and `MESH_FILE_FORMATS`) as one transmit: a STEP, ACIS or
+Alibre part's bodies as read, and a mesh file's triangles as solids and sheets
+of planar faces, as the STEP export makes them. One body is the transmit's BODY;
+several are an ASSEMBLY placing each at the identity, each instance named with
+`SDL/TYSA_NAME`, as SOLIDWORKS writes a multi-body part. The transmit is of the
+base schema, `SCH_1300000_13006_13006`, and a size box or resolution a reader
+left unset is Parasolid's own (1000 m and 1e-8 m). The conversion engine's
+`parasolid` target (`convert --format parasolid`, `x_t` or `x_b`) uses it.
+
+```python
+from solidseas.formats import open_any
+from solidseas.parasolid import model_parasolid, write_parasolid
+
+with open_any("D:/Models/bracket.step") as doc:
+    m = model_parasolid(doc)                      # ModelParasolid
+    m.bodies, m.counts, m.warnings, m.valid
+write_parasolid(m, "D:/Out/bracket.x_t")
+```
+
+```python
+def model_parasolid(doc, *, name=None, body_types=("solid", "sheet"), allow_partial=False,
+                    max_nodes=20_000_000, max_seconds=300.0) -> ModelParasolid
+```
+
+It refuses what the STEP export refuses of the same file (an assembly, a body
+placed away from its part's origin, a body read without some faces, faceted
+items beside the bodies, a shell of triangles with no inside), with the same
+rules, unless `allow_partial` leaves such bodies out and says so
+(`parasolid_bodies_left_out`). A transmit that fails `validate()` is never
+returned (`NotRepresentableError`, rule `transmit_invalid`). A SOLIDWORKS
+document or a Parasolid file raises `UnsupportedOperationError` (rule
+`model_file`): a part's own bodies are `Document.parasolid()`'s. Checked in
+`tests/test_parasolid_model_files.py`: every file written, text and binary,
+reads back through SolidSeas' own reader node for node as the reader built its
+bodies, with their faces, names and volume. These files have not been loaded in
+a Parasolid kernel.
+
 ### 3.26 Versions: `solidseas.versions` (provisional)
 
 A file's versions and what changed between two of them. Inside a Git repository the

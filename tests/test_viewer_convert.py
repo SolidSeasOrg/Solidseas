@@ -62,14 +62,17 @@ def test_what_converts_to_what_and_why_not():
     """What Convert offers comes from the conversion engine's routes: never a document's
     own format, and STEP not for what File > Export STEP writes."""
     assert convertfile.targets(None) == convertfile.targets("solidworks") == ("iges", "brep")
-    assert convertfile.targets("parasolid") == convertfile.targets("step") == ("iges", "brep")
-    assert convertfile.targets("iges") == ("step", "brep")
-    assert convertfile.targets("occt_brep") == ("step", "iges")
+    assert convertfile.targets("parasolid") == ("iges", "brep")
+    # SolidSeas writes Parasolid of the bodies its readers build; IGES and BREP through STEP
+    assert convertfile.targets("step") == ("iges", "brep", "parasolid")
+    assert convertfile.targets("iges") == ("step", "brep", "parasolid")
+    assert convertfile.targets("occt_brep") == ("step", "iges", "parasolid")
     # SolidSeas writes STEP of an ACIS or Alibre Design part itself, and the OCCT backend the rest
-    assert convertfile.targets("acis") == convertfile.targets("alibre") == ("step", "iges", "brep")
+    assert convertfile.targets("acis") == convertfile.targets("alibre")
+    assert convertfile.targets("acis") == ("step", "iges", "brep", "parasolid")
     # a mesh file's STEP is a solid of planar faces, which Export STEP writes and IGES and
-    # BREP are made from
-    assert convertfile.targets("stl") == convertfile.targets("3mf") == ("iges", "brep")
+    # BREP are made from; its Parasolid is the same solid
+    assert convertfile.targets("stl") == convertfile.targets("3mf") == ("iges", "brep", "parasolid")
     assert convertfile.targets("inventor") == convertfile.targets("vrml") == ()
     for content in (None, "parasolid", "step", "iges", "occt_brep", "acis", "alibre", "stl", "gltf"):
         assert convertfile.unavailable(content, "part") is None
@@ -87,6 +90,8 @@ def test_what_converts_to_what_and_why_not():
     assert convertfile.format_of_name("part.step", offered) is None
     assert convertfile.format_of_name("part", offered) is None
     assert convertfile.extensions("brep") == (".brep",) and convertfile.extensions("iges")[0] == ".igs"
+    assert convertfile.extensions("parasolid") == (".x_t", ".x_b")
+    assert convertfile.format_of_name("a/box.X_B", ("iges", "parasolid")) == "parasolid"
 
 
 def test_a_solidworks_part_is_offered_only_while_solidworks_can_make_it(tmp_path, out, monkeypatch):
@@ -108,9 +113,10 @@ def test_a_solidworks_part_is_offered_only_while_solidworks_can_make_it(tmp_path
     monkeypatch.setattr(convert, "_backends", lambda: dict(found))
     assert convertfile.offered()
     assert convertfile.targets(None) == convertfile.targets("solidworks") == ("iges", "brep")
-    assert convertfile.targets("step") == convertfile.targets("parasolid") == ("iges", "brep", "sldprt")
-    assert convertfile.targets("acis") == ("step", "iges", "brep", "sldprt")
-    assert convertfile.targets("stl") == ("iges", "brep", "sldprt")  # STEP is File > Export STEP
+    assert convertfile.targets("step") == ("iges", "brep", "parasolid", "sldprt")
+    assert convertfile.targets("parasolid") == ("iges", "brep", "sldprt")
+    assert convertfile.targets("acis") == ("step", "iges", "brep", "parasolid", "sldprt")
+    assert convertfile.targets("stl") == ("iges", "brep", "parasolid", "sldprt")  # STEP: Export STEP
     assert convertfile.extensions("sldprt") == (".sldprt",)
     assert convertfile.format_of_name("a/box.SLDPRT", ("step", "sldprt")) == "sldprt"
     target = out / "box.sldprt"
@@ -167,14 +173,32 @@ def test_an_iges_file_goes_to_the_backend_as_it_is(tmp_path, standin, out):
     assert "2 group(s) of surfaces did not close" in lines[2] and "faults" in lines[3]
 
 
-def test_without_occt_or_solidworks_a_mesh_file_points_at_export_step(monkeypatch):
+def test_without_occt_or_solidworks_a_mesh_file_still_converts_to_parasolid(monkeypatch):
     from solidseas import convert
     from solidseas.convert import native
 
     monkeypatch.setattr(convert, "_backends", lambda: {native.BACKEND.name: native.BACKEND})
-    assert convertfile.targets("stl") == ()
-    assert convertfile.unavailable("stl", "part") == convertfile.MESH_STEP.format(name="STL")
+    assert convertfile.targets("stl") == ("parasolid",) and convertfile.targets("step") == ("parasolid",)
+    assert convertfile.unavailable("stl", "part") is None
     assert convertfile.unavailable("vrml", "part").startswith("VRML files hold triangles")
+
+
+def test_a_mesh_or_step_file_is_written_as_parasolid_by_solidseas(tmp_path, out):
+    """No helper is there: the native backend writes the Parasolid, in the export's process,
+    text unless the name chosen ends in .x_b, a mesh file's straight from its triangles."""
+    from solidseas.formats.solidworks.parasolid import read_file, validate
+
+    for name, target in (("o02_boxA.STL", "box.x_b"), ("o02_boxA.step", "box.x_t")):
+        result = printing.export_in_process(_request(out / target, name, "parasolid"))
+        assert result["ok"], result
+        data = result["data"]
+        assert data["backend"] == "native" and data["left_out"] == [], data
+        written = (out / target).read_bytes()
+        assert validate(read_file(written))["ok"]
+        body = written.split(b"**END_OF_HEADER", 1)[1].lstrip(b"*\r\n")
+        assert body.startswith(b"PS") == target.endswith(".x_b")
+        assert convertfile.written_lines(data)[1] == "Parasolid written by SolidSeas: 1 solid(s), 6 face(s)"
+    assert sorted(os.listdir(out)) == ["box.x_b", "box.x_t"]
 
 
 def test_a_mesh_file_goes_as_the_step_solidseas_writes_of_its_triangles(standin, out):
@@ -416,18 +440,22 @@ def test_the_lists_convert_to_menu_offers_each_format_a_document_can_be_written_
         ("step", "step", None),
         ("iges", "convert", occt_needed),
         ("brep", "convert", occt_needed),
+        ("parasolid", "convert", None),
         ("sldprt", "convert", solidworks_needed),
         ("3mf", "print", None),
     ]
-    assert [f for f, _, _ in listed("stl", windows=False)] == ["step", "iges", "brep", "3mf"]
+    assert [f for f, _, _ in listed("stl", windows=False)] == ["step", "iges", "brep", "parasolid", "3mf"]
     assert listed("step") == [
         ("iges", "convert", occt_needed),
         ("brep", "convert", occt_needed),
+        ("parasolid", "convert", None),
         ("sldprt", "convert", solidworks_needed),
         ("stl", "print", None),
         ("3mf", "print", None),
     ]
     assert listed("acis")[0] == ("step", "convert", None)  # SolidSeas writes its STEP itself
+    assert ("parasolid", "convert", occt_needed) in listed("iges")  # through the OCCT backend's STEP
+    assert "parasolid" not in [f for f, _, _ in listed("parasolid")]  # its own format
     assert listed(None, "drawing") == [] and listed("stl", None) == []
     item = convertfile.menu_items("step", "part", windows=True)[0]
     assert item.name == "IGES" and "Tools > Extensions" in item.unavailable
@@ -451,10 +479,11 @@ def test_the_convert_to_menu_runs_what_the_backends_here_can(tmp_path, monkeypat
     monkeypatch.setattr(convert, "_backends", lambda: dict(found))
     try:
         items = {i.format: i for i in convertfile.menu_items("stl", "part", windows=False)}
-        assert [f for f in items] == ["step", "iges", "brep", "sldprt", "3mf"]
+        assert [f for f in items] == ["step", "iges", "brep", "parasolid", "sldprt", "3mf"]
         assert all(i.unavailable is None for i in items.values())
         assert (items["iges"].extension, items["brep"].extension) == ("occt", "occt")
         assert items["sldprt"].extension == "cad-bridge" and items["step"].extension is None
+        assert items["parasolid"].extension is None  # SolidSeas' own
         assert experimental.extension_stage("occt") and experimental.extension_stage("cad-bridge")
     finally:
         occt.forget()
@@ -499,6 +528,7 @@ def test_a_rows_convert_to_menu_writes_that_row_as_the_format_chosen(converter, 
         "STEP...",
         "IGES (needs the OCCT extension)",
         "BREP (needs the OCCT extension)",
+        "Parasolid...",
         *windows,
         "",
         "3MF...",
@@ -547,6 +577,16 @@ def test_a_rows_convert_to_menu_writes_that_row_as_the_format_chosen(converter, 
     choose(submenu("o02_boxA.SLDPRT"), "Parasolid...")
     _wait(c.app, lambda: len(shown) == 2)
     assert shown[-1].startswith("Wrote ") and any(p.suffix.lower() == ".x_b" for p in out.iterdir())
+
+    # Parasolid of the mesh row: Convert's dialog, offering Parasolid alone, beside the model
+    c.chosen = (str(out / "mesh.x_t"), "parasolid")
+    n = len(c.outcomes)
+    choose(submenu("o02_boxA.STL"), "Parasolid...")
+    _wait(c.app, lambda: len(c.outcomes) > n)
+    assert c.asked[-1] == (str(models / "o02_boxA_SSC.x_t"), ("parasolid",))
+    sent = requests[-1]  # the export's process is stood in for above
+    assert (sent["job"], sent["format"], sent["target"]) == ("convert", "parasolid", str(out / "mesh.x_t"))
+    assert sent["path"] == str(models / "o02_boxA.STL")
 
 
 # --------------------------------------------------------------------- next to the model, as _SSC

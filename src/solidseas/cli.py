@@ -986,11 +986,12 @@ def cmd_export(args: argparse.Namespace, doc: Document) -> int:
     return _emit(args, "export_result", model.build_export_result(result), code)
 
 
-def _convert_output(out: str | None, stem: str, fmt: str) -> str:
-    """``convert``'s output path, chosen as :func:`_export_output` chooses an export's."""
+def _convert_output(out: str | None, stem: str, fmt: str, name: str | None = None) -> str:
+    """``convert``'s output path, chosen as :func:`_export_output` chooses an export's;
+    ``name`` is the format as given, ``x_t`` or ``x_b`` naming one Parasolid extension."""
     from .convert import EXTENSIONS
 
-    accepted = EXTENSIONS[fmt]
+    accepted = {"x_t": (".x_t",), "x_b": (".x_b",)}.get(name or "", EXTENSIONS[fmt])
     if out is None:
         return os.path.join(os.getcwd(), stem + accepted[0])
     if os.path.isdir(out):
@@ -1022,7 +1023,7 @@ def cmd_convert(args: argparse.Namespace, doc: Document) -> int:
         )
     else:
         out = check_output_file(
-            _convert_output(args.output, stem, fmt),
+            _convert_output(args.output, stem, fmt, args.format),
             [args.file],
             allow_source_dir=args.allow_source_dir,
             force=args.force,
@@ -4987,10 +4988,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(
         "convert",
         "write a SOLIDWORKS part or assembly, a Parasolid file, a STEP, ACIS or Alibre Design part, or "
-        "an IGES or BREP file as STEP, IGES or BREP, in millimetres, or a STEP, Parasolid or IGES file "
-        "(and what SolidSeas writes STEP of) as a SOLIDWORKS part: STEP by SolidSeas itself where it "
-        "can, IGES and BREP through the OCCT backend extension (Open CASCADE), SLDPRT through "
-        "SOLIDWORKS and the CAD Bridge on Windows",
+        "an IGES or BREP file as STEP, IGES or BREP, in millimetres, a STEP, ACIS, Alibre Design or "
+        "mesh file (and IGES or BREP through the OCCT backend extension) as Parasolid, or a STEP, "
+        "Parasolid or IGES file (and what SolidSeas writes STEP of) as a SOLIDWORKS part: STEP and "
+        "Parasolid by SolidSeas itself where it can, IGES and BREP through the OCCT backend extension "
+        "(Open CASCADE), SLDPRT through SOLIDWORKS and the CAD Bridge on Windows",
         target="file",
         models=True,
     )
@@ -4998,15 +5000,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument(
         "--format",
         required=True,
-        choices=("iges", "brep", "step", "sldprt"),
-        help="iges, brep, step or sldprt (a SOLIDWORKS part, always a new file)",
+        choices=("iges", "brep", "step", "parasolid", "x_t", "x_b", "sldprt"),
+        help="iges, brep, step, parasolid (text, or binary for a file named .x_b), x_t, x_b, or sldprt "
+        "(a SOLIDWORKS part, always a new file)",
     )
     sp.add_argument(
         "-o",
         "--output",
         default=None,
-        help="output file ending in .igs, .iges, .brep, .step, .stp or .sldprt, or a folder that exists, "
-        "for the document's name with the format's extension (default: that name in the current folder)",
+        help="output file ending in .igs, .iges, .brep, .step, .stp, .x_t, .x_b or .sldprt, or a folder "
+        "that exists, for the document's name with the format's extension (default: that name in the "
+        "current folder)",
     )
     add_write_flags(sp)
     sp = add(

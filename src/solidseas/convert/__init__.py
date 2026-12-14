@@ -8,7 +8,8 @@ The engine chooses by source and target, never by target alone:
 
 * ``native`` (:mod:`.native`): SolidSeas itself, always there. It writes STEP of a
   SOLIDWORKS part or assembly, a Parasolid file, and a part read from a STEP, ACIS SAB or
-  Alibre Design file (:mod:`solidseas.step`).
+  Alibre Design file or a mesh file (:mod:`solidseas.step`), and Parasolid of the same
+  STEP, ACIS, Alibre and mesh files (:func:`solidseas.parasolid.model_parasolid`).
 * ``occt`` (:mod:`.occt`): Open CASCADE, through the helper of the OCCT backend extension
   (``docs/EXTENSIONS.md`` section 9, ``docs/OCCT.md`` tier 1). It reads IGES and OCCT's
   BREP into a STEP model that SolidSeas' own STEP reader then reads, so these files open
@@ -53,19 +54,33 @@ from ..errors import (
 )
 
 # What ``convert`` writes, by the name a person gives it, and the registry id of each.
-TARGETS = {"iges": "iges", "brep": "occt_brep", "step": "step", "sldprt": "solidworks"}
+# ``parasolid`` is a text transmit (.x_t) unless the file is named .x_b; ``x_t`` and
+# ``x_b`` say which.
+TARGETS = {
+    "iges": "iges",
+    "brep": "occt_brep",
+    "step": "step",
+    "parasolid": "parasolid",
+    "x_t": "parasolid",
+    "x_b": "parasolid",
+    "sldprt": "solidworks",
+}
 EXTENSIONS = {
     "iges": (".igs", ".iges"),
     "occt_brep": (".brep",),
     "step": (".step", ".stp"),
+    "parasolid": (".x_t", ".x_b"),
     "solidworks": (".sldprt",),
 }
 MIME_TYPES = {
     "iges": "model/iges",
     "occt_brep": "application/octet-stream",
     "step": "model/step",
+    "parasolid": "application/octet-stream",
     "solidworks": "application/octet-stream",
 }
+PARASOLID = "parasolid"
+BINARY_PARASOLID = (".x_b", ".xmt_bin")  # the names of a Parasolid file that is binary
 
 NATIVE = "native"
 SOLIDWORKS = "solidworks"  # the registry id of SOLIDWORKS documents: as a target, a part
@@ -287,8 +302,8 @@ def unavailable(format_id: str) -> str | None:
 
 
 def target_format(name: str) -> str:
-    """The registry id ``convert`` writes for ``name`` (``iges``, ``brep``, ``step`` or
-    ``sldprt``)."""
+    """The registry id ``convert`` writes for ``name`` (``iges``, ``brep``, ``step``,
+    ``parasolid``, ``x_t``, ``x_b`` or ``sldprt``)."""
     fmt = TARGETS.get(str(name).lower()) if isinstance(name, str) else None
     if fmt is None:
         raise InvalidArgumentError(
@@ -332,7 +347,7 @@ def convert(
     within: Any = None,
     max_file_bytes: int | None = None,
 ) -> ConvertResult:
-    """Write the file ``src`` as ``format`` (``iges``, ``brep``, ``step`` or ``sldprt``) to ``out``
+    """Write the file ``src`` as ``format`` (:data:`TARGETS`) to ``out``
     (module notes): :func:`convert_document` of ``src`` opened read-only as
     ``open_any`` opens it, with ``within`` and ``max_file_bytes``."""
     from ..formats import open_any
@@ -351,8 +366,9 @@ def convert_document(
     configuration: str | None = None,
     allow_partial: bool = False,
 ) -> ConvertResult:
-    """Write the open document ``doc`` as ``format`` (``iges``, ``brep``, ``step`` or
-    ``sldprt``) to ``out`` through :func:`route`, checked before anything is read: it raises what that
+    """Write the open document ``doc`` as ``format`` (:data:`TARGETS`: a Parasolid file is
+    text unless ``x_b`` or a file named ``.x_b`` asks for binary) to ``out`` through
+    :func:`route`, checked before anything is read: it raises what that
     raises (``FormatNotSupportedError`` with rule ``needs_extension`` naming what to add,
     ``UnsupportedOperationError`` with rule ``model_file`` for a document no backend
     converts: a mesh, say, has no surfaces to write). ``configuration`` and
@@ -372,6 +388,10 @@ def convert_document(
     taken, made = _first_that_takes(
         usable, doc, stem, configuration=configuration, allow_partial=allow_partial
     )
+    if target == PARASOLID and _parasolid_text(format, out):  # the backend writes binary
+        from ..parasolid import as_text
+
+        made = replace(made, data=as_text(made.data, _product_name(stem) or "model"))
 
     def write(fh) -> int:
         fh.write(made.data)
@@ -391,6 +411,15 @@ def convert_document(
         taken.backends,
         tuple(made.warnings),
     )
+
+
+def _parasolid_text(name: str, out: str | os.PathLike) -> bool:
+    """Whether the Parasolid file ``out`` written as ``name`` is text: ``x_t``, or
+    ``parasolid`` for a file not named as a binary one."""
+    said = str(name).lower()
+    if said in ("x_t", "x_b"):
+        return said == "x_t"
+    return os.path.splitext(os.fspath(out))[1].lower() not in BINARY_PARASOLID
 
 
 def write_new_part(out: str | os.PathLike, data: bytes) -> tuple[str, int]:
@@ -459,10 +488,9 @@ def _product_name(stem: str) -> str | None:
 
 
 def target_name(format_id: str) -> str:
-    """The name a person knows ``format_id`` by: IGES, BREP, STEP, SLDPRT."""
-    return {"iges": "IGES", "occt_brep": "BREP", "step": "STEP", SOLIDWORKS: "SLDPRT"}.get(
-        format_id, format_id
-    )
+    """The name a person knows ``format_id`` by: IGES, BREP, STEP, Parasolid, SLDPRT."""
+    known = {"iges": "IGES", "occt_brep": "BREP", "step": "STEP", PARASOLID: "Parasolid"}
+    return {**known, SOLIDWORKS: "SLDPRT"}.get(format_id, format_id)
 
 
 def format_name(format_id: str) -> str:
@@ -490,6 +518,7 @@ __all__ = [
     "MIME_TYPES",
     "NATIVE",
     "ORDER",
+    "PARASOLID",
     "TARGETS",
     "SOLIDWORKS",
     "VIA",

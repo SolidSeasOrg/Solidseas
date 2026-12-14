@@ -70,16 +70,23 @@ def stand_ins(monkeypatch):
 def test_the_native_backend_declares_what_solidseas_writes_itself():
     b = convert.backend("native")
     assert b is native.BACKEND and b.unavailable() is None
-    assert native.READS == {"solidworks", *MODEL_FILE_FORMATS} and b.writes == {"step"}
-    assert b.pairs() == {(s, "step") for s in native.READS}
+    assert native.READS == {"solidworks", *MODEL_FILE_FORMATS} and b.writes == {"step", "parasolid"}
+    # Parasolid of what its readers build as bodies; a SOLIDWORKS part's own are Export Parasolid's
+    assert native.PARASOLID_READS == set(MODEL_FILE_FORMATS) - {"parasolid"}
+    parasolid = {(s, "parasolid") for s in native.PARASOLID_READS}
+    assert b.pairs() == {(s, "step") for s in native.READS} | parasolid
     # in the order of convert.ORDER
     assert list(convert.backends()) == ["native", "occt", "solidworks"]
     assert convert.ORDER == ("native", "occt", "cadquery", "solidworks")
 
 
 def test_routes_are_chosen_by_source_and_target():
-    def table(source):
-        return {t: [r.backends for r in convert.routes(source, f)] for t, f in convert.TARGETS.items()}
+    def table(source):  # x_t and x_b are Parasolid, said as text or binary
+        return {
+            t: [r.backends for r in convert.routes(source, f)]
+            for t, f in convert.TARGETS.items()
+            if t not in ("x_t", "x_b")
+        }
 
     for source in ("solidworks", "parasolid", "acis", "alibre"):
         part = {"solidworks": [], "parasolid": [("solidworks",), ("native", "solidworks")]}
@@ -87,24 +94,28 @@ def test_routes_are_chosen_by_source_and_target():
             "step": [("native",)],
             "iges": [("native", "occt")],
             "brep": [("native", "occt")],
+            "parasolid": [("native",)] if source in ("acis", "alibre") else [],
             "sldprt": part.get(source, [("native", "solidworks")]),
         }, source
     assert table("step") == {
         "step": [("native",), ("occt",)],
         "iges": [("occt",)],
         "brep": [("occt",)],
+        "parasolid": [("native",)],
         "sldprt": [("solidworks",)],
     }
     assert table("iges") == {
         "step": [("occt",)],
         "iges": [("occt",)],
         "brep": [("occt",)],
+        "parasolid": [("occt", "native")],
         "sldprt": [("solidworks",), ("occt", "solidworks")],
     }
     assert table("occt_brep") == {
         "step": [("occt",)],
         "iges": [("occt",)],
         "brep": [("occt",)],
+        "parasolid": [("occt", "native")],
         "sldprt": [("occt", "solidworks")],
     }
     for source in MESHES:  # a solid of planar faces, written by SolidSeas, then SOLIDWORKS' import of it
@@ -112,15 +123,17 @@ def test_routes_are_chosen_by_source_and_target():
             "step": [("native",)],
             "iges": [("native", "occt")],
             "brep": [("native", "occt")],
+            "parasolid": [("native",)],
             "sldprt": [("native", "solidworks")],
         }, source
-    assert table("vrml") == {"step": [], "iges": [], "brep": [], "sldprt": []}
+    assert table("vrml") == {"step": [], "iges": [], "brep": [], "parasolid": [], "sldprt": []}
     r = convert.routes("solidworks", "iges")[0]
     assert (r.source, r.target) == ("solidworks", "iges")
     assert [(h.source, h.target) for h in r.hops] == [("solidworks", "step"), ("step", "iges")]
     every = {"solidworks", "parasolid", "step", "acis", "alibre", "iges", "occt_brep", *MESHES}
     assert convert.sources("occt_brep") == convert.sources("iges") == every
     assert convert.sources("step") == every and convert.sources("stl") == set()
+    assert convert.sources("parasolid") == every - {"solidworks", "parasolid"}
     # a SOLIDWORKS part is never made a SOLIDWORKS part again through STEP
     assert convert.sources("solidworks") == every - {"solidworks"}
 

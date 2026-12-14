@@ -292,6 +292,22 @@ that needs the extension while it is not there stops before anything is
 written, with a message that names the extension and what to add
 (`format_not_supported`, rule `needs_extension`).
 
+### Parasolid of other formats
+
+`--format parasolid` writes a Parasolid file of a STEP, ACIS or Alibre Design
+part or a mesh file, with no extension: the bodies SolidSeas reads, a mesh's
+triangles as solids of planar faces. The file is text (`.x_t`) unless you name it
+`.x_b`; `--format x_t` and `--format x_b` say which outright. An IGES or BREP
+file goes through the STEP Open CASCADE writes of it, so it needs the OCCT
+backend extension. A part of several bodies is written as SOLIDWORKS writes one,
+an assembly of its bodies where they lie. A SOLIDWORKS part's own bodies are
+written by `solidseas parasolid`, which copies them as SOLIDWORKS stored them.
+
+```bash
+solidseas convert bracket.step --format parasolid -o D:\Out     # D:\Out\bracket.x_t
+solidseas convert print.stl --format x_b -o D:\Out\print.x_b
+```
+
 ### SOLIDWORKS parts
 
 `--format sldprt` writes a SOLIDWORKS part of a STEP, Parasolid or IGES file,

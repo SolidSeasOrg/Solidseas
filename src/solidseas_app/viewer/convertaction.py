@@ -1,9 +1,9 @@
 """File > Convert: the Qt side of :mod:`.convertfile`.
 
 Convert writes the part or assembly the details panel shows, or the file of another
-format it shows, as STEP, IGES, BREP or a SOLIDWORKS part through the backends the
-conversion engine picks (:mod:`solidseas.convert`: SolidSeas' own STEP writer where it
-can, the OCCT backend extension of ``docs/EXTENSIONS.md`` section 9 for IGES and BREP,
+format it shows, as STEP, IGES, BREP, Parasolid or a SOLIDWORKS part through the backends
+the conversion engine picks (:mod:`solidseas.convert`: SolidSeas' own STEP and Parasolid
+writers where they can, the OCCT backend extension of ``docs/EXTENSIONS.md`` section 9 for IGES and BREP,
 SOLIDWORKS through the CAD Bridge for a part), to a file the user picks in
 a save dialog whose file types are the formats that document converts to
 (:func:`.convertfile.targets`). It is that extension's front: the window shows the menu
@@ -32,9 +32,9 @@ from .stepaction import StepController
 TITLE = convertfile.TITLE
 TEXT = experimental.tagged("Con&vert...", experimental.extension_stage("occt"))
 TIP = (
-    "Write the model as STEP, IGES, BREP or a SOLIDWORKS part to a file you choose: STEP by SolidSeas "
-    "where it can, IGES and BREP through the OCCT backend extension (Open CASCADE), SOLIDWORKS parts "
-    "through SOLIDWORKS and the CAD Bridge"
+    "Write the model as STEP, IGES, BREP, Parasolid or a SOLIDWORKS part to a file you choose: STEP and "
+    "Parasolid by SolidSeas where it can, IGES and BREP through the OCCT backend extension (Open CASCADE), "
+    "SOLIDWORKS parts through SOLIDWORKS and the CAD Bridge"
 )
 
 

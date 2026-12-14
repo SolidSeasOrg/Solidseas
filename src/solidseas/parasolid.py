@@ -46,6 +46,9 @@ from .errors import (
 from .formats.solidworks import xt_schema as S
 from .formats.solidworks.components import IDENTITY, Placement
 from .formats.solidworks.parasolid import (
+    BODY_TYPES as BODY_TYPE_NAMES,
+)
+from .formats.solidworks.parasolid import (
     DEFAULT_MAX_TRANSMIT_BYTES,
     MAX_NODES,
     NULL_DOUBLE,
@@ -60,6 +63,19 @@ from .formats.solidworks.parasolid import (
 
 FORMATS = ("x_b", "x_t")
 DEFAULT_MAX_SECONDS = 300.0
+MADE_BY = "SolidSeas"  # the header's FRU of a transmit whose bodies SolidSeas built
+# The model files whose readers build their bodies as transmits in memory, which
+# model_parasolid writes: solidseas.step's BODY_FILE_FORMATS and MESH_FILE_FORMATS.
+MODEL_FORMATS = ("step", "acis", "alibre", "stl", "3mf", "obj", "ply", "off", "gltf", "amf")
+# Every such transmit uses the base-schema layouts, so it is written as a transmit of
+# that schema (SCH_13006, Parasolid 13.0) with the schema embedded over itself, each
+# node type unchanged from the base, as SolidSeas' STEP reader builds its bodies.
+MODELLER = ": TRANSMIT FILE created by modeller version 1300000"
+SCHEMA = "SCH_1300000_13006_13006"
+MAX_TYPES = 231
+# A body's size box and linear resolution in metres, where its reader left them unset:
+# the values the XT Format Reference gives as Parasolid's own (1000 m and 1e-8 m).
+RES_SIZE, RES_LINEAR = 1e3, 1e-8
 NAME_ATTRIBUTE = "SDL/TYSA_NAME"
 NAME_TYPE_ID = 8017
 # SDL/TYSA_NAME as SOLIDWORKS' own export defines it (o12_multibody.x_b): no actions,
@@ -72,7 +88,7 @@ BASE_SCHEMA = 13006
 # Bits of TRANSFORM.flag, as the XT Format Reference lists them.
 FLAG_TRANSLATION, FLAG_ROTATION, FLAG_REFLECTION, FLAG_GENERAL = 1, 2, 8, 16
 
-ASSEMBLY, INSTANCE, BODY, LIST, POINTER_LIS_BLOCK = 10, 11, 12, 70, 74
+ASSEMBLY, INSTANCE, BODY, FACE, LIST, POINTER_LIS_BLOCK = 10, 11, 12, 14, 70, 74
 ATT_DEF_ID, ATTRIB_DEF, ATTRIBUTE, CHAR_VALUES, TRANSFORM = 79, 80, 81, 84, 100
 VAR = S.VAR
 
@@ -140,6 +156,72 @@ class AssemblyParasolid:
                 f"format must be one of {', '.join(FORMATS)}, not {format!r}", detail={"parameter": "format"}
             )
         return self.x_b(key) if format == "x_b" else self.x_t(key)
+
+
+@dataclass(frozen=True)
+class ModelParasolid:
+    """A part read from a model file (a STEP, ACIS SAB, Alibre Design or mesh file) as one
+    Parasolid transmit, ready to write (:func:`model_parasolid`).
+
+    ``bodies`` names the bodies written, in order; ``source_format`` is the file's registry
+    id. ``counts`` has ``bodies``, ``solids``, ``sheets``, ``faces`` and ``nodes``.
+    ``report`` is the structural check of the transmit
+    (:func:`~solidseas.formats.solidworks.parasolid.validate`), which a transmit this
+    returns has passed."""
+
+    name: str
+    source_format: str
+    transmit: XtTransmit = field(repr=False)
+    bodies: tuple[str, ...]
+    warnings: tuple[ReaderWarning, ...]
+    counts: dict[str, int]
+    report: dict[str, Any] = field(repr=False)
+    seconds: float = 0.0
+
+    @property
+    def schema(self) -> str:
+        return self.transmit.schema
+
+    @property
+    def valid(self) -> bool:
+        return bool(self.report.get("ok"))
+
+    def x_b(self, key: str | None = None) -> bytes:
+        """The transmit as a binary Parasolid file (.x_b): the common text header, then
+        neutral binary. ``key`` names it in the header (default: :attr:`name`)."""
+        return binary_file(self.transmit, key or self.name)
+
+    def x_t(self, key: str | None = None) -> bytes:
+        """The transmit as a text Parasolid file (.x_t). Numbers keep 15 significant digits."""
+        return text_file(self.transmit, key or self.name)
+
+    def data(self, format: str = "x_b", key: str | None = None) -> bytes:
+        if format not in FORMATS:
+            raise InvalidArgumentError(
+                f"format must be one of {', '.join(FORMATS)}, not {format!r}", detail={"parameter": "format"}
+            )
+        return self.x_b(key) if format == "x_b" else self.x_t(key)
+
+
+def binary_file(xt: XtTransmit, key: str) -> bytes:
+    """``xt``, a transmit SolidSeas made, as a binary Parasolid file (.x_b) named ``key``
+    in its header."""
+    header = text_header(xt, fmt="binary", key=key, file=key + ".x_b", fru=MADE_BY)
+    return header.encode("ascii") + write_binary(xt)
+
+
+def text_file(xt: XtTransmit, key: str) -> bytes:
+    """``xt``, a transmit SolidSeas made, as a text Parasolid file (.x_t) named ``key``."""
+    header = text_header(xt, fmt="text", key=key, file=key + ".x_t", fru=MADE_BY)
+    return (header + write_text(xt) + "\n").encode("latin-1")
+
+
+def as_text(data: bytes, key: str) -> bytes:
+    """The binary Parasolid file ``data`` that :func:`binary_file` wrote, as a text one
+    (.x_t) named ``key``."""
+    from .formats.solidworks.parasolid import read_file
+
+    return text_file(read_file(data), key)
 
 
 # --------------------------------------------------------------------------- one transmit of many
@@ -902,8 +984,270 @@ def assembly_parasolid(
     )
 
 
+def model_parasolid(
+    doc,
+    *,
+    name: str | None = None,
+    body_types=("solid", "sheet"),
+    allow_partial: bool = False,
+    max_nodes: int = MAX_NODES,
+    max_seconds: float = DEFAULT_MAX_SECONDS,
+) -> ModelParasolid:
+    """The part ``doc`` read from a model file (:data:`MODEL_FORMATS`: a STEP, ACIS SAB or
+    Alibre Design part, or a mesh file) as one Parasolid transmit, ready for
+    :func:`write_parasolid`. Provisional (``docs/API.md`` 3.25).
+
+    The bodies are those SolidSeas' STEP export writes of the file
+    (:func:`solidseas.step.step_model`): a STEP, ACIS or Alibre part's bodies as its
+    reader built them, and a mesh file's triangles as solids and sheets of planar faces
+    (:mod:`solidseas.step.meshsolid`), so the file holds the mesh exactly. Bodies of the
+    ``body_types`` asked for are written: one body is the transmit's BODY, and several
+    are an ASSEMBLY placing each at the identity, each instance named with the system
+    attribute ``SDL/TYSA_NAME``, as SOLIDWORKS writes a multi-body part. The transmit
+    uses the base schema's layouts (:data:`SCHEMA`); a size box and resolution a reader
+    left unset are Parasolid's own (:data:`RES_SIZE`, :data:`RES_LINEAR`).
+
+    Refused as the STEP export refuses the same file: an assembly, or a STEP body placed
+    away from its part's origin (``UnsupportedOperationError``, rules ``model_assembly``
+    and ``model_placed``); a body built without some of its faces, a STEP file's
+    faceted items beside its bodies, a shell of triangles with no inside
+    (``NotRepresentableError``, rules ``faces_left_out`` and ``non_manifold``) unless
+    ``allow_partial`` leaves them out and says so; a file of no body of the types asked
+    for (``NothingToExportError``). A transmit that fails SolidSeas' own structural
+    check is not returned (``NotRepresentableError``, rule ``transmit_invalid``).
+    ``max_nodes`` bounds the transmit and ``max_seconds`` the call
+    (``SldLimitError``). Nothing is written."""
+    from .errors import UnsupportedOperationError
+
+    t0 = time.perf_counter()
+    max_seconds = _number(max_seconds, "max_seconds", 0.001)
+    if isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1:
+        raise InvalidArgumentError(
+            "max_nodes must be a whole number of at least 1", detail={"parameter": "max_nodes"}
+        )
+    if name is not None and not isinstance(name, str):
+        raise InvalidArgumentError("name is a string", detail={"parameter": "name"})
+    types = tuple(body_types) if isinstance(body_types, (tuple, list)) else ()
+    if not types or any(t not in ("solid", "sheet") for t in types):
+        raise InvalidArgumentError(
+            "body_types holds solid, sheet or both", detail={"parameter": "body_types"}
+        )
+    fmt = getattr(doc, "format", None)
+    if fmt not in MODEL_FORMATS:
+        raise UnsupportedOperationError(
+            "SolidSeas writes Parasolid of STEP, ACIS, Alibre Design and mesh files this way; a SOLIDWORKS "
+            "part's own bodies are written by Document.parasolid()",
+            detail={"rule": "model_file", "value": str(fmt)[:32]},
+        )
+    if doc.doc_type == "assembly":
+        raise UnsupportedOperationError(
+            f"the Parasolid export writes a {doc.format_name} part's bodies, and this file is an assembly",
+            detail={"rule": "model_assembly", "value": fmt},
+        )
+    stem = name or os.path.splitext(os.path.basename(getattr(doc, "name", None) or ""))[0] or "part"
+    warnings: list[ReaderWarning] = []
+    found = _model_bodies(doc, fmt, max_seconds, t0, allow_partial, warnings)
+    kept = [(label, xt) for label, xt, kind in found if kind in types]
+    if not kept:
+        kinds = sorted({kind for _l, _x, kind in found})
+        held = f" of the types asked for ({', '.join(types)}): it holds {', '.join(kinds)} bodies"
+        raise NothingToExportError(
+            "nothing to export: the file holds no body to write" + (held if kinds else ""),
+            detail={"rule": "sheets_not_asked" if kinds == ["sheet"] else "no_bodies"},
+        )
+    if sum(len(xt.nodes) for _l, xt in kept) > max_nodes:
+        raise SldLimitError(
+            f"the file's bodies hold more than {max_nodes:,} Parasolid nodes", detail={"limit": "max_nodes"}
+        )
+    if len(kept) == 1:
+        xt = _copy(kept[0][1])
+    else:
+        out = _Merged([x for _l, x in kept])
+        w = _Writer(out, (RES_SIZE, RES_LINEAR))
+        placed = [out.add(x) for _l, x in kept]
+        w.assembly(stem, index=1)
+        for (label, _x), body in zip(kept, placed, strict=True):
+            w.place(1, body, IDENTITY, label)
+        w.finish()
+        xt = out.transmit()
+    _complete(xt)
+    if len(xt.nodes) > max_nodes:
+        raise SldLimitError(
+            f"the file's transmit would hold more than {max_nodes:,} nodes", detail={"limit": "max_nodes"}
+        )
+    report = validate(xt)
+    if not report.get("ok"):
+        raise NotRepresentableError(
+            "the Parasolid of the file's bodies fails SolidSeas' own check of a transmit, so nothing was "
+            f"written: {'; '.join(str(e) for e in report.get('errors', [])[:3])}",
+            detail={"rule": "transmit_invalid"},
+        )
+    at = _pos(xt, BODY, "body_type")
+    kinds = Counter(BODY_TYPE_NAMES.get(nd.vals[at], "other") for nd in xt.nodes if nd.type == BODY)
+    counts = {
+        "bodies": len(kept),
+        "solids": kinds.get("solid", 0),
+        "sheets": kinds.get("sheet", 0),
+        "faces": sum(1 for nd in xt.nodes if nd.type == FACE),
+        "nodes": len(xt.nodes),
+    }
+    return ModelParasolid(
+        name=stem,
+        source_format=fmt,
+        transmit=xt,
+        bodies=tuple(label for label, _x in kept),
+        warnings=tuple(warnings),
+        counts=counts,
+        report=report,
+        seconds=time.perf_counter() - t0,
+    )
+
+
+def _model_bodies(doc, fmt: str, max_seconds: float, t0: float, allow_partial: bool, warnings: list):
+    """``[(name, transmit, kind)]`` of the model file ``doc``, as its reader built them or
+    as :mod:`solidseas.step.meshsolid` makes them of its triangles (:func:`model_parasolid`)."""
+    from .step import BODY_FILE_FORMATS, _reader_bodies
+
+    if fmt in BODY_FILE_FORMATS:
+        found, in_place, meshes = _reader_bodies(doc, max_seconds)
+        left_by_reader = any(w.code == "bodies_left_out" for w in doc.warnings)
+        if not found and meshes and not left_by_reader:
+            # a STEP file of triangles only
+            return _mesh_pieces(doc, max_seconds, t0, allow_partial, warnings)
+        if not in_place:
+            from .errors import UnsupportedOperationError
+
+            raise UnsupportedOperationError(
+                f"the Parasolid export writes a {doc.format_name} part's bodies where they lie in the part, "
+                "and this file places a body away from its product's origin, or more than once",
+                detail={"rule": "model_placed", "value": fmt},
+            )
+        left = [
+            f"{n or 'body'} ({k} face{'' if k == 1 else 's'} not read)"
+            for n, ref, k in found
+            if ref is None or k
+        ]
+        if left_by_reader:
+            left.append("a body the reader could not read")
+        if meshes:
+            left.append(f"{meshes} faceted or tessellated items (triangles, not faces)")
+        if left and not allow_partial:
+            raise NotRepresentableError(
+                "the file's bodies cannot be written to Parasolid without loss, so nothing was written: "
+                + "; ".join(left[:20]),
+                detail={"rule": "faces_left_out", "value": len(left)},
+            )
+        if left:
+            warnings.append(
+                ReaderWarning(
+                    "parasolid_bodies_left_out",
+                    f"{len(left)} of the file's bodies and items cannot be written to Parasolid without loss "
+                    f"and are left out whole, as asked: {'; '.join(left[:20])}",
+                )
+            )
+        out = []
+        for k, (label, ref, lost) in enumerate(found, 1):
+            if ref is None or lost:
+                continue
+            xt = ref.transmit
+            body = xt.by_index().get(1)
+            code = body.vals[_pos(xt, BODY, "body_type")] if body is not None and body.type == BODY else None
+            out.append((label or f"Body{k}", xt, BODY_TYPE_NAMES.get(code, "other")))
+        return out
+    return _mesh_pieces(doc, max_seconds, t0, allow_partial, warnings)
+
+
+def _mesh_pieces(doc, max_seconds: float, t0: float, allow_partial: bool, warnings: list):
+    """``[(name, transmit, kind)]`` of a mesh file's triangles: solids and sheets of planar
+    faces, made as the STEP export makes them."""
+    from .step import DEFAULT_MAX_FACES, FIT_TOLERANCE_M, MAX_DEVIATION_M, _clock, _limit_from
+    from .step.meshsolid import FaceLimit, mesh_bodies
+    from .tessellate.topology import TimeUp
+
+    clock = _clock(max_seconds, t0)
+    try:
+        made = mesh_bodies(
+            doc,
+            tolerance_m=FIT_TOLERANCE_M,
+            clock=clock,
+            max_faces=DEFAULT_MAX_FACES,
+            max_seconds=max(clock.left(), 1e-3),
+            max_deviation_m=MAX_DEVIATION_M,
+        )
+    except TimeUp as exc:
+        raise _limit_from(exc) from None
+    except FaceLimit:
+        raise SldLimitError(
+            f"the bodies have more than the {DEFAULT_MAX_FACES:,} faces allowed",
+            detail={"limit": "max_faces"},
+        ) from None
+    left = [
+        f"{p.name} ({p.triangles} triangle{'' if p.triangles == 1 else 's'}: {p.message})" for p in made.left
+    ]
+    if left and not allow_partial:
+        raise NotRepresentableError(
+            "the file's triangles cannot all be written to Parasolid as solids or sheets, so nothing was "
+            "written: " + "; ".join(left[:20]),
+            detail={"rule": "non_manifold", "value": len(left)},
+        )
+    warnings.extend(ReaderWarning("mesh_read", w) for w in made.warnings)
+    if left:
+        warnings.append(
+            ReaderWarning(
+                "parasolid_bodies_left_out",
+                f"{len(left)} of the file's shells cannot be written to Parasolid and are left out whole, as "
+                f"asked: {'; '.join(left[:20])}",
+            )
+        )
+    return [(p.name, p.transmit, p.kind) for p in made.written]
+
+
+def _pos(xt: XtTransmit, ntype: int, name: str) -> int:
+    return xt.field_names(ntype).index(name)
+
+
+def _copy(xt: XtTransmit) -> XtTransmit:
+    """A transmit of its own of ``xt``'s nodes, whose values :func:`_complete` may set."""
+    out = XtTransmit()
+    out.modeller, out.schema, out.base, out.max_types, out.usfld = (
+        xt.modeller,
+        xt.schema,
+        xt.base,
+        xt.max_types,
+        xt.usfld,
+    )
+    out.layouts = dict(xt.layouts)
+    out.schema_info = dict(xt.schema_info)
+    out.nodes = [Node(nd.type, nd.index, list(nd.vals), nd.count) for nd in xt.nodes]
+    return out
+
+
+def _complete(xt: XtTransmit) -> None:
+    """Make ``xt``, built of base-schema layouts, a transmit of the base schema
+    (:data:`SCHEMA`) whose bodies carry a size box and a resolution."""
+    if any(info.mode != "base" for info in xt.schema_info.values()) or xt.base not in (None, BASE_SCHEMA):
+        raise NotRepresentableError(
+            "a body's transmit does not use the base schema's layouts, so it cannot be written this way",
+            detail={"rule": "transmit_invalid"},
+        )
+    xt.modeller, xt.schema, xt.base = MODELLER, SCHEMA, BASE_SCHEMA
+    xt.max_types = xt.max_types or MAX_TYPES
+    xt.usfld = 0
+    xt._by_index = None
+    for ntype in (BODY, ASSEMBLY):
+        if ntype not in xt.layouts:
+            continue
+        names = xt.field_names(ntype)
+        for nd in xt.nodes:
+            if nd.type != ntype:
+                continue
+            for field_name, value in (("res_size", RES_SIZE), ("res_linear", RES_LINEAR)):
+                if field_name in names and nd.vals[names.index(field_name)] in (0, 0.0, NULL_DOUBLE):
+                    nd.vals[names.index(field_name)] = value
+
+
 def write_parasolid(
-    model: AssemblyParasolid, path, format: str | None = None, *, overwrite: bool = False
+    model: AssemblyParasolid | ModelParasolid, path, format: str | None = None, *, overwrite: bool = False
 ) -> tuple[str, int]:
     """Write ``model`` to the new file ``path`` as ``format`` (``x_b`` or ``x_t``; None:
     from the path's extension), under the rules every export writes by

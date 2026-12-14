@@ -4,7 +4,14 @@ added (``docs/ARCHITECTURE.md`` section 5, provisional).
 It writes STEP AP214 through :mod:`solidseas.step`: a SOLIDWORKS part or assembly, a
 Parasolid transmit file, a part read from a STEP, ACIS SAB or Alibre Design file, and the
 triangles of an STL, 3MF, OBJ, PLY, OFF, glTF or AMF file as solids and sheets of planar
-faces (:data:`solidseas.step.MODEL_FILE_FORMATS`). Needing nothing, it is always available, so
+faces (:data:`solidseas.step.MODEL_FILE_FORMATS`). It writes Parasolid of the same files
+but SOLIDWORKS documents and Parasolid files (:data:`PARASOLID_READS`), the bodies their
+readers build, through :func:`solidseas.parasolid.model_parasolid`: a binary transmit
+(``.x_b``), which :func:`solidseas.convert.convert_document` makes text for an ``.x_t``.
+A SOLIDWORKS part's own bodies are written by Export Parasolid
+(:meth:`~solidseas.formats.solidworks.Document.parasolid`), not here.
+
+Needing nothing, it is always available, so
 :func:`solidseas.convert.route` takes it first for those pairs, and as the first half of a
 route that another backend finishes (a SOLIDWORKS part to IGES: this STEP, then the OCCT
 backend's IGES of it).
@@ -30,6 +37,8 @@ MAX_LISTED = 1_000  # bodies left out, named in the report
 READS = frozenset(
     {"solidworks", "parasolid", "step", "acis", "alibre", "stl", "3mf", "obj", "ply", "off", "gltf", "amf"}
 )
+# What solidseas.parasolid.model_parasolid writes Parasolid of (its MODEL_FORMATS).
+PARASOLID_READS = READS - {"solidworks", "parasolid"}
 
 
 class NativeBackend(Backend):
@@ -38,7 +47,10 @@ class NativeBackend(Backend):
     name = "native"
     title = "SolidSeas"
     reads = READS
-    writes = frozenset({"step"})
+    writes = frozenset({"step", "parasolid"})
+
+    def pairs(self) -> frozenset[tuple[str, str]]:
+        return frozenset({(s, "step") for s in READS} | {(s, "parasolid") for s in PARASOLID_READS})
 
     def unavailable(self) -> str | None:
         return None
@@ -63,6 +75,8 @@ class NativeBackend(Backend):
         from ..step import step_bytes, step_model
 
         self._check(format_id, target)
+        if target == "parasolid":
+            return _parasolid(doc, name=name, configuration=configuration, allow_partial=allow_partial)
         model = step_model(
             doc,
             configuration,
@@ -87,6 +101,24 @@ class NativeBackend(Backend):
             return self.convert_document(doc, format_id, target, name=stem)
 
 
+def _parasolid(doc, *, name: str | None, configuration: str | None, allow_partial: bool) -> Converted:
+    """The model file ``doc``'s bodies as a binary Parasolid file (``.x_b``), and the report."""
+    from ..errors import ConfigurationNotFoundError
+    from ..parasolid import model_parasolid
+
+    if configuration is not None and configuration != doc.active_configuration:
+        raise ConfigurationNotFoundError(f"the file has no configuration named {configuration!r}")
+    m = model_parasolid(doc, name=name or None, allow_partial=allow_partial)
+    report = {
+        **{k: m.counts[k] for k in ("bodies", "solids", "sheets", "faces", "nodes")},
+        "schema": m.schema,
+        "exact": True,
+        "partial": any(w.code == "parasolid_bodies_left_out" for w in m.warnings),
+        "bodies_written": list(m.bodies)[:MAX_LISTED],
+    }
+    return Converted("parasolid", m.x_b(), report, m.warnings)
+
+
 def _report(model) -> dict[str, Any]:
     """What the STEP holds, as a backend reports it: its counts, whether it is exact, the
     largest approximation's deviation in millimetres, and the bodies left out."""
@@ -102,9 +134,7 @@ def _report(model) -> dict[str, Any]:
         "max_deviation_mm": None if dev is None else dev * 1000.0,
         "partial": model.partial,
         "left_out": [
-            {"name": b.name, "reason": b.reason, "message": b.message}
-            for b in model.bodies
-            if not b.written
+            {"name": b.name, "reason": b.reason, "message": b.message} for b in model.bodies if not b.written
         ][:MAX_LISTED],
     }
 
