@@ -223,6 +223,26 @@ def test_a_bool_or_other_non_number_where_a_number_is_expected_is_refused(value)
     )
 
 
+@pytest.mark.parametrize("unit", [[], {}, ["mm"], None, 1, True, "m"])
+def test_a_unit_that_is_not_one_of_the_names_is_refused(unit):
+    assert "unit must be mm or in" in refused(
+        plan_json(step("fillet", edges=[EDGE], radius={"value": 2, "unit": unit}))
+    )
+    profile = {"unit": unit, "segments": [{"type": "circle", "center": [5, 5], "radius": 1.5}]}
+    assert "unit must be mm or in" in refused(
+        plan_json(
+            step(
+                "sketch_extrude_boss",
+                plane=FRONT,
+                profile=profile,
+                depth=mm(1),
+                direction="normal",
+                end="blind",
+            )
+        )
+    )
+
+
 @pytest.mark.parametrize("count", [True, 3.0, "3", 1, 51, -2])
 def test_counts_are_whole_numbers_in_range(count):
     refused(plan_json(step("linear_pattern", seeds=[HOLE], direction=EDGE, spacing=mm(5), count=count)))

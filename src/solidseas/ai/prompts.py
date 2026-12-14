@@ -753,7 +753,7 @@ class _Checker:
         obj = _exact_keys(raw, {"value", "unit"}, set(), what)
         value = _number(obj["value"], f"{what}.value")
         unit = obj["unit"]
-        if unit not in LENGTH_UNITS:
+        if not isinstance(unit, str) or unit not in LENGTH_UNITS:
             raise _Invalid(f"{what}.unit must be mm or in")
         mm = value * LENGTH_UNITS[unit] * 1000.0
         if not (self.limits.min_length_mm < mm <= self.max_mm):
@@ -810,7 +810,7 @@ class _Checker:
     def profile(self, raw: Any, what: str) -> Profile:
         obj = _exact_keys(raw, {"unit", "segments"}, set(), what)
         unit = obj["unit"]
-        if unit not in LENGTH_UNITS:
+        if not isinstance(unit, str) or unit not in LENGTH_UNITS:
             raise _Invalid(f"{what}.unit must be mm or in")
         segs = obj["segments"]
         if not isinstance(segs, list) or not 1 <= len(segs) <= 64:

@@ -706,10 +706,11 @@ class AutomaticRun:
     # ----------------------------------------------------------------- driving it
     def stop(self) -> None:
         """Stop between steps: the current step finishes and is checked, and no other starts."""
-        if not self._stop.is_set():
-            self._stop.set()
-            self.journal.write("stop_requested")
+        first = not self._stop.is_set()
+        self._stop.set()
         self.cancel.cancel()
+        if first:
+            self._note("stop_requested")
 
     @property
     def stopping(self) -> bool:
@@ -725,10 +726,20 @@ class AutomaticRun:
     def _snapshot(self) -> PartSnapshot:
         return self.live.snapshot(self.session, self.document)
 
+    def _note(self, event: str, **data: Any) -> None:
+        """Write how the run ended or was stopped to the journal. A journal that cannot be
+        written (its folder is gone, the disk is full) must not keep the run from ending and
+        giving the session back; a step's own entries are written with ``journal.write``,
+        whose failure stops the run before the step."""
+        try:
+            self.journal.write(event, **data)
+        except OSError:
+            pass
+
     def _end(self, status: str, message: str) -> RunOutcome:
         done = sum(1 for r in self.records if r.status == "done")
         self.outcome = RunOutcome(status, message, done)
-        self.journal.write("run_ended", status=status, message=message, steps_done=done)
+        self._note("run_ended", status=status, message=message, steps_done=done)
         self._emit("ended", status=status, message=message, steps_done=done)
         return self.outcome
 
@@ -786,7 +797,7 @@ class AutomaticRun:
                 expected = record.after
             return self._end("done", f"All {len(steps)} steps were carried out and checked.")
         except Exception as exc:  # the bridge ended or SOLIDWORKS went away: the state is not known
-            self.journal.write("interrupted", error=f"{type(exc).__name__}: {exc}")
+            self._note("interrupted", error=f"{type(exc).__name__}: {exc}")
             return self._end(
                 "interrupted",
                 f"The run was interrupted: {exc}. The part may be partly changed; the safety copy is "
@@ -951,7 +962,7 @@ class AutomaticRun:
                     )
         except Exception as exc:
             messages.append(f"Revert was interrupted: {exc}. The safety copy is {self.start.checkpoint}.")
-            self.journal.write("revert_interrupted", error=str(exc))
+            self._note("revert_interrupted", error=str(exc))
         self._finish("reverted")
         return messages
 
@@ -963,8 +974,10 @@ class AutomaticRun:
         if self.ended:
             return
         self.ended = True
-        self.journal.write(how)
-        self.start.release()
+        try:
+            self._note(how)
+        finally:
+            self.start.release()
 
 
 __all__ = [

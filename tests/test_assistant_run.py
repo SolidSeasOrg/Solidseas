@@ -209,6 +209,26 @@ def test_stop_takes_effect_between_steps(tmp_path):
     assert "stop_requested" in [line["event"] for line in journal(tmp_path)]
 
 
+def test_a_run_whose_journal_cannot_be_written_still_ends_and_gives_the_session_back(tmp_path):
+    import shutil
+
+    live = FakeLive(block())
+    run = run_of(tmp_path, live, plan_of(live.state, FILLET, DEPTH, FINISH))
+
+    def lose_the_folder(kind, data):
+        if kind == "step_done" and os.path.isdir(tmp_path / "run"):
+            shutil.rmtree(tmp_path / "run")
+
+    run.on_event = lose_the_folder
+    outcome = run.run()
+    assert outcome.status == "interrupted" and outcome.steps_done == 1 and run.outcome is outcome
+    assert live.ops() == ["fillet"]  # no step ran without its journal entry
+    run.stop()  # raises nothing
+    assert run.start.writer.held
+    run.keep()
+    assert run.ended and not run.start.writer.held
+
+
 def test_the_run_deadline_ends_it_between_steps(tmp_path):
     live = FakeLive(block())
     now = iter([0.0, 0.0, 5.0, 5.0, 100.0, 100.0, 100.0])

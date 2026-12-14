@@ -22,6 +22,8 @@ while the project takes shape.
 - `solidseas pdm restore` and `solidseas pdm library update` no longer replace a file that was saved again while its current content was being stored as a version. They stop, say the file changed and leave it as it is; run the command again once the save is done. `pdm library update` also replaces only files the vault tracks.
 - SolidSeas Viewer checks the CAD Bridge package and SolidCraft's own program against the package list of its release before it starts either, as it already did for the other extension helpers. A package changed after it was added is refused with the same message: remove the extension and add its package again.
 - `solidseas serve` refuses a request that carries more than one `Content-Length` header unless every one of them is zero.
+- The modeling assistant ends a script and reports it as crashed when the script's process sends something that is not a message, where the script could run on with nothing shown. A very long error line from a script no longer grows the app's memory, and a plan whose unit is not text is refused as an invalid reply.
+- An Automatic run whose run folder can no longer be written (the folder was removed, the disk is full) still ends, says what happened and gives the SOLIDWORKS session back, so the run can be kept and another started.
 
 ## [0.2.636] - 2026-12-14
 

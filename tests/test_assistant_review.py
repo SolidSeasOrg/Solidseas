@@ -119,6 +119,24 @@ def test_what_a_script_prints_is_data_never_a_protocol_line():
     assert result.status == "error" and "".join(t for _k, t in out) == '{"done": true}\n{"call": 1}\n'
 
 
+@pytest.mark.parametrize("line", ["[" * 200_000, "[1, 2]", "7"], ids=["nested", "list", "number"])
+def test_a_line_that_is_not_a_message_ends_the_script_as_crashed(line):
+    # written past the script's own stdout, where the app reads the protocol
+    code = (
+        f"import sys, time\nsys.__stdout__.write({line!r} + '\\n')\n"
+        "sys.__stdout__.flush()\ntime.sleep(60)\n"
+    )
+    r = Runner()
+    result, _out = _run(r, code, timeout=30.0)
+    assert result.status == "crashed" and not r.running
+
+
+def test_a_long_error_line_is_read_in_pieces():
+    code = "import sys\nsys.__stderr__.write('x' * (9 << 20))\nsys.__stderr__.flush()\n"
+    result, _out = _run(Runner(), code)
+    assert result.ok, result
+
+
 def test_a_failing_script_shows_its_own_traceback():
     result, _out = _run(Runner(), "def f():\n    raise KeyError('nope')\nf()\n")
     assert result.status == "error"

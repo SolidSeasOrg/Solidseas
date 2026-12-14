@@ -301,7 +301,9 @@ class Runner:
             self._end(early)
 
         def read_stderr() -> None:
-            for line in proc.stderr:
+            # in pieces of at most MAX_LINE, so a script that writes no line end cannot
+            # make this process hold everything it writes
+            while line := proc.stderr.readline(MAX_LINE):
                 stderr_tail.append(line.rstrip()[:500])
                 del stderr_tail[:-20]
 
@@ -340,8 +342,11 @@ class Runner:
                         status = "memory" if msg.get("kind") == "memory" else "error"
                         message = str(msg.get("error", ""))[:20_000]
                     break
-        except (OSError, ValueError, EOFError):
-            pass  # the child ended or broke the protocol: why is decided below
+        except Exception:  # noqa: BLE001
+            # The child ended or broke the protocol, in whatever way (a line that is not a
+            # message raises more than ValueError): why is decided below, and the script is
+            # always ended and reported.
+            pass
         finally:
             timer.cancel()
         with self._lock:
