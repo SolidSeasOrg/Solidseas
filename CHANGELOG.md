@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.634] - 2026-12-14
+
 ### Added
 
 - Mesh files can be written as STEP: STL, 3MF, OBJ, PLY, OFF, glTF and GLB, and AMF files, and STEP files that hold only triangles. Each closed shell of triangles becomes a solid a CAD program can open, measure and add features to, and neighbouring triangles on one plane become one flat face, so a box is six faces, twelve edges and eight vertices however the file cut it up. A curved surface stays the flat facets it was saved as, and the solid's volume and area are the mesh's own. A shell inside another is a void of it, separate objects and separate shells are separate solids named after their objects, triangles that face the wrong way are turned to agree with their neighbours, and a mesh with holes in it is written as a surface body. A shell where three triangles share a side, or that has no inside, is never written broken: the export names it and stops, or leaves it out when asked to. File > Export STEP and File > Convert offer mesh files, and `solidseas export --format step` and `solidseas convert --format step` write them with no extension: SolidSeas writes the STEP itself, without SOLIDWORKS or Open CASCADE. With the OCCT extension on, IGES and BREP of a mesh file are written from the same STEP.
@@ -15,7 +17,6 @@ while the project takes shape.
 ### Changed
 
 - A slot is located from the same end however the part's file lists its faces, and a circular pattern's first member is chosen alike when two members' angles differ only in their last digits, so a part gets the same drawing from SOLIDWORKS, STEP or a mesh.
-
 - On Windows, a PDM library reads its records far sooner. Each check-in, snapshot and library record was read with room for the largest record allowed, 32 MiB, and Windows set that much memory aside for every read, about 10 ms a record however small it was. The first status or log of a library with 10,000 check-ins, which reads them all to build its index, spent 107 s on those reads and now spends under 1 s.
 
 ### Fixed
