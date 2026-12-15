@@ -129,13 +129,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from solidseas import __version__
+from solidseas import __version__, edition
 from solidseas.bom import TYPE_NAMES as BOM_TYPE_NAMES
 from solidseas.listing import PENDING
 from solidseas.trademarks import DISCLAIMER
 
 from . import experimental, listingpool, navigate, opening, printing, reading
-from .connectorsvc import ConnectorService
 from .convertaction import TEXT as CONVERT_TEXT
 from .convertaction import TIP as CONVERT_TIP
 from .convertaction import ConvertController
@@ -190,7 +189,7 @@ from .wording import (
 )
 from .workers import Job, listing_work, preview_image
 
-TITLE = f"SolidSeas Viewer (preview {__version__})"
+TITLE = f"{edition.product_name()} (preview {__version__})"
 READ_ONLY = "Read-only: SolidSeas never changes your files"
 _FolderRole = Qt.ItemDataRole.UserRole + 1
 _SPARE_COLUMNS = (SIZE, MODIFIED)  # what gives way, in this order, when the name gets too narrow
@@ -204,6 +203,15 @@ _HISTORY = 100  # places Back remembers
 LOOKS_WRITE_MS = 1000  # the looks file is written this long after the last change, and at close
 BACK_KEYS = "Alt+Left"
 OPEN_TITLE = "Go to file"
+NETWORK_FULL = (
+    "It contacts the network only for the modeling assistant, and then only the AI provider you set "
+    "up in AI Settings, and to ask GitHub for updates and download an update or an extension package "
+    "you install."
+)
+NETWORK_LITE = (
+    "This is the Lite edition: it never contacts the network, and it has no modeling assistant, AI "
+    "connector, Connector, extensions or update check. It is updated by installing the next version."
+)
 
 
 @dataclass
@@ -619,17 +627,25 @@ class MainWindow(QMainWindow):
         self.drawings = DrawingController(self)
         self.drawings.install(self.menuBar().actions()[0].menu(), self.settings_menu, self.toolbar)
         self._build_status()
-        # Help > Check for Updates, the daily check and the updater (.updates)
-        from .updates import UpdateController
+        # Help > Check for Updates, the daily check and the updater (.updates). SolidSeas
+        # Viewer Lite has none: it is updated by installing the next version.
+        self.updates: Any = None
+        if not edition.LITE:
+            from .updates import UpdateController
 
-        self.updates = UpdateController(self)
-        self.help_menu.insertAction(self.act_licences, self.updates.action)
-        self.help_menu.insertSeparator(self.act_licences)
+            self.updates = UpdateController(self)
+            self.help_menu.insertAction(self.act_licences, self.updates.action)
+            self.help_menu.insertSeparator(self.act_licences)
         self.where_used = WhereUsedController(self)  # indexing, the Where Used tab and the filter
         self.file_history = HistoryController(self)  # the History tab: a file's versions
         self.pdm = PdmController(self)  # the PDM menu: check-ins, changes, project check, restore
         self._build_projects()
-        self.connector = ConnectorService(self, self.store)  # Settings > Connector's local API
+        # Settings > Connector's local API; not in SolidSeas Viewer Lite
+        self.connector: Any = None
+        if not edition.LITE:
+            from .connectorsvc import ConnectorService
+
+            self.connector = ConnectorService(self, self.store)
         self.apply_settings(self.settings, save=False, initial=True)
         if self.store.reset_keys:
             self.statusBar().showMessage(
@@ -1101,7 +1117,7 @@ class MainWindow(QMainWindow):
             "Choose the AI provider and model the modeling assistant uses, store its API key and set its "
             "monthly budget",
         )
-        self.act_about = act("&About SolidSeas Viewer", SP.SP_MessageBoxInformation, self.about)
+        self.act_about = act(f"&About {edition.product_name()}", SP.SP_MessageBoxInformation, self.about)
         self.act_licences = act(
             "&Licences...",
             None,
@@ -1274,17 +1290,25 @@ class MainWindow(QMainWindow):
         show.addAction(self.act_unreadable)
         vm.addAction(self.act_lock_files)
         self.view_menu = vm
-        tm = m.addMenu("&Tools")
-        tm.addAction(self.act_assistant)
-        tm.addAction(self.act_ai_settings)
-        tm.addSeparator()
-        self.act_extensions = tm.addAction("&Extensions...")
-        self.act_extensions.setStatusTip("Choose which extensions are on, and add or remove their packages")
-        self.act_extensions.triggered.connect(lambda _on=False: self.open_settings("Extensions"))
-        self.tools_menu = tm
+        # SolidSeas Viewer Lite has no Tools menu: the assistant, its AI settings and the
+        # extensions are not in it.
+        self.tools_menu: Any = None
+        self.act_extensions: Any = None
+        if not edition.LITE:
+            tm = m.addMenu("&Tools")
+            tm.addAction(self.act_assistant)
+            tm.addAction(self.act_ai_settings)
+            tm.addSeparator()
+            self.act_extensions = tm.addAction("&Extensions...")
+            self.act_extensions.setStatusTip(
+                "Choose which extensions are on, and add or remove their packages"
+            )
+            self.act_extensions.triggered.connect(lambda _on=False: self.open_settings("Extensions"))
+            self.tools_menu = tm
         sm = m.addMenu("&Settings")
         sm.addAction(self.act_preferences)
-        sm.addAction(self.act_ai_settings)
+        if not edition.LITE:
+            sm.addAction(self.act_ai_settings)
         sm.addSeparator()
         sm.addAction(self.act_3d)
         sm.addAction(self.act_boxes)
@@ -1330,8 +1354,9 @@ class MainWindow(QMainWindow):
             tb.addAction(a)
         tb.addSeparator()
         tb.addAction(self.act_print)
-        tb.addSeparator()
-        tb.addAction(self.act_assistant)
+        if not edition.LITE:
+            tb.addSeparator()
+            tb.addAction(self.act_assistant)
         self.toolbar = tb
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -1597,7 +1622,8 @@ class MainWindow(QMainWindow):
         self.pdm.folder_opened(folder)  # the PDM menu follows the library the folder is in
         if self.projects is not None:
             self.projects.set_current(folder)  # marks the opened project in the Projects view
-        self.connector.folder_opened(folder)  # the local API, when on, follows the open folder
+        if self.connector is not None:
+            self.connector.folder_opened(folder)  # the local API, when on, follows the open folder
         self._pending_select = select
         self._folder_epoch += 1
         self._generation += 1
@@ -3177,6 +3203,8 @@ class MainWindow(QMainWindow):
     def open_assistant(self) -> Any:
         """Tools > Modeling Assistant: open the assistant's window, or bring the open one
         forward. Returns it."""
+        if edition.LITE:
+            return None  # not in SolidSeas Viewer Lite
         w = self.assistant
         if w is None:
             from ..assistant.live_sessions import default_sessions
@@ -3201,6 +3229,8 @@ class MainWindow(QMainWindow):
     def open_ai_settings(self) -> Any:
         """Settings > AI Settings: open the AI settings page, or bring the open one forward.
         Returns it. A saved change rebuilds the open assistant's provider."""
+        if edition.LITE:
+            return None  # not in SolidSeas Viewer Lite
         dialog = self.ai_dialog
         if dialog is None:
             from ..assistant.settings_dialog import AISettingsDialog
@@ -3464,6 +3494,8 @@ class MainWindow(QMainWindow):
 
     def show_extensions(self) -> None:
         """Tools > Extensions: the Extensions page (:mod:`.extensionsdialog`)."""
+        if edition.LITE:
+            return None  # not in SolidSeas Viewer Lite
         from .extensionsdialog import ExtensionsDialog
 
         dialog = ExtensionsDialog(self)
@@ -3676,18 +3708,17 @@ class MainWindow(QMainWindow):
         self._export("Export Preview Image", parasolid=False)
 
     def about(self) -> None:
+        network = NETWORK_LITE if edition.LITE else NETWORK_FULL
         QMessageBox.about(
             self,
-            "About SolidSeas Viewer",
-            f"<h3>SolidSeas Viewer</h3><p>Preview {__version__}</p>"
+            f"About {edition.product_name()}",
+            f"<h3>{edition.product_name()}</h3><p>Preview {__version__}</p>"
             f"<p><b>{READ_ONLY}.</b></p>"
             "<p>This is an early preview of the SolidSeas desktop app. It lists a folder of "
             "SOLIDWORKS parts, assemblies and drawings, and of STEP, Parasolid, STL, 3MF, OBJ, PLY, OFF, "
             "glTF, AMF, ACIS and Alibre Design files, and shows what the SolidSeas library reads "
-            "from them, without the programs that made them. It contacts the network only for the "
-            "modeling assistant, and then only the AI provider you set up in AI Settings, and to ask "
-            "GitHub for updates and download an update or an extension package you install.</p>"
-            "<p>Apache License 2.0.</p>"
+            f"from them, without the programs that made them. {network}</p>"
+            "<p>Free and open source software under the Apache License 2.0.</p>"
             f"<p>Uses Qt {qVersion()} and Qt for Python, copyright The Qt Company Ltd. and other "
             "contributors, under the GNU Lesser General Public License version 3. Help &gt; Licences "
             "shows that licence, the GNU GPL it builds on, and the licences of the other software "
@@ -3733,8 +3764,10 @@ class MainWindow(QMainWindow):
         self.where_used.stop()  # the indexer process stops between files
         self.file_history.stop()
         self.pdm.stop()  # its lookups only read: cancelled, never waited for
-        self.connector.shutdown()  # the local API's process, when it runs
-        self.updates.stop()  # a check or a download in progress
+        if self.connector is not None:
+            self.connector.shutdown()  # the local API's process, when it runs
+        if self.updates is not None:
+            self.updates.stop()  # a check or a download in progress
         self.models.close()  # its workers end; a read waiting on one gets an error at once
         self.listing_workers.close()
         pools = (
@@ -3750,7 +3783,7 @@ class MainWindow(QMainWindow):
             *self.where_used.pools,
             self.file_history.pool,
             self.pdm.pool,
-            self.updates.pool,
+            *((self.updates.pool,) if self.updates is not None else ()),
         )
         for pool in pools:
             pool.clear()

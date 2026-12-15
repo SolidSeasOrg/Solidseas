@@ -55,6 +55,17 @@
 # The service's worker processes are the executable started again, like the 3D view's. The
 # service's reference viewer page (serve --viewer) and the three.js it uses are not carried,
 # so in the executable --viewer says its files are not installed.
+#
+# With SOLIDSEAS_EDITION=lite it builds SolidSeas Viewer Lite instead (docs/LITE.md):
+# SolidSeasViewerLite.exe, the one-folder build only, with the parts LITE_LEFT_OUT names left
+# out of it altogether (the modeling assistant and the AI connector, the Connector's local API
+# and MCP server, the chat server and the Gridfinity tunnel, the Extensions page and package
+# downloads, the update check and the updater) and Python's TLS, HTTP and mail clients with
+# them. solidseas.cli stays, for the output guards the viewer's exports share with it, but
+# without the REST service and MCP connector its serve and mcp commands would start, and the
+# executable's --cli refuses to run it (solidseas_app.__main__). It carries a file solidseas/EDITION with the
+# word "lite", which solidseas.edition reads. The build stops when a left-out module, or
+# OpenSSL's TLS library, would still be carried, so what Lite leaves out is checked on every build.
 
 import importlib.metadata
 import importlib.util
@@ -76,6 +87,45 @@ from PyInstaller.utils.win32.versioninfo import (
 ROOT = os.path.dirname(SPECPATH)  # noqa: F821 (SPECPATH is set by PyInstaller)
 # One folder (dist/SolidSeasViewer/) rather than one file (dist/SolidSeasViewer.exe): see above.
 ONE_FOLDER = os.environ.get("SOLIDSEAS_ONE_FOLDER", "").strip().lower() in ("1", "true", "yes")
+# SolidSeas Viewer Lite (see above), which is built as one folder only.
+LITE = os.environ.get("SOLIDSEAS_EDITION", "").strip().lower() == "lite"
+if LITE and not ONE_FOLDER:
+    raise SystemExit("Not built: SolidSeas Viewer Lite is built as one folder only (SOLIDSEAS_ONE_FOLDER=1)")
+NAME = "SolidSeasViewerLite" if LITE else "SolidSeasViewer"
+PRODUCT = "SolidSeas Viewer Lite" if LITE else "SolidSeas Viewer"
+# What SolidSeas Viewer Lite leaves out: these packages and modules, and everything below them.
+LITE_LEFT_OUT = [
+    "solidseas_app.assistant",  # the modeling assistant, its script runner and the chat server
+    "solidseas_app.gridfinity",  # Gridfinity bins and the Tracefinity SSH tunnel
+    "solidseas_app.online",  # the one way the app reaches the internet for its own software
+    "solidseas_app.update",  # the updater
+    "solidseas_app.setpolicy",  # the machine policy's writer: Lite's policy is fixed
+    "solidseas_app.viewer.updates",  # Help > Check for Updates and the daily check
+    "solidseas_app.viewer.connectorsvc",  # Settings > Connector's local API
+    "solidseas_app.viewer.connectorpage",
+    "solidseas_app.viewer.extensionsdialog",  # the Extensions page
+    "solidseas_app.extensions.download",  # extension packages from GitHub
+    "solidseas_app.extensions.solidcraft",
+    "solidseas_app.extensions.video_helper",
+    "solidseas_app.extensions.occt_helper",
+    "solidseas.ai",  # the AI connector and every provider
+    "solidseas.serve",  # the REST service
+    "solidseas.mcpwire",  # the MCP connector
+    "solidseas.swapi.live",  # the facade the assistant's scripts use
+    # Python's network clients and TLS
+    "ssl",
+    "_ssl",
+    "truststore",
+    "http.client",
+    "http.server",
+    "urllib.request",
+    "socketserver",
+    "smtplib",
+    "ftplib",
+    "imaplib",
+    "poplib",
+    "xmlrpc",
+]
 # Where the one-folder build keeps everything but the executable, beside it. Inside the program
 # this folder is sys._MEIPASS, as the unpacked folder is for the one-file build, so Help >
 # Licences finds licenses/ in either.
@@ -154,7 +204,8 @@ a = Analysis(  # noqa: F821
     binaries=[],
     # The packages this build accepts, written by scripts\build-extensions.ps1 just before;
     # without it the viewer accepts none (docs/EXTENSIONS.md section 8).
-    datas=[(p, "solidseas_app/extensions") for p in [ACCEPTED] if os.path.isfile(p)],
+    # SolidSeas Viewer Lite accepts none.
+    datas=[(p, "solidseas_app/extensions") for p in [ACCEPTED] if os.path.isfile(p) and not LITE],
     hiddenimports=[
         "step_support",
         "pdf_reader",
@@ -166,16 +217,17 @@ a = Analysis(  # noqa: F821
         # The listing workers' jobs, which listingpool names only as a string.
         "solidseas_app.viewer.listingjobs",
         # The modeling assistant and the AI connector, imported when the assistant opens.
-        *collect_submodules("solidseas_app.assistant"),
-        *collect_submodules("solidseas.ai"),
+        *([] if LITE else collect_submodules("solidseas_app.assistant")),
+        *([] if LITE else collect_submodules("solidseas.ai")),
         "solidseas.policy",
+        "solidseas.edition",
         "solidseas.helpers",
         # Extensions: the page, the packages and Save Animation, imported when first wanted.
         "solidseas_app.extensions",
-        "solidseas_app.viewer.extensionsdialog",
+        *([] if LITE else ["solidseas_app.viewer.extensionsdialog"]),
         "solidseas_app.viewer.animation",
         "solidseas_app.viewer.animationaction",
-        "solidseas.swapi.live",
+        *([] if LITE else ["solidseas.swapi.live"]),
         # Drawings: the viewer's modules imported when first wanted, the drawing process and
         # the Email PDF process, and the library, whose pipeline imports its stages by name.
         "solidseas_app.viewer.drawingaction",
@@ -187,30 +239,48 @@ a = Analysis(  # noqa: F821
         "solidseas_app.viewer.mail",
         "solidseas_app.viewer.mailproc",
         *collect_submodules("solidseas.drawing"),
-        # --cli: the command line, the local API Settings > Connector starts with it, and the
-        # MCP connector an AI app starts with it.
-        "solidseas.cli",
-        *collect_submodules("solidseas.serve"),
-        "solidseas.mcpwire",
-        "solidseas_app.viewer.connectorpage",
         # Help > Licences, imported when first opened.
         "solidseas_app.viewer.licences",
         # The command line, the REST service and the MCP connector, which the executable runs
         # with --cli (the Connector page starts --cli serve, and MCP apps start --cli mcp).
         # The viewer reaches them today only through imports inside functions; naming them
-        # keeps them in the build when that changes.
-        "solidseas.cli",
-        "solidseas.mcpwire",
-        *collect_submodules("solidseas.serve"),
-        *collect_submodules("solidseas.catalog"),
-        "ssl",
-        *(["truststore"] if importlib.util.find_spec("truststore") else []),
+        # keeps them in the build when that changes. Not in SolidSeas Viewer Lite.
+        *(
+            []
+            if LITE
+            else [
+                "solidseas.cli",
+                "solidseas.mcpwire",
+                "solidseas_app.viewer.connectorpage",
+                *collect_submodules("solidseas.serve"),
+                *collect_submodules("solidseas.catalog"),
+                "ssl",
+                *(["truststore"] if importlib.util.find_spec("truststore") else []),
+            ]
+        ),
     ],
-    excludes=EXCLUDES,
+    excludes=EXCLUDES + (LITE_LEFT_OUT if LITE else []),
     noarchive=False,
 )
 a.binaries = [b for b in a.binaries if wanted(b[0])]
 a.datas = [d for d in a.datas if wanted(d[0])]
+
+if LITE:
+    # What Lite leaves out must not be carried, whatever imports what: the build stops.
+    def _left_out(name: str) -> bool:
+        return any(name == m or name.startswith(m + ".") for m in LITE_LEFT_OUT)
+
+    kept = sorted(name for name, *_ in a.pure if _left_out(name))
+    if kept:
+        raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(kept)}")
+    tls = sorted(b[0] for b in a.binaries if re.match(r"(libssl|_ssl\.)", os.path.basename(b[0]).lower()))
+    if tls:
+        raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(tls)}")
+    # The marker solidseas.edition reads: this program is SolidSeas Viewer Lite.
+    MARKER = os.path.join(workpath, "EDITION")  # noqa: F821
+    with open(MARKER, "w", encoding="ascii", newline="\n") as fh:
+        fh.write("lite\n")
+    a.datas += [("solidseas/EDITION", MARKER, "DATA")]
 
 # Licences (THIRD_PARTY_NOTICES.txt). The executable carries, in licenses\ inside it (the
 # one-folder build in _internal\licenses beside it), which Help > Licences shows: SolidSeas'
@@ -301,8 +371,8 @@ qt_version = importlib.metadata.version("PySide6_Essentials")
 built_with = f"built with Python {sys.version.split()[0]} and PySide6-Essentials {qt_version}"
 if ONE_FOLDER:
     BUNDLED_INTRO = (
-        f"The libraries of SolidSeasViewer.exe {'.'.join(VERSION)}, the one-folder build,\n{built_with}.\n"
-        f"They are ordinary files in the {CONTENTS} folder beside SolidSeasViewer.exe, at the paths\n"
+        f"The libraries of {NAME}.exe {'.'.join(VERSION)}, the one-folder build,\n{built_with}.\n"
+        f"They are ordinary files in the {CONTENTS} folder beside {NAME}.exe, at the paths\n"
         "below (relative to that folder), and the program loads them from there each time it starts.\n"
         "The LGPL libraries may be replaced there with another build of the same version;\n"
         "THIRD_PARTY_NOTICES.txt says how.\n"
@@ -349,11 +419,11 @@ version_info = VSVersionInfo(
                 StringTable(
                     "040904B0",
                     [
-                        StringStruct("ProductName", "SolidSeas Viewer (preview)"),
-                        StringStruct("FileDescription", "SolidSeas Viewer, a read-only preview"),
+                        StringStruct("ProductName", f"{PRODUCT} (preview)"),
+                        StringStruct("FileDescription", f"{PRODUCT}, a read-only preview"),
                         StringStruct("FileVersion", dotted),
                         StringStruct("ProductVersion", dotted),
-                        StringStruct("OriginalFilename", "SolidSeasViewer.exe"),
+                        StringStruct("OriginalFilename", f"{NAME}.exe"),
                         StringStruct("LegalCopyright", "Apache License 2.0"),
                     ],
                 )
@@ -366,7 +436,7 @@ version_info = VSVersionInfo(
 # The executable is the same in both builds: the one-file build packs the libraries and data
 # into it, and the one-folder build leaves them out of it for COLLECT to put beside it.
 EXE_OPTIONS = dict(
-    name="SolidSeasViewer",
+    name=NAME,
     console=False,
     debug=False,
     strip=False,
@@ -389,7 +459,7 @@ if ONE_FOLDER:
         a.datas,
         strip=False,
         upx=False,
-        name="SolidSeasViewer",
+        name=NAME,
     )
 else:
     exe = EXE(  # noqa: F821

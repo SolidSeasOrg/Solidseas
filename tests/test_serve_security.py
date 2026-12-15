@@ -1971,7 +1971,12 @@ def test_only_the_service_module_touches_the_network():
         code = _code_only(p.read_text(encoding="utf-8"))
         if any(re.search(rx, code) for rx in _NETWORK):
             hits.add(p.relative_to(package).as_posix())
-    assert hits == {"serve/server.py"}
+    # edition.py imports socket only to name the families SolidSeas Viewer Lite refuses
+    # (AF_INET, AF_INET6) in its audit hook; it opens nothing and calls nothing of socket's.
+    assert hits == {"serve/server.py", "edition.py"}
+    edition = _code_only((package / "edition.py").read_text(encoding="utf-8"))
+    assert not re.search(r"\bsocket\.\w+\(", edition), "edition.py calls into socket"
+    assert 'getattr(socket, "AF_INET", None)' in edition and 'getattr(socket, "AF_INET6", None)' in edition
 
 
 # --------------------------------------------------------------------------- shutdown

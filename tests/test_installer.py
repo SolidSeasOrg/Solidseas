@@ -245,25 +245,50 @@ def test_build_viewer_passes_one_folder_to_the_spec():
 # -- the Inno Setup script ------------------------------------------------------------------
 
 
-def iss_sections() -> dict[str, list[str]]:
+def iss_sections(*, lite: bool = False) -> dict[str, list[str]]:
+    """The script's sections as ISPP leaves them for one edition: the lines of the
+    ``#ifdef``/``#ifndef`` branches not taken are dropped, and so are the directives
+    themselves; ``{#Name}`` is replaced by each ``#define Name "text"`` it meets."""
+    defined = {"Lite"} if lite else set()
+    values: dict[str, str] = {}
     sections: dict[str, list[str]] = {}
     current = ""
+    stack: list[bool] = []  # whether each open branch is taken
     for raw in ISS.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith(";"):
             continue
+        cond = re.fullmatch(r"#(ifdef|ifndef)\s+(\w+)", line)
+        if cond:
+            taken = (cond.group(2) in defined) == (cond.group(1) == "ifdef")
+            stack.append(taken and all(stack))
+            continue
+        if line == "#else":
+            outer = all(stack[:-1])
+            stack[-1] = outer and not stack[-1]
+            continue
+        if line == "#endif":
+            stack.pop()
+            continue
+        if not all(stack):
+            continue
+        define = re.fullmatch(r'#define\s+(\w+)\s+"([^"]*)"', line)
+        if define:
+            values[define.group(1)] = define.group(2)
+        line = re.sub(r"\{#(AppDir|SetupName)\}", lambda m: values.get(m.group(1), m.group(0)), line)
         heading = re.fullmatch(r"\[(\w+)\]", line)
         if heading:
             current = heading.group(1)
             sections.setdefault(current, [])
         else:
             sections.setdefault(current, []).append(line)
+    assert not stack, "an #ifdef without its #endif"
     return sections
 
 
-def iss_setup() -> dict[str, str]:
+def iss_setup(*, lite: bool = False) -> dict[str, str]:
     setup = {}
-    for line in iss_sections()["Setup"]:
+    for line in iss_sections(lite=lite)["Setup"]:
         if line.startswith("#"):
             continue
         key, _, value = line.partition("=")
@@ -296,7 +321,8 @@ def test_the_installer_has_the_required_setup_keys():
         assert setup.get(key) == value, key
     text = ISS.read_text(encoding="utf-8")
     assert '#define AppName "SolidSeas Viewer"' in text
-    assert '#define AppExe "SolidSeasViewer.exe"' in text
+    assert '#define AppProcess "SolidSeasViewer"' in text
+    assert '#define AppExe AppProcess + ".exe"' in text
     assert "SetupIconFile={#IconFile}" in text
     assert (ROOT / "LICENSE").is_file()
 
@@ -308,7 +334,11 @@ def test_the_installer_needs_no_administrator_and_keeps_user_data():
     # one [Code] section only closes the viewer it installed (see the test below).
     for section in ("Registry", "UninstallDelete", "UninstallRun", "Dirs", "INI"):
         assert section not in sections, f"[{section}] is not wanted"
-    assert not re.search(r"PrivilegesRequired\s*=\s*admin", text, re.I)
+    # The full edition: no administrator. Only SolidSeas Viewer Lite's installer needs one
+    # (tests/test_lite.py), in its own branch of the script.
+    assert iss_setup()["PrivilegesRequired"] == "lowest"
+    assert iss_setup(lite=True)["PrivilegesRequired"] == "admin"
+    assert len(re.findall(r"PrivilegesRequired\s*=\s*admin", text, re.I)) == 1
     # [Code] reads {sys} only to start Windows PowerShell; no file goes there.
     outside_code = text.split("\n[Code]\n")[0]
     assert not re.search(
@@ -536,7 +566,7 @@ def test_the_release_accepts_its_own_extension_packages_before_it_builds_the_vie
     assert "$options.ExtensionsFolder = 'dist\\extensions'" in _step(build)
     # the hand-attached packages are never uploaded over, and their list is replaced by the
     # release's own, never sent back as it was downloaded
-    upload = without_comments(_step("Attach the installer and the single-file viewer to the release"))
+    upload = without_comments(_step("Attach the installers and the single-file viewer to the release"))
     assert ".zip" not in upload and "extensions" not in upload
     assert "'dist\\SHA256SUMS.txt' 'licenses\\SOURCE.txt' --clobber" in upload
 
@@ -601,10 +631,14 @@ def test_the_release_writes_one_sha256sums_for_everything_it_attaches(tmp_path, 
     write = "Write SHA256SUMS.txt for the release"
     names = [n for n, _ in _release_steps()]
     assert names.index("Build the single-file viewer and run its self-test") < names.index(write)
-    assert names.index(write) < names.index("Attach the installer and the single-file viewer to the release")
+    assert names.index(write) < names.index("Attach the installers and the single-file viewer to the release")
     dist = tmp_path / "dist"
     (dist / "extensions").mkdir(parents=True)
-    built = {"SolidSeas-Setup-1.2.3.exe": b"MZ the installer", "SolidSeasViewer.exe": b"MZ the viewer"}
+    built = {
+        "SolidSeas-Setup-1.2.3.exe": b"MZ the installer",
+        "SolidSeas-Lite-Setup-1.2.3.exe": b"MZ the Lite installer",
+        "SolidSeasViewer.exe": b"MZ the viewer",
+    }
     packages = {"cad-bridge-1.2.3.zip": b"PK the bridge", "video-1.2.3.zip": b"PK the video"}
     for name, data in built.items():
         (dist / name).write_bytes(data)
@@ -618,6 +652,8 @@ def test_the_release_writes_one_sha256sums_for_everything_it_attaches(tmp_path, 
     listed = {
         "SolidSeas-Setup-1.2.3.exe": built["SolidSeas-Setup-1.2.3.exe"],
         "SolidSeas-Setup.exe": built["SolidSeas-Setup-1.2.3.exe"],
+        "SolidSeas-Lite-Setup-1.2.3.exe": built["SolidSeas-Lite-Setup-1.2.3.exe"],
+        "SolidSeas-Lite-Setup.exe": built["SolidSeas-Lite-Setup-1.2.3.exe"],
         "SolidSeasViewer.exe": built["SolidSeasViewer.exe"],
         **(packages if extensions else {}),
     }

@@ -4,6 +4,11 @@ SolidSeas comes two ways: SolidSeas Viewer, the desktop app for Windows, and the
 `solidseas` Python library with its command line. This page covers both. To
 build the executable or the installer yourself, see [Building SolidSeas](building.md).
 
+SolidSeas Viewer comes in two editions: SolidSeas Viewer, with every feature,
+and [SolidSeas Viewer Lite](#solidseas-viewer-lite), for PCs an IT department
+manages. Both are free and open source software under the Apache License 2.0,
+with no account, no paid tier, no telemetry and no licence check.
+
 ## SolidSeas Viewer on Windows
 
 Download the installer from https://solidseas.app/download/windows, or take
@@ -79,6 +84,43 @@ itself into a temporary folder each time it starts. The installed one-folder
 form starts faster, and its Qt and Qt for Python libraries can be replaced in
 place, as `THIRD_PARTY_NOTICES.txt` section 2.2 explains.
 
+## SolidSeas Viewer Lite
+
+SolidSeas Viewer Lite is the same viewer with every part that reaches the
+network or adds code left out of the program: the modeling assistant and the
+AI connector, Settings > Connector, the extensions (video export, SolidCraft,
+the CAD Bridge, the OCCT backend), Gridfinity, the update check and the
+`--cli` and `--mcp` command lines. It never contacts the network. Browsing,
+previews, the 3D view, Where Used and BOMs, Export STEP, Convert To, 3D Print,
+drawings, the History tab and the PDM menu all work as in the full edition.
+
+| Pick | When |
+|---|---|
+| SolidSeas Viewer | you want every feature, the modeling assistant and extensions included, and to install it yourself |
+| SolidSeas Viewer Lite | the PC is managed by an IT department, or nothing on it may reach the network, run scripts or add extensions |
+
+Download it from https://solidseas.app/download/windows-lite, or take
+`SolidSeas-Lite-Setup-<version>.exe` from
+[GitHub Releases](https://github.com/SolidSeasOrg/Solidseas/releases). Each
+release also has it as `SolidSeas-Lite-Setup.exe`, so
+`https://github.com/SolidSeasOrg/Solidseas/releases/latest/download/SolidSeas-Lite-Setup.exe`
+always gets the newest version. Check it against the release's `SHA256SUMS.txt`
+as [above](#check-your-download-first); it is not code signed either, so the
+SmartScreen and Smart App Control notes above apply to it too.
+
+The Lite installer needs administrator rights. It installs for every user of
+the PC, in `C:\Program Files\SolidSeas Lite`, where its users cannot change the
+program, and adds a Start menu entry, SolidSeas Viewer Lite. There is no
+single-file Lite program. Lite has no Check for Updates: a newer version is
+installed by running the newer installer, which upgrades it in place. It has
+its own place in Settings > Apps and never upgrades or removes the full
+edition, so both can be installed on one PC. It shares the full edition's
+settings and caches, and uninstalling it leaves them alone.
+
+[LITE.md](../LITE.md) has the details for administrators: what is left out and
+how that is checked, silent installs and uninstalls, detection rules for
+Intune and SCCM, and the limits.
+
 ## Extension packages
 
 Some features, such as video export and the CAD Bridge, come as extension
@@ -122,10 +164,13 @@ development setup with the tests and the linter, see
 
 | What | Where |
 |---|---|
-| Viewer settings | `%APPDATA%\SolidSeas\Viewer.ini` |
+| SolidSeas Viewer, installed | `%LOCALAPPDATA%\Programs\SolidSeas`, or `C:\Program Files\SolidSeas` when installed for all users |
+| SolidSeas Viewer Lite, installed | `C:\Program Files\SolidSeas Lite` |
+| Viewer settings, for both editions | `%APPDATA%\SolidSeas\Viewer.ini` |
 | AI assistant settings (never the key) | `AI.json`, beside `Viewer.ini` |
 | AI provider key | Windows Credential Manager |
 | Folder indexes | `%LOCALAPPDATA%\SolidSeas\catalogs`, in your cache folder |
 | 3D print files that cannot go next to the model | a `SolidSeas Print` folder in the system's temporary folder |
 
-SolidSeas never keeps settings or indexes next to your files.
+SolidSeas never keeps settings or indexes next to your files. SolidSeas
+Viewer Lite keeps no AI settings or key: it has no AI connector.

@@ -63,6 +63,15 @@ The desktop app, for Windows. It is a read-only preview as a whole: it never
 changes your files, and writes only the exports, prints and drawings you ask
 for.
 
+### Editions
+
+Both editions are free and open source software under the Apache License 2.0.
+
+| Feature | What it does | Status | Needs | Guide |
+|---|---|---|---|---|
+| SolidSeas Viewer | Every feature on this page, installed for you alone with no administrator rights (or for all users), or run as the single-file `SolidSeasViewer.exe` | Preview | Windows | [Installing SolidSeas](guide/installing.md#solidseas-viewer-on-windows) |
+| SolidSeas Viewer Lite | The viewer for PCs an IT department manages: never contacts the network, and leaves out the modeling assistant, the AI connector, the Connector, extensions, Gridfinity, the update check and the command line. Installed for all users in `C:\Program Files\SolidSeas Lite`, side by side with the full edition if wanted | Preview | Windows, an administrator to install it | [LITE.md](LITE.md) |
+
 ### Browsing and 3D
 
 | Feature | What it does | Status | Needs | Guide |
@@ -137,7 +146,8 @@ release's page, which Install downloads for you.
 
 These parts run only on Windows:
 
-- SolidSeas Viewer, its installer and `SolidSeasViewer.exe`;
+- SolidSeas Viewer, its installer and `SolidSeasViewer.exe`, and SolidSeas
+  Viewer Lite and its installer;
 - everything that drives SOLIDWORKS: the CAD Bridge, the modeling assistant, its
   chat tools and conversion through SOLIDWORKS;
 - AI keys, which are kept in Windows Credential Manager;

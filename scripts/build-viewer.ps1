@@ -30,6 +30,11 @@ SolidSeasViewer.exe, with its libraries and licence texts as plain files in its 
 folder. It starts faster, and it is what scripts\build-installer.ps1 packs into the installer.
 The single executable is not built by the same run.
 
+.PARAMETER Lite
+Build SolidSeas Viewer Lite (docs\LITE.md) instead: dist\SolidSeasViewerLite\ holding
+SolidSeasViewerLite.exe, the one-folder form only, without the parts Lite leaves out. It
+cannot be combined with -WithExtensions or -WithBridge: Lite carries neither.
+
 .PARAMETER WithExtensions
 First build the extension packages with scripts\build-extensions.ps1 (into
 dist\extensions), so the viewer built here accepts them, and write
@@ -59,6 +64,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Venv,
     [switch]$SkipInstall,
     [switch]$OneFolder,
+    [switch]$Lite,
     [switch]$WithExtensions,
     [string]$FfmpegFolder = '',
     [string]$FfmpegSource = '',
@@ -67,6 +73,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+if ($Lite) {
+    if ($WithExtensions -or $WithBridge) { throw "SolidSeas Viewer Lite carries no extension packages and no bridge" }
+    $OneFolder = [switch]$true
+}
+$name = if ($Lite) { "SolidSeasViewerLite" } else { "SolidSeasViewer" }
 $root = Split-Path -Parent $PSScriptRoot
 $python = Join-Path (Resolve-Path $Venv) "Scripts\python.exe"
 if (-not (Test-Path $python)) {
@@ -108,9 +119,12 @@ try {
         & (Join-Path $PSScriptRoot "build-extensions.ps1") -Venv $Venv -FfmpegFolder $FfmpegFolder -FfmpegSource $FfmpegSource -SolidCraftZip $SolidCraftZip
         $ErrorActionPreference = "Continue"
     }
-    # The spec reads SOLIDSEAS_ONE_FOLDER to choose the one-folder build.
+    # The spec reads SOLIDSEAS_ONE_FOLDER to choose the one-folder build, and
+    # SOLIDSEAS_EDITION=lite to build SolidSeas Viewer Lite.
     $savedOneFolder = $env:SOLIDSEAS_ONE_FOLDER
+    $savedEdition = $env:SOLIDSEAS_EDITION
     if ($OneFolder) { $env:SOLIDSEAS_ONE_FOLDER = '1' } else { $env:SOLIDSEAS_ONE_FOLDER = $null }
+    if ($Lite) { $env:SOLIDSEAS_EDITION = 'lite' } else { $env:SOLIDSEAS_EDITION = $null }
     try {
         & $python -m PyInstaller packaging\SolidSeasViewer.spec --noconfirm --clean `
             --distpath dist --workpath build\pyinstaller
@@ -118,6 +132,7 @@ try {
     }
     finally {
         $env:SOLIDSEAS_ONE_FOLDER = $savedOneFolder
+        $env:SOLIDSEAS_EDITION = $savedEdition
     }
 }
 finally {
@@ -126,8 +141,8 @@ finally {
 }
 
 if ($OneFolder) {
-    $folder = Join-Path $root "dist\SolidSeasViewer"
-    $exe = Get-Item (Join-Path $folder "SolidSeasViewer.exe")
+    $folder = Join-Path $root "dist\$name"
+    $exe = Get-Item (Join-Path $folder "$name.exe")
     if (-not (Test-Path -LiteralPath (Join-Path $folder "_internal\licenses\BUNDLED-FILES.txt"))) {
         throw "The one-folder build has no _internal\licenses\BUNDLED-FILES.txt"
     }

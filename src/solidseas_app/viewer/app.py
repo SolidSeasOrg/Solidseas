@@ -717,8 +717,9 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
         if window.settings.view_3d:
             window.details.preview.prepare_view()  # see PreviewPane.prepare_view
         window.show()
-        _add_packages_beside()
-        window.updates.start_automatic()  # once a day at most, unless turned off (.updates)
+        if window.updates is not None:  # SolidSeas Viewer Lite has neither (solidseas.edition)
+            _add_packages_beside()
+            window.updates.start_automatic()  # once a day at most, unless turned off (.updates)
         if args.path:
             window.open_path(os.path.abspath(args.path))
         elif last:

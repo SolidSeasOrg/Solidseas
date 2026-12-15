@@ -5,6 +5,7 @@ installer put on the PC, install it. The Extensions page downloads extension
 packages the same way. This page says what is checked, what is sent, how to
 check a release yourself and how an administrator turns it all off. The user
 guide's [viewer page](guide/viewer.md#check-for-updates) shows the menus.
+SolidSeas Viewer Lite has none of it ([below](#solidseas-viewer-lite)).
 
 ## What the viewer does
 
@@ -126,6 +127,24 @@ To deploy a new version yourself, run the installer silently:
 `SolidSeas-Setup-<version>.exe /VERYSILENT /ALLUSERS` (or `/CURRENTUSER`). A
 silent install that was not started by the viewer does not start the viewer
 afterwards.
+
+## SolidSeas Viewer Lite
+
+SolidSeas Viewer Lite ([LITE.md](LITE.md)) has no update check and no
+updater: Help > Check for Updates, the daily check, the Update Available
+window and the code that downloads anything are not in the program, and it
+downloads no extension packages either. Nothing on this page that reaches
+GitHub happens in Lite. It is updated by installing the next version, as an
+administrator deploys it, which upgrades it in place:
+
+```text
+SolidSeas-Lite-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+```
+
+Its installers, `SolidSeas-Lite-Setup-<version>.exe` and the same file named
+`SolidSeas-Lite-Setup.exe`, are in each release's signed `SHA256SUMS.txt`
+with the full edition's files, so the signature check and the
+`sha256sum -c` check above cover them too.
 
 ## Making a release
 

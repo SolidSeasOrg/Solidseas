@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from solidseas import policy
+from solidseas import edition, policy
 
 from . import experimental
 from .mesh3d import MAX_TRIANGLE_CAP, MIN_TRIANGLE_CAP
@@ -309,7 +309,8 @@ class PreferencesDialog(QDialog):
         box_session = QGroupBox("Starting up")
         ls = QVBoxLayout(box_session)
         ls.addWidget(self.remember)
-        ls.addWidget(self.check_updates)
+        if not edition.LITE:  # SolidSeas Viewer Lite never checks: it has no update check
+            ls.addWidget(self.check_updates)
 
         # -- each folder's index, and the recent folders
         self.keep_index = QCheckBox("Keep each folder's index and show it again at once")

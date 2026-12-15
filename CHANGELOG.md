@@ -6,6 +6,11 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- SolidSeas Viewer Lite, a second edition of SolidSeas Viewer for PCs an IT department manages. It is the same viewer, with browsing, previews, the 3D view, Where Used and BOMs, Export STEP, Convert To, 3D Print, drawings, the History tab and the PDM menu, but the modeling assistant, the AI connector, Settings > Connector, Gridfinity, the extensions, the update check and the `--cli` and `--mcp` command lines are left out of the program, and it never contacts the network. It needs administrator rights to install, installs for all users in `C:\Program Files\SolidSeas Lite`, and can sit beside the full edition, whose settings it shares. Get `SolidSeas-Lite-Setup-<version>.exe` from the release page, or the newest from https://solidseas.app/download/windows-lite; it is in the release's signed `SHA256SUMS.txt` with everything else. Lite is updated by installing the next version, silently with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` from Intune, SCCM or a script. `docs/LITE.md` has the details for administrators.
+- Both editions are free and open source software under the Apache License 2.0, with no account, no paid tier and no telemetry, and Help > About now says so.
+
 ## [0.2.651] - 2026-12-15
 
 ### Added

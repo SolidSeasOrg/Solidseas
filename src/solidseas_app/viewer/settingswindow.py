@@ -51,6 +51,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from solidseas import edition
+
 from . import experimental
 
 TITLE = "Settings"
@@ -126,9 +128,11 @@ class SettingsWindow(QDialog):
         self.window_ = window
         self.preferences = preferences if preferences is not None else self._make_preferences()
         self.drawings = drawings if drawings is not None else self._make_drawings()
-        self.ai = ai if ai is not None else self._make_ai()
-        self.extensions = extensions if extensions is not None else self._make_extensions()
-        self.connector = connector if connector is not None else self._make_connector()
+        # SolidSeas Viewer Lite has none of these three pages: their code is not in it.
+        lite = edition.LITE
+        self.ai = None if lite else ai if ai is not None else self._make_ai()
+        self.extensions = None if lite else extensions if extensions is not None else self._make_extensions()
+        self.connector = None if lite else connector if connector is not None else self._make_connector()
 
         self.nav = QTreeWidget()
         self.nav.setHeaderHidden(True)
@@ -163,9 +167,10 @@ class SettingsWindow(QDialog):
             self._items[f"{DRAWINGS}/{spec.title}"] = child
             self._items[DRAWINGS].addChild(child)
             self._drawing_pages.append(spec.title)
-        self._add(AI, _page(_embedded(self.ai), first=experimental.assistant_note()))
-        self._add(EXTENSIONS, _page(_embedded(self.extensions)))
-        self._add(CONNECTOR, _page(self.connector))
+        if not lite:
+            self._add(AI, _page(_embedded(self.ai), first=experimental.assistant_note()))
+            self._add(EXTENSIONS, _page(_embedded(self.extensions)))
+            self._add(CONNECTOR, _page(self.connector))
         self.nav.expandItem(self._items[DRAWINGS])
         self.nav.currentItemChanged.connect(self._shown)
 
@@ -289,10 +294,10 @@ class SettingsWindow(QDialog):
         if not self.drawings.apply():
             self._refused(DRAWINGS, "Drawing Settings were not saved: see the page.")
             return False
-        if not self.ai.save():
+        if self.ai is not None and not self.ai.save():
             self._refused(AI, "The AI settings were not saved: see the page.")
             return False
-        if not self.connector.save():
+        if self.connector is not None and not self.connector.save():
             self._refused(
                 CONNECTOR, "The Connector settings were not saved: the settings file could not be written."
             )

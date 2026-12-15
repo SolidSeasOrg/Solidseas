@@ -121,6 +121,21 @@ def restricted(error: str) -> Policy:
     )
 
 
+LITE_POLICY = Policy(
+    automatic_disabled=True,
+    local_only=True,
+    allowed_hosts=(),
+    images_disabled=True,
+    extensions_disabled=True,
+    allowed_extensions=(),
+    updates_disabled=True,
+    locked=True,
+    error=None,
+)
+"""What :func:`current` answers in SolidSeas Viewer Lite: every restriction on, and no
+error, since nothing is wrong with the key."""
+
+
 class Registry(Protocol):
     """What the reader needs from the registry, with ``winreg``'s semantics: each call
     raises ``FileNotFoundError`` when the key or value is absent and another ``OSError``
@@ -334,7 +349,13 @@ def set_reader(reader: Callable[[], Policy] | None) -> Callable[[], Policy]:
 
 def current() -> Policy:
     """The machine policy now, read fresh. A reader that raises, or returns something
-    other than a :class:`Policy`, means every restriction is on."""
+    other than a :class:`Policy`, means every restriction is on. In SolidSeas Viewer Lite
+    (:mod:`solidseas.edition`) every restriction is on whatever the registry holds: the
+    parts the policy guards are not in that edition at all."""
+    from . import edition
+
+    if edition.LITE:
+        return LITE_POLICY
     with _lock:
         reader = _reader
     try:
@@ -357,6 +378,7 @@ __all__ = [
     "DISABLE_UPDATES",
     "KEY_DISPLAY",
     "KEY_PATH",
+    "LITE_POLICY",
     "LOCAL_ONLY",
     "MAX_ALLOWED_EXTENSIONS",
     "MAX_ALLOWED_HOSTS",

@@ -154,13 +154,46 @@ to the release, checks each against `packaging/extensions/SHA256SUMS.txt` in the
 tagged source, checks that the source archives `licenses/SOURCE.txt` promises are
 attached, and builds the viewer and the installer to accept exactly those
 packages. It then installs the result, runs the self-test below on the installed
-viewer, uninstalls it, and attaches the installer, the single-file viewer and
+viewer and uninstalls it. It builds the Lite installer from the same
+environment, installs it, checks its edition marker and that it carries no TLS
+library and no extension package, runs the same self-test on the installed Lite
+viewer, checks that it refuses `--cli`, `--mcp` and `--assistant`, and
+uninstalls it. Last it attaches both installers, the single-file viewer and
 `BUNDLED-FILES.txt` to the release, with one `SHA256SUMS.txt` for the whole
-release: it names the installer under both its names, the single-file viewer
-and the packages. It builds no extension packages: those are
+release: it names both installers under both their names
+(`SolidSeas-Setup-<version>.exe` and `SolidSeas-Setup.exe`,
+`SolidSeas-Lite-Setup-<version>.exe` and `SolidSeas-Lite-Setup.exe`), the
+single-file viewer and the packages. It builds no extension packages: those are
 built on a Windows PC and attached by hand, as the checklist below says. A
 release with none attached gives a viewer that accepts none. The OCCT backend's
 package is not offered yet.
+
+## Building SolidSeas Viewer Lite
+
+SolidSeas Viewer Lite ([LITE.md](../LITE.md)) is built from the same checkout
+and the same environment as the full edition, with `-Lite`:
+
+```powershell
+scripts\build-installer.ps1 -Lite            # the folder and the installer
+scripts\build-viewer.ps1 -Venv .venv -Lite   # the folder alone
+```
+
+The first writes `dist\SolidSeasViewerLite\`, with `SolidSeasViewerLite.exe`,
+and `dist\SolidSeas-Lite-Setup-<version>.exe` with its `.sha256` file; the
+second writes only the folder. Both set `SOLIDSEAS_EDITION=lite` for
+`packaging\SolidSeasViewer.spec`, which then leaves out every module
+`LITE_LEFT_OUT` names, writes the edition marker `_internal\solidseas\EDITION`,
+and stops with "Not built: SolidSeas Viewer Lite would carry ..." when a
+left-out module, `libssl` or `_ssl` would still be in the build. Lite is built
+as one folder only, with no extension packages and no bridge, so `-Lite` cannot
+be combined with `-ExtensionsFolder`, `-WithExtensions` or `-WithBridge`.
+`packaging\SolidSeas.iss` compiled with `/DLite` gives the installer its own
+AppId and installs for all users only, with administrator rights.
+
+`tests/test_lite.py` runs on any platform and checks the edition's behaviour
+from source: it sets `SOLIDSEAS_EDITION=lite` (a source checkout honours the
+variable, a built program reads only its marker) and runs the viewer with every
+left-out module made impossible to import and the socket guard on.
 
 ## Making a release
 
@@ -214,14 +247,16 @@ stops when the tag and the version differ.
    nothing, when a file is missing or a zip is not the one listed: attach the
    right file and run the workflow again by hand (Actions > Release installer >
    Run workflow). It then builds the viewer and the installer to accept the
-   zips, tests the installed viewer and attaches the installer,
-   `SolidSeasViewer.exe`, `BUNDLED-FILES.txt`, `SOURCE.txt` and one
-   `SHA256SUMS.txt` for the whole release: the installer under both its names,
-   `SolidSeasViewer.exe` and the zips. Check that the release's
-   `SHA256SUMS.txt` names the installer once the workflow has finished.
+   zips, builds the Lite installer, tests both installed viewers and attaches
+   both installers, `SolidSeasViewer.exe`, `BUNDLED-FILES.txt`, `SOURCE.txt`
+   and one `SHA256SUMS.txt` for the whole release: each installer under both
+   its names, `SolidSeasViewer.exe` and the zips. Check that the release's
+   `SHA256SUMS.txt` names both installers once the workflow has finished.
 7. Sign the list. Download the release's `SHA256SUMS.txt` once the workflow
-   has finished, check that it names the installer and every zip, and sign it
-   with the release signing key:
+   has finished, check that it names both installers
+   (`SolidSeas-Setup-X.Y.Z.exe` and `SolidSeas-Lite-Setup-X.Y.Z.exe`, each also
+   without its version) and every zip, and sign it with the release signing
+   key:
 
    ```text
    python scripts/sign-release.py SHA256SUMS.txt --key PATH-TO-KEY --version X.Y.Z
@@ -229,7 +264,8 @@ stops when the tag and the version differ.
 
    The key is a PEM file as `openssl genpkey -algorithm ed25519` writes it, or
    the 32 bytes of the key alone. The script refuses a list that does not name
-   `SolidSeas-Setup-X.Y.Z.exe`, writes the version into the signature's
+   `SolidSeas-Setup-X.Y.Z.exe` (it does not look for the Lite installer, so
+   check that one by eye), writes the version into the signature's
    trusted comment, checks the signature with the public key SolidSeas carries
    and writes `SHA256SUMS.txt.minisig` beside the list. Attach that file to the
    release, and check it as anyone can:

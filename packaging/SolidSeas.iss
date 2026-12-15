@@ -1,4 +1,5 @@
-; Inno Setup 6 script for the SolidSeas Viewer installer, SolidSeas-Setup-<version>.exe.
+; Inno Setup 6 script for the SolidSeas Viewer installer, SolidSeas-Setup-<version>.exe, and,
+; with /DLite, the SolidSeas Viewer Lite installer, SolidSeas-Lite-Setup-<version>.exe.
 ;
 ; scripts\build-installer.ps1 builds the one-folder viewer (scripts\build-viewer.ps1
 ; -OneFolder) and then compiles this script with ISCC.exe, passing:
@@ -8,6 +9,8 @@
 ;   /DIconFile=<file.ico>       the program's icon, drawn by solidseas_app.viewer.icon
 ;   /DExtensionsDir=<folder>    optional: a folder of extension packages (.zip) to install
 ;   /DOutputDir=<folder>        where the installer goes, dist by default
+;   /DLite                      build SolidSeas Viewer Lite's installer from its one-folder
+;                               build, dist\SolidSeasViewerLite (docs/LITE.md)
 ;
 ; What it does: installs the folder for the current user, with no administrator rights, in
 ; %LOCALAPPDATA%\Programs\SolidSeas (an administrator can choose to install for all users,
@@ -19,6 +22,12 @@
 ; folders the viewer reads beside itself (solidseas_app.extensions.BESIDE_FOLDERS): it adds
 ; them, switched off, the next time it starts. That folder belongs to the installer, which
 ; replaces its zip files on each install that carries packages.
+;
+; SolidSeas Viewer Lite's installer is a product of its own, with its own AppId, so it never
+; upgrades or removes the full edition, nor the full edition it. It installs for all users only,
+; in Program Files\SolidSeas Lite, and needs administrator rights: the program's files are then
+; ones its users cannot change. It carries no extension packages, and Lite has no updater, so
+; it never restarts a viewer after a silent install. A deployment runs it with /VERYSILENT.
 ;
 ; The viewer keeps its settings in %APPDATA%\SolidSeas and its caches in %LOCALAPPDATA%.
 ; Neither is touched by installing, upgrading or uninstalling: uninstalling removes only
@@ -34,13 +43,30 @@
   #define OutputDir "..\dist"
 #endif
 
-#define AppName "SolidSeas Viewer"
-#define AppExe "SolidSeasViewer.exe"
+#ifdef Lite
+  #ifdef ExtensionsDir
+    #error SolidSeas Viewer Lite carries no extension packages: leave out /DExtensionsDir
+  #endif
+  #define AppName "SolidSeas Viewer Lite"
+  #define AppProcess "SolidSeasViewerLite"
+  #define AppDir "SolidSeas Lite"
+  #define SetupName "SolidSeas-Lite-Setup"
+#else
+  #define AppName "SolidSeas Viewer"
+  #define AppProcess "SolidSeasViewer"
+  #define AppDir "SolidSeas"
+  #define SetupName "SolidSeas-Setup"
+#endif
+#define AppExe AppProcess + ".exe"
 #define AppUrl "https://github.com/SolidSeasOrg/Solidseas"
 
 [Setup]
 ; The AppId stays the same for every release, so a new version upgrades the old one in place.
+#ifdef Lite
+AppId={{CE7F96DE-4618-4D58-A3A5-4A35F049F704}
+#else
 AppId={{E5DE8A19-905E-4947-9398-EB4442E16FAE}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -50,16 +76,21 @@ AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
-DefaultDirName={autopf}\SolidSeas
+DefaultDirName={autopf}\{#AppDir}
 DefaultGroupName=SolidSeas
 DisableProgramGroupPage=yes
+#ifdef Lite
+; For all users, in Program Files, by an administrator only.
+PrivilegesRequired=admin
+#else
 ; Per user, with no administrator rights; the first page lets an administrator install for
 ; all users instead.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+#endif
 LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=SolidSeas-Setup-{#AppVersion}
+OutputBaseFilename={#SetupName}-{#AppVersion}
 #ifdef IconFile
 SetupIconFile={#IconFile}
 #endif
@@ -112,7 +143,9 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 ; The viewer's own updater runs Setup silently with /RestartViewer=1 and closes the viewer;
 ; this starts it again, as the person who started Setup, once the new version is in place.
 ; A silent install anyone else runs (a deployment) starts nothing.
+#ifndef Lite
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RestartAfterUpdate
+#endif
 
 [Code]
 // True when the viewer's updater started this Setup (silent, with /RestartViewer=1): the
@@ -122,7 +155,7 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:RestartViewer|0}') = '1');
 end;
 
-// Close the SolidSeas Viewer that runs from Dir, through its main window, as a person closing
+// Close the {#AppName} that runs from Dir, through its main window, as a person closing
 // it would: that ends its worker processes too. A copy of the viewer that runs from anywhere
 // else (the single-file program, another install) is left alone. Waits up to 20 seconds.
 function CloseInstalledViewer(Dir: String): Boolean;
@@ -131,7 +164,7 @@ var
   Code: Integer;
 begin
   StringChangeEx(Dir, '''', '''''', True);
-  Find := '@(Get-Process -Name SolidSeasViewer -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + Dir + '\'', [StringComparison]::OrdinalIgnoreCase) })';
+  Find := '@(Get-Process -Name {#AppProcess} -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + Dir + '\'', [StringComparison]::OrdinalIgnoreCase) })';
   Script := '$p = ' + Find + '; if ($p.Count -eq 0) { exit 0 }; ' +
     '$p | ForEach-Object { [void]$_.CloseMainWindow() }; $end = (Get-Date).AddSeconds(20); ' +
     'while ((Get-Date) -lt $end) { Start-Sleep -Milliseconds 300; $p = ' + Find + '; if ($p.Count -eq 0) { exit 0 } }; exit 1';
@@ -144,13 +177,13 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if DirExists(ExpandConstant('{app}')) and not CloseInstalledViewer(ExpandConstant('{app}')) then
-    Result := 'SolidSeas Viewer is still running and did not close. Close it, then run Setup again.';
+    Result := '{#AppName} is still running and did not close. Close it, then run Setup again.';
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := CloseInstalledViewer(ExpandConstant('{app}'));
   if not Result then
-    SuppressibleMsgBox('SolidSeas Viewer is still running and did not close. Close it, then uninstall again.',
+    SuppressibleMsgBox('{#AppName} is still running and did not close. Close it, then uninstall again.',
       mbError, MB_OK, IDOK);
 end;

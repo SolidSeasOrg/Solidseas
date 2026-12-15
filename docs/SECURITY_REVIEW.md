@@ -12,6 +12,7 @@ commands that repeat each check.
 | 1 | `solidseas serve`, the local REST service (Phase 1) | Reviewed on 2026-10-01, SolidSeas 0.2.0, Windows 10; a second review the same day added findings 15 to 22, and the fixes it asked for are in 0.2.1; 0.2.9 lets clients check the service before they send a token (finding 15), and 0.2.10 corrects how a client must use that check and how the check answers for a name with no token; 0.2.25 adds `/v1/bom` (provisional), which reads the component files it resolves in a worker, within the roots, and is in the route mix of `test_the_server_process_never_opens_a_document` and `test_hostile_files_get_strict_answers_in_time`; a review of its code paths in 0.2.114 found finding 26, fixed: the server resolves with lookups outside the roots off, the worker opens a component only within one of its roots (any other folder is refused there too), under the service's size and hard-link rules, and a BOM is bounded by 10,000 instances, 2,000 files opened, 60 s of reading, the route's 120 s deadline and an 8 MiB answer; 0.2.31 adds the catalog, off unless the service starts with `--catalog` (provisional): a thread that scans the roots at start and every `--catalog-rescan` seconds, with two workers of its own below normal priority under the service's memory, size and hard-link limits, into a SQLite catalog in the cache folder of the service's account (1.6), and the routes `/v1/catalog`, `/v1/where-used` and `/v1/search`, which answer from a read-only connection within a 5 s deadline that holds for the SQL and for where-used's own walk, under a 1 MiB cap, with root ids and relative paths only; `test_hostile_files_get_strict_answers_in_time` runs with the catalog on and asks where-used of every hostile file, and its walk up is bounded however a crafted tree branches (`test_the_where_used_walk_is_bounded`); it has not had a review of its own; 0.2.47 adds `--formats` (provisional, section 1.9), off unless the service starts with it: `/v1/document`, `/v1/properties`, `/v1/preview` and `/v1/list` then read the other 3D formats SolidSeas reads, in the workers, under the service's limits and the readers' own; the final code review of that work found findings 23 to 25, all fixed before release, and `test_hostile_model_files_get_strict_answers_in_time` puts every route through hostile model files; it has not had a security review of its own |
 | 2 | The desktop app: the AI connector, the script runner, the SOLIDWORKS bridge and the machine policy (Phase 5) | Reviewed on 2026-10-23 at SolidSeas 0.2.489, by reading the code and running the tests named on Linux; the tests marked Windows and those that need SOLIDWORKS did not run for this review. Findings 34 to 58 |
 | 3 | The OCCT backend's helper, the extension packages, and lookups outside the opened folder | Reviewed on 2026-10-23 at SolidSeas 0.2.489, as section 2. Findings 59 to 67. The extension packages, the video helper, SolidCraft's tools, the 3D Print writer and the release workflow were reviewed again on 2026-11-05 at 0.2.527, on Linux, by reading the code and running stand-ins: findings 68 and 69, both fixed, and finding 65 raised and fixed with 68. A second review the same day, at 0.2.544 and on Linux, covered `solidseas mcp` (API 8.20) and the API description (8.19), the service's request checks again, the readers' limits, the Git reader and the repository's tracked files: findings 70 to 74, of which 70 to 72 are fixed. The video helper and SolidCraft's tools in the chat (with SolidCraft 0.11.1's own MCP server, read in its source) and Open in SolidCraft were reviewed on 2026-12-03 at 0.2.611, on Linux, by reading the code and running stand-ins: findings 75 to 80, of which 75 to 78 and 80 are fixed |
+| 4 | SolidSeas Viewer Lite, the edition for managed PCs: what it leaves out and how that is held | Reviewed on 2026-12-15 at SolidSeas 0.2.651, before its first release, on Linux, by reading the code and running `tests/test_lite.py`; the release workflow's checks of the installed Lite program run on GitHub's Windows runner and had not run for a release yet. Findings 81 to 87 |
 
 Apart from `solidseas serve`, the library and the command line open no socket.
 They start no process other than their own worker processes, except the OCCT
@@ -1024,3 +1025,111 @@ only after the damaged files have been through it (finding 66). SolidCraft in
 the chat is suitable where the chat itself is (section 2.9), with findings 75
 to 78 fixed; an administrator who does not want a model to write files on the
 PC at all leaves the extension off (`AllowedExtensions`).
+
+## 4. SolidSeas Viewer Lite
+
+`SolidSeasViewerLite.exe` is the edition of the viewer for managed PCs
+(`docs/LITE.md`). It is built from the same source as `SolidSeasViewer.exe`,
+with the modeling assistant, the AI connector, the Connector, the chat server,
+Gridfinity, the extensions, the update check, the command line, the policy
+writer and Python's network clients left out of the program at build time. Its
+installer installs for all users only, in `C:\Program Files\SolidSeas Lite`,
+with administrator rights, under an AppId of its own. This section reviews
+what that removes from sections 2 and 3, how each removal is held, and what is
+left.
+
+### 4.1 Findings
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| 81 | Lite is not code signed, like the full edition (finding 55). SmartScreen may warn about its installer, Smart App Control blocks it, and AppLocker or WDAC can allow it by path or hash only, with each release allowed again. | Medium | Open: the project is applying to the SignPath Foundation for free code signing of open-source projects (bead SolidSeas-fg2). Until then, allow `SolidSeasViewerLite.exe` by hash or by its administrator-only folder |
+| 82 | Lite does not keep the full edition off the PC. A person who may install programs can install the full edition beside it (the two have different AppIds by design), or run the single-file `SolidSeasViewer.exe` without installing anything, and with it every part Lite leaves out. | Low | Accepted, with condition: where only Lite may run, an allowlist (AppLocker or WDAC) allows Lite by hash or by the path `C:\Program Files\SolidSeas Lite`, and does not allow `SolidSeasViewer.exe` |
+| 83 | The socket guard is a Python audit hook, so it covers sockets and name lookups made through Python. A native library that opened a socket itself would not pass through it. | Low | Accepted. By inspection: the native code Lite carries is Python's own runtime and extension modules and Qt's core, GUI, widgets and OpenGL modules (the kinds `BUNDLED-FILES.txt` lists); none of those opens a socket on its own, and Qt's network module is carried by neither edition |
+| 84 | Lite shares the full edition's settings and caches (`%APPDATA%\SolidSeas\Viewer.ini`, `%LOCALAPPDATA%\SolidSeas`), so on a PC with both, what the full edition saved is there when Lite starts. | Low | Accepted: Lite reads only the settings of the parts it has and leaves the rest as they are. No value there can turn on a part Lite leaves out, since the code is not in the program, and the files are the person's own, which they could change in either edition |
+| 85 | Lite still starts other programs on the person's command: the program Windows opens a file with (Open), Explorer (Show in File Explorer), the slicer the person chose (3D Print), F3D, and the mail program or browser (Email PDF). Those programs are outside Lite and keep their own network access; the slicer and F3D are programs the person names in Settings. | Low | Accepted, by design: they are the person's own programs, started from an argument list, never a shell (section 2.2). Where they matter, the allowlist of finding 82 decides which may run |
+| 86 | A folder given to the installer with `/DIR=` keeps that folder's own permissions. The program's files are out of its users' reach only in an administrator-only folder such as the default `C:\Program Files\SolidSeas Lite`. | Low | Condition: deploy with the default folder, or another that only administrators can change |
+| 87 | Lite still carries OpenSSL's `libcrypto`, which Python's `hashlib` uses for SHA-256 (the drawings' and PDM's hashes among others). It is not a TLS library: `libssl` and `_ssl` are not carried. | - | Informational |
+
+### 4.2 What it leaves out
+
+| Left out | What that removes from sections 2 and 3 |
+|---|---|
+| The modeling assistant and its script runner (`solidseas_app.assistant`, `--assistant`, `--assistant-child`) | Review mode's approved Python (finding 34), Automatic mode, the run folders and journals (2.6) |
+| The AI connector (`solidseas.ai`) and its settings | every outbound connection of 2.3 to a provider, API keys in Credential Manager (finding 38), budgets (finding 39), `LocalProviderOnly` (finding 37) |
+| The chat server (`--mcp`) and Gridfinity (`solidseas_app.gridfinity`) | the chat's tools, its reading loop and its confirmation box (findings 42, 43, 47, 50 and 71), `ssh` and the Tracefinity tunnel (findings 44 to 46, 51) |
+| The Connector (`solidseas_app.viewer.connectorsvc`, `connectorpage`), `solidseas.serve` and `solidseas.mcpwire` | the local REST API and the MCP connector the viewer runs (section 1 as started from the viewer, and finding 70) |
+| The Extensions page, package downloads and every extension package | the CAD Bridge and through it SOLIDWORKS (findings 52 to 54 and 56 to 58), the OCCT, video and SolidCraft helpers (section 3, findings 59 to 66 and 75 to 80) |
+| The update check, the updater and `solidseas_app.online` | the HTTPS connections to GitHub in 2.3 |
+| `--cli` and `--set-policy` | the command line inside the executable, and the elevated policy writer (findings 35 and 40) |
+| `ssl`, `_ssl`, `truststore`, `http.client`, `http.server`, `urllib.request`, `socketserver`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `xmlrpc` | Python's clients and servers for the network, and OpenSSL's TLS library |
+
+What is left is the viewer of section 2 without those parts: the listing and
+details workers (finding 73), the 3D view's mesh process, exports, 3D Print,
+drawings, the History tab and the PDM menu, with the protections those
+sections give them.
+
+### 4.3 How the line is held
+
+| Claim | Evidence |
+|---|---|
+| The build carries none of the modules `LITE_LEFT_OUT` names, and stops if it would | Verified: `test_the_spec_leaves_out_the_parts_lite_does_not_carry` checks that the list names each part and that the spec excludes it and stops the build; the stop itself runs on every Lite build, in the release workflow on GitHub's Windows runner |
+| The build carries no `libssl` and no `_ssl` | Verified: the spec stops a Lite build that would carry either, and the release workflow searches the installed folder for `libssl*` and `_ssl.*` and fails if it finds one |
+| A built program is Lite only through its marker, `_internal\solidseas\EDITION`, and ignores `SOLIDSEAS_EDITION` | Verified: `test_the_marker_file_makes_a_build_lite_whatever_the_variable_says`, `test_a_frozen_build_ignores_the_variable_and_reads_only_its_marker`; the release workflow checks that the installed marker says `lite` |
+| The machine policy reads as closed whatever the registry holds | Verified: `test_lite_reads_the_policy_as_closed_whatever_the_reader_says` |
+| Every IPv4 and IPv6 socket and every name lookup is refused, and pipes still work | Verified: `test_lite_refuses_internet_sockets_and_name_lookups_but_not_pipes` |
+| The guard is installed before `freeze_support`, so the worker processes the executable turns into are covered | Verified that the order holds: `test_the_entry_point_guards_every_process_before_freeze_support`. That each worker process is the executable started again, and so runs the guard first, is by inspection (`solidseas_app/__main__.py`) |
+| `--assistant`, `--assistant-child`, `--mcp`, `--cli` and `--set-policy` are refused with exit code 2 | Verified: `test_lite_refuses_the_flags_whose_code_it_does_not_carry` (all five, from source); the release workflow runs `--cli`, `--mcp` and `--assistant` on the installed program |
+| The viewer runs with every left-out module impossible to import, with no Tools menu, no Assistant button, no AI, Extensions or Connector page and no update entry, and imports none of them | Verified: `test_the_lite_viewer_runs_without_any_module_the_build_leaves_out` (needs PySide6); `test_the_full_viewer_still_has_everything_lite_leaves_out` checks the full edition kept them |
+| The installer is a product of its own, for all users, with administrator rights | Verified: `test_the_lite_installer_is_a_product_of_its_own_for_all_users`, and the `PrivilegesRequired` checks of `tests/test_installer.py` |
+| The installed program passes the viewer's self-test and installs no extension package | Verified by the release workflow, on each published release |
+| QtNetwork is not carried | By inspection: the spec excludes it for both editions (`QT_MODULES_UNUSED`) |
+
+This review ran `tests/test_lite.py` on Linux (15 tests, all passing) and read
+the spec, the installer script, the build scripts and the release workflow.
+The workflow's Lite step had not yet run for a published release.
+
+### 4.4 Repeating the checks
+
+```text
+python -m pytest -q tests/test_lite.py tests/test_installer.py
+```
+
+Expected: every test passes; the viewer tests skip without PySide6.
+
+On a PC with Lite installed, from PowerShell:
+
+```powershell
+$app = 'C:\Program Files\SolidSeas Lite'
+Get-Content "$app\_internal\solidseas\EDITION"
+Get-ChildItem $app -Recurse -File | Where-Object { $_.Name -match '^(libssl|_ssl\.)' }
+Test-Path "$app\SolidSeas extensions"
+(Start-Process "$app\SolidSeasViewerLite.exe" -ArgumentList '--cli', 'list', '.' -Wait -PassThru).ExitCode
+```
+
+Expected: `lite`; no file; `False`; `2`. With the viewer open and a folder
+browsed, `Get-NetTCPConnection -OwningProcess <pid>` and
+`Get-NetUDPEndpoint -OwningProcess <pid>` for each `SolidSeasViewerLite`
+process find nothing.
+
+### 4.5 Recommendation
+
+SolidSeas Viewer Lite is the edition to approve on a managed Windows PC. It
+opens no network connection, runs no code but its own, adds none, and its
+policy cannot be relaxed. Suitable with these conditions:
+
+1. Install it with the Lite installer only, in its default folder
+   `C:\Program Files\SolidSeas Lite` or another only administrators can change
+   (finding 86).
+2. Until a signed release is published, allow it in AppLocker or WDAC by its
+   hash or by that folder (finding 81).
+3. Where only Lite may run, keep the full edition off the PC with the same
+   allowlist (finding 82).
+
+Of the conditions of 2.9, condition 2 (code signing, here finding 81) still
+applies. The others fall away: condition 1's install location is the Lite
+installer's only choice and its policy needs no setting, since Lite reads it as
+closed and carries no `--set-policy`; Lite runs no Python a person approves
+(condition 3), reaches no AI provider (condition 4), has no chat server or
+tunnel (condition 5), and has no bridge and no batch conversion (condition 6).
+The conditions of 3.8 fall away with the extension packages and the OCCT
+helper, and condition 7 of 1.8 with the REST service.

@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Build the SolidSeas Viewer installer: dist\SolidSeas-Setup-<version>.exe and its SHA-256.
+Build the SolidSeas Viewer installer: dist\SolidSeas-Setup-<version>.exe and its SHA-256, or
+with -Lite the SolidSeas Viewer Lite installer, dist\SolidSeas-Lite-Setup-<version>.exe.
 
 .DESCRIPTION
 Builds the one-folder viewer with scripts\build-viewer.ps1 -OneFolder, which installs the
@@ -35,6 +36,12 @@ The viewer accepts only the packages its own build was told to accept, so build 
 packages first (scripts\build-viewer.ps1 -WithExtensions does both). By default the
 installer carries none.
 
+.PARAMETER Lite
+Build SolidSeas Viewer Lite's installer instead (docs\LITE.md):
+dist\SolidSeas-Lite-Setup-<version>.exe and its .sha256, from the one-folder Lite build
+(scripts\build-viewer.ps1 -Lite). It installs for all users and needs administrator rights.
+It cannot be combined with -ExtensionsFolder.
+
 .PARAMETER InnoSetupFolder
 Where Inno Setup 6 is installed. By default its usual folder under Program Files (x86).
 
@@ -49,10 +56,13 @@ param(
     [string]$Python = 'python',
     [switch]$SkipInstall,
     [string]$ExtensionsFolder = '',
+    [switch]$Lite,
     [string]$InnoSetupFolder = (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6')
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Lite -and $ExtensionsFolder) { throw 'SolidSeas Viewer Lite carries no extension packages: leave out -ExtensionsFolder' }
+$name = if ($Lite) { 'SolidSeasViewerLite' } else { 'SolidSeasViewer' }
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 
@@ -103,10 +113,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $venvPath 'Scripts\python.exe'))) {
 
 $viewerArgs = @{ Venv = $venvPath; OneFolder = $true }
 if ($SkipInstall) { $viewerArgs.SkipInstall = $true }
+if ($Lite) { $viewerArgs.Lite = $true }
 & (Join-Path $PSScriptRoot 'build-viewer.ps1') @viewerArgs
 
-$viewer = Join-Path $dist 'SolidSeasViewer'
-if (-not (Test-Path -LiteralPath (Join-Path $viewer 'SolidSeasViewer.exe'))) {
+$viewer = Join-Path $dist $name
+if (-not (Test-Path -LiteralPath (Join-Path $viewer "$name.exe"))) {
     throw "The one-folder build is not in $viewer"
 }
 # Drawn by the spec from solidseas_app.viewer.icon, the same icon the program carries.
@@ -115,7 +126,7 @@ $icon = Get-ChildItem -LiteralPath (Join-Path $root 'build\pyinstaller') -Filter
     Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (-not $icon) { throw "The build wrote no SolidSeasViewer.ico under build\pyinstaller" }
 
-$setupName = "SolidSeas-Setup-$version.exe"
+$setupName = if ($Lite) { "SolidSeas-Lite-Setup-$version.exe" } else { "SolidSeas-Setup-$version.exe" }
 $setup = Join-Path $dist $setupName
 if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath $setup -Force }
 
@@ -126,6 +137,7 @@ $isccArgs = @(
     "/DOutputDir=$dist"
 )
 if ($extensions) { $isccArgs += "/DExtensionsDir=$extensions" }
+if ($Lite) { $isccArgs += '/DLite' }
 $isccArgs += (Join-Path $root 'packaging\SolidSeas.iss')
 
 # ISCC does not throw when it fails, and it writes its progress to standard output: the exit

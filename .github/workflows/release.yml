@@ -1,12 +1,13 @@
 name: Release installer
 
-# Builds the Windows installer, SolidSeas-Setup-<version>.exe, for a published release and
-# attaches it, with its SHA-256, to that release. It can also be run by hand for an existing
+# Builds the Windows installers, SolidSeas-Setup-<version>.exe and the SolidSeas Viewer Lite
+# installer SolidSeas-Lite-Setup-<version>.exe (docs/LITE.md), for a published release and
+# attaches them, with their SHA-256s, to that release. It can also be run by hand for an existing
 # release tag, which replaces the installer attached to it. The extension packages attached to
 # the release, checked against packaging/extensions/SHA256SUMS.txt in the tagged source, are
 # the ones the viewer it builds accepts and the installer carries; a release with none gives a
-# viewer that accepts none. Last, it attaches one SHA256SUMS.txt for the whole release: the
-# installer, the single-file viewer and the packages.
+# viewer that accepts none; Lite accepts and carries none. Last, it attaches one SHA256SUMS.txt
+# for the whole release: both installers, the single-file viewer and the packages.
 #
 # It runs only on GitHub's own Windows runner, never on the project's self-hosted machine,
 # and never for a pull request: it builds only a tag a maintainer has released. The token
@@ -222,8 +223,51 @@ jobs:
           if (-not (Test-Path -LiteralPath $bundled)) { throw "The single-file build wrote no $bundled" }
           Copy-Item -LiteralPath $bundled -Destination 'dist\BUNDLED-FILES.txt' -Force
 
-      # One list for every file a person downloads to run or add: the installer under both its
-      # names, the single-file viewer and the extension packages. The packages' lines are the
+      # SolidSeas Viewer Lite from the same environment: its own one-folder build and installer.
+      # The spec stops the build if anything Lite leaves out would be carried. The installed
+      # program must carry its edition marker and no TLS library, run the same self-test, and
+      # refuse the flags whose code it does not carry.
+      - name: Build the Lite installer, install it, run its self-test and uninstall it
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          scripts\build-installer.ps1 -Venv "$env:RUNNER_TEMP\venv" -SkipInstall -Lite
+          $setup = "dist\SolidSeas-Lite-Setup-$env:VERSION.exe"
+          if (-not (Test-Path -LiteralPath $setup)) { throw "Not built: $setup" }
+          # A folder with a space in its name, as Program Files\SolidSeas Lite has: Start-Process
+          # joins its arguments as they are, so each path is quoted.
+          $app = Join-Path $env:RUNNER_TEMP 'SolidSeas Lite'
+          $log = Join-Path $env:RUNNER_TEMP 'setup-lite.log'
+          $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$app`"", "/LOG=`"$log`"")
+          if ($p.ExitCode -ne 0) { Get-Content -LiteralPath $log; throw "Lite setup failed with exit code $($p.ExitCode)" }
+          $exe = Join-Path $app 'SolidSeasViewerLite.exe'
+          $marker = Join-Path $app '_internal\solidseas\EDITION'
+          foreach ($needed in @($exe, $marker, (Join-Path $app '_internal\licenses\BUNDLED-FILES.txt'))) {
+            if (-not (Test-Path -LiteralPath $needed)) { throw "Not installed: $needed" }
+          }
+          if ((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'lite') { throw "$marker does not say lite" }
+          $tls = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object { $_.Name -match '^(libssl|_ssl\.)' })
+          if ($tls.Count -ne 0) { throw "Lite carries a TLS library: $($tls.FullName -join ', ')" }
+          if (Test-Path -LiteralPath (Join-Path $app 'SolidSeas extensions')) { throw 'Lite installed extension packages' }
+          $out = Join-Path $env:RUNNER_TEMP 'selftest-lite'
+          $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
+            '--self-test', (Resolve-Path tests\fixtures).Path, '--screenshot-dir', $out, '--select-all')
+          $report = Join-Path $out 'selftest.json'
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -TotalCount 200 }
+          if ($p.ExitCode -ne 0) { throw "The installed Lite viewer's self-test failed with exit code $($p.ExitCode)" }
+          foreach ($flag in @('--cli', '--mcp', '--assistant')) {
+            $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @($flag, 'list', '.')
+            if ($p.ExitCode -ne 2) { throw "Lite did not refuse $flag (exit code $($p.ExitCode))" }
+          }
+          $p = Start-Process -FilePath (Join-Path $app 'unins000.exe') -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          if ($p.ExitCode -ne 0) { throw "Lite uninstall failed with exit code $($p.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $exe); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath $exe) { throw "Uninstall left $exe behind" }
+
+      # One list for every file a person downloads to run or add: both installers under both
+      # their names, the single-file viewer and the extension packages. The packages' lines are the
       # ones packaging/extensions/SHA256SUMS.txt holds at the tag, since they were checked
       # against it. It replaces any SHA256SUMS.txt attached by hand or by an earlier run.
       - name: Write SHA256SUMS.txt for the release
@@ -232,7 +276,10 @@ jobs:
           # The same installer under a name without the version, so a link to the latest
           # release's SolidSeas-Setup.exe (the website's download) always finds the newest.
           Copy-Item -LiteralPath $setup -Destination 'dist\SolidSeas-Setup.exe' -Force
-          $files = @(Get-Item -LiteralPath $setup, 'dist\SolidSeas-Setup.exe', 'dist\SolidSeasViewer.exe')
+          $lite = "dist\SolidSeas-Lite-Setup-$env:VERSION.exe"
+          Copy-Item -LiteralPath $lite -Destination 'dist\SolidSeas-Lite-Setup.exe' -Force
+          $files = @(Get-Item -LiteralPath $setup, 'dist\SolidSeas-Setup.exe', $lite, 'dist\SolidSeas-Lite-Setup.exe',
+            'dist\SolidSeasViewer.exe')
           if ($env:EXTENSIONS -eq 'true') {
             $files += @(Get-ChildItem -LiteralPath 'dist\extensions' -Filter '*.zip' -File | Sort-Object Name)
           }
@@ -243,16 +290,18 @@ jobs:
           Set-Content -LiteralPath 'dist\SHA256SUMS.txt' -Value ((@($sums) -join "`n") + "`n") -NoNewline -Encoding ascii
           Get-Content -LiteralPath 'dist\SHA256SUMS.txt'
 
-      - name: Attach the installer and the single-file viewer to the release
+      - name: Attach the installers and the single-file viewer to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $setup = "dist\SolidSeas-Setup-$env:VERSION.exe"
+          $lite = "dist\SolidSeas-Lite-Setup-$env:VERSION.exe"
           # Only the files this workflow built or wrote, and SOURCE.txt, which says where the source
           # of the LGPL software in them is, beside them as the LGPL asks. --clobber replaces an
           # attached file of the same name: SHA256SUMS.txt replaces any list attached before, and
           # the extension packages and source archives attached by hand are never sent.
           gh release upload $env:TAG $setup "$setup.sha256" 'dist\SolidSeas-Setup.exe' `
+            $lite "$lite.sha256" 'dist\SolidSeas-Lite-Setup.exe' `
             'dist\SolidSeasViewer.exe' 'dist\SolidSeasViewer.exe.sha256' 'dist\BUNDLED-FILES.txt' `
             'dist\SHA256SUMS.txt' 'licenses\SOURCE.txt' --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw "gh could not attach the installer to $env:TAG" }

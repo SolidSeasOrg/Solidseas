@@ -10,6 +10,10 @@ https://solidseas.app.
 
 - [Installing SolidSeas](installing.md): the Windows installer, the single-file
   executable, and the library from source.
+- [SolidSeas Viewer Lite](installing.md#solidseas-viewer-lite): the edition for
+  PCs an IT department manages, without the assistant, the Connector, extensions
+  or the update check, which never contacts the network. [LITE.md](../LITE.md)
+  has the details for administrators.
 
 ## Using the viewer
 

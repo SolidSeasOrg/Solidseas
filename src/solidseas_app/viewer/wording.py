@@ -341,8 +341,11 @@ def status_short(entry: dict[str, Any]) -> str:
 def needs_extension(entry: dict[str, Any]) -> bool:
     """Whether an entry the listing did not read is of a format an extension opens (IGES and
     BREP, through the OCCT backend extension): it is listed whatever View > Show > Files
-    SolidSeas Cannot Read says, so the list shows what to add."""
-    if entry.get("status") != "unsupported":
+    SolidSeas Cannot Read says, so the list shows what to add. Never in SolidSeas Viewer
+    Lite, which has no extensions: there such a file is one it cannot read."""
+    from solidseas import edition
+
+    if edition.LITE or entry.get("status") != "unsupported":
         return False
     from solidseas.formats import registry
 
