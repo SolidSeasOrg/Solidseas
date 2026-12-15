@@ -190,7 +190,11 @@ mesh children are Python worker processes of another kind and keep their own run
   `packaging/ffmpeg/build.sh` makes that ffmpeg: run it in a `debian:trixie` container as its
   header says, then build with `-FfmpegFolder packaging\ffmpeg\out -FfmpegSource` set to
   where the release that offers the package is published: its source tarball, signature and
-  build script are attached beside the package there (`licenses/SOURCE.txt`).
+  build script are attached beside the package there (`licenses/SOURCE.txt`). The package's
+  `licenses` folder holds `ffmpeg-build.txt` (the LGPL statement, that source and `ffmpeg
+  -version`) and, when the ffmpeg folder has build.sh's `BUILD.txt`, a copy of it as
+  `ffmpeg-build-record.txt`; the build fails unless the finished zip holds each with its own
+  text.
 - The OCCT package is built only when `-Only` names it (`-Only occt`), until its first
   Windows build is checked, and needs `-OcctSource`, where the exact source of the Open
   CASCADE, OCP and the libraries the OCP wheel carries is, as the video package needs

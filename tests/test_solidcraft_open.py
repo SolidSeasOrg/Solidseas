@@ -47,6 +47,14 @@ def test_the_desktop_program_is_found_only_in_a_package_that_is_on_and_unchanged
         S.desktop_program()
 
 
+def test_the_desktop_program_is_refused_beside_a_file_its_package_did_not_bring(tmp_path, cache):
+    _add(tmp_path)
+    S.desktop_program()
+    (Path(X.installed_dir("solidcraft")) / "version.dll").write_bytes(b"MZ planted")
+    with pytest.raises(X.HelperRefused, match="^version.dll is in SolidCraft's package folder"):
+        S.desktop_program()
+
+
 def test_the_desktop_program_is_found_only_beside_the_manifest_its_release_recorded(tmp_path, cache):
     import json
 

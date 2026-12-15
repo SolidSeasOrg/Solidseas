@@ -217,15 +217,56 @@ def test_content_the_vault_holds_is_not_copied_again(lib):
     assert restored.read_text() == "bracket one"
 
 
-def test_the_size_cap_leaves_out_what_does_not_fit(lib):
+def test_the_size_cap_leaves_out_only_a_file_larger_than_the_cap(lib):
     vault = opted_in(lib, max_mb=1)
     a = lib / "Jobs" / "1042" / "bracket.sldprt"
     b = lib / "Jobs" / "1042" / "plate.step"
     edit(a, "a" * 700_000)
-    edit(b, "b" * 700_000)
+    edit(b, "b" * ((1 << 20) + 1))
     result = vault.auto_snapshot(trigger="scan")
     assert [t["path"] for t in result.taken] == ["Jobs/1042/bracket.sldprt"]
     assert result.skipped == [{"path": "Jobs/1042/plate.step", "reason": "size_cap"}]
+
+
+def test_the_index_says_what_its_automatic_snapshots_left_out(capsys, lib, tmp_path):
+    opted_in(lib, when="scan", max_mb=1)
+    edit(lib / "Jobs" / "1042" / "bracket.sldprt", "bracket two")
+    edit(lib / "Jobs" / "1042" / "plate.step", "b" * ((1 << 20) + 1))
+    # the synthetic parts are not SOLIDWORKS documents, so the index ends partial
+    cli.main(["index", str(lib), "--db", str(tmp_path / "c.db"), "--no-previews", "--workers", "1"])
+    assert f"automatic snapshots of {lib}: 1 taken, 1 left out" in capsys.readouterr().out
+
+
+def test_two_files_that_fit_the_cap_only_together_are_both_taken(lib):
+    vault = opted_in(lib, max_mb=1)
+    edit(lib / "Jobs" / "1042" / "bracket.sldprt", "a" * 700_000)
+    edit(lib / "Jobs" / "1042" / "plate.step", "b" * 700_000)
+    result = vault.auto_snapshot(trigger="scan")
+    assert [t["path"] for t in result.taken] == ["Jobs/1042/bracket.sldprt", "Jobs/1042/plate.step"]
+    assert result.skipped == []
+    # each is its file's newest version, which the prune never removes
+    assert result.pruned.removed == [] and result.pruned.over_cap
+
+
+def test_saves_near_the_cap_keep_being_taken_and_the_oldest_go(lib):
+    vault = opted_in(lib, max_mb=1)
+    part = lib / "Jobs" / "1042" / "bracket.sldprt"
+    ids = []
+    for i in range(6):
+        text = f"save {i} "
+        edit(part, text + "x" * (300_000 - len(text)), seconds=2.0 * (i + 1))
+        result = vault.auto_snapshot(part, trigger="save")
+        assert result.skipped == [], i
+        [taken] = result.taken
+        ids.append(taken["version"])
+        assert not result.pruned.over_cap and result.pruned.left_bytes <= 1 << 20
+        if i >= 3:  # a fourth copy no longer fits: the oldest goes for it
+            assert [(r.snapshot.id, r.reason) for r in result.pruned.removed] == [(ids[i - 3], "size_cap")]
+    rows = automatic_rows(vault, part)
+    assert [v["id"] for v in rows] == ids[:2:-1]  # the three newest, newest first
+    assert auto_bytes(lib) <= 1 << 20
+    vault.restore(part, ids[-1], as_name="newest.sldprt")
+    assert (part.parent / "newest.sldprt").read_text().startswith("save 5 ")
 
 
 # --------------------------------------------------------------------------- retention

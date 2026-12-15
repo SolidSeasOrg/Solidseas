@@ -100,8 +100,11 @@ each library that holds one of its roots, below that root; a library that lies b
 scanned root is not covered by that scan. The scans `solidseas serve` runs take none,
 since the service never writes to a library. The viewer notices a save by looking at
 the shown file's size and modification time every two seconds, and takes it once a
-change has held still for one more look. Files that do not fit under the size cap are
-left out with `size_cap` and taken at a later round.
+change has held still for one more look. A file larger than the size cap itself is
+left out with `size_cap`, since no prune could make room for it. Every other changed
+file is taken even when the store is near or at the cap, and the prune that follows
+removes the oldest automatic snapshots until the copies fit again, so the newest work is
+always kept. The index's text output counts the files a round left out.
 
 Where they go. Automatic snapshots are kept in `.solidseas/vault/auto/`, a store of
 their own whose records are marked `auto` with what took them. Nothing is written to

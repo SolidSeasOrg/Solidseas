@@ -586,8 +586,9 @@ def _remove_file(path: str) -> int:
 class AutoResult:
     """What one round of automatic snapshots did: whether the library takes them for this
     trigger (``enabled``), the snapshots taken, how many files were unchanged since their
-    newest version or automatic snapshot, the files left out (``size_cap``, or a link or a
-    folder that could not be listed), those that failed, and the prune that followed."""
+    newest version or automatic snapshot, the files left out (``size_cap`` for one larger
+    than the cap itself, or a link or a folder that could not be listed), those that
+    failed, and the prune that followed."""
 
     library: str
     trigger: str
@@ -675,10 +676,12 @@ def take(
     ``trigger`` (``scan`` or ``save``); then apply the retention rule when any was taken.
 
     A file whose size and modification time are those of either is unchanged without
-    being read; any other is hashed, and taken only when its content is neither's. The
-    files are taken in path order while the store's own copies stay within the size cap;
-    the rest are left out with ``size_cap`` and taken at a later round, once the rule has
-    made room. Nothing is written when nothing changed."""
+    being read; any other is hashed, and taken only when its content is neither's. A file
+    larger than the size cap itself is left out with ``size_cap``, since no prune could
+    make room for it; every other is taken, and the prune that follows removes the oldest
+    automatic snapshots until the store's own copies fit the cap again (never a file's
+    newest version, so the newest work is always kept). Nothing is written when nothing
+    changed."""
     from ..model import error_code
 
     if trigger not in TRIGGERS:
@@ -730,13 +733,11 @@ def take(
     if not todo:
         return result
     cap = rule.max_bytes
-    used = auto.bytes_used() if cap is not None else 0
     chosen: list[tuple[str, str, int]] = []
     for rel, full, size in todo:
-        if cap is not None and used + size > cap:
+        if cap is not None and size > cap:
             result.skipped.append({"path": rel, "reason": "size_cap"})
             continue
-        used += size
         chosen.append((rel, full, size))
     if not chosen:
         return result

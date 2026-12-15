@@ -25,6 +25,8 @@ MADE_BY_THE_BUILD = {
     "Python-LICENSE.txt",
     "BUNDLED-FILES.txt",
     "ffmpeg-build.txt",
+    # packaging/ffmpeg/build.sh's BUILD.txt, carried under a name of its own
+    "ffmpeg-build-record.txt",
     # the OCCT package's build record (the wheels and where their exact source is)
     "occt-build.txt",
     "THIRD-PARTY-LICENSES.txt",
@@ -139,6 +141,29 @@ def test_the_extension_packages_carry_their_licence_texts():
         assert name in build
     viewer = (ROOT / "scripts" / "build-viewer.ps1").read_text(encoding="utf-8")
     assert "-FfmpegSource $FfmpegSource" in viewer
+
+
+def test_the_video_package_carries_both_ffmpeg_notes_under_names_windows_keeps_apart():
+    build = EXTENSIONS.read_text(encoding="utf-8")
+    # Every file the build writes into its work folder has a name no other differs from by
+    # case alone: on NTFS those are one file, and the second copy replaced the first.
+    spellings: dict[str, set[str]] = {}
+    for name in re.findall(r"Join-Path \$work '([^']+)'", build):
+        spellings.setdefault(name.casefold(), set()).add(name)
+    clashes = {k: v for k, v in spellings.items() if len(v) > 1}
+    assert spellings and clashes == {}, clashes
+    steps = build[build.index("if ('video' -in $Only) {") :]
+    video = steps[: steps.index("if ('solidcraft' -in $Only)")]
+    assert "Join-Path $work 'ffmpeg-build.txt'" in video
+    assert "Join-Path $work 'ffmpeg-build-record.txt'" in video
+    # and the finished zip is checked for both, each with its own text
+    assert "function Assert-PackageHolds" in build
+    assert video.index("Invoke-Package 'video'") < video.index("Assert-PackageHolds 'video' $mustHold")
+    for entry in ("'licenses/ffmpeg-build.txt'", "'licenses/ffmpeg-build-record.txt'"):
+        assert entry in video, entry
+    for text in (NOTICES.read_text(encoding="utf-8"), (LICENCES / "SOURCE.txt").read_text(encoding="utf-8")):
+        assert "ffmpeg-build.txt" in text and "ffmpeg-build-record.txt" in text
+        assert "ffmpeg-BUILD.txt" not in text
 
 
 def test_licence_files_from_a_checkout_list_the_notices_first():

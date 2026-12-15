@@ -19,8 +19,8 @@ Extensions page, the viewer and the MCP server ask, and nothing here imports Qt:
   its ``extension.json`` is the core's own manifest for that extension; and every
   file the manifest names is there with its SHA-256.
 * :func:`start_helper` starts a packaged extension's helper only after its installed
-  ``extension.json`` is one the release recorded (:data:`ACCEPTED_MANIFESTS`) and every
-  file it names still has its SHA-256.
+  ``extension.json`` is one the release recorded (:data:`ACCEPTED_MANIFESTS`), every
+  file it names still has its SHA-256, and its folder holds no file it does not name.
 * :func:`add_package` unpacks a checked package into a new temporary folder beside
   the others under :func:`extensions_root` and renames it into place; an older
   version there is kept until the new one is in place, then removed.
@@ -829,6 +829,49 @@ def _changed_file(folder: str, added: Manifest) -> str | None:
     return None
 
 
+def _is_junction(path: str) -> bool:
+    check = getattr(os.path, "isjunction", None)  # Python 3.12 and later
+    return bool(check and check(path))
+
+
+def _unlisted_file(folder: str, added: Manifest) -> str | None:
+    """The first entry of an added package's folder that the package was not added with:
+    a file its manifest does not list (a DLL put beside the helper, say, which Windows
+    would load before the system's), or a link or junction to a folder. ``extension.json``
+    is the one file not listed, since it is the manifest. Only names are compared, so the
+    walk costs no reading; on Windows without regard to case, as the file system does."""
+    fold = str.casefold if os.name == "nt" else str
+    allowed = {fold(n) for n in (added.helper or {}).get("files", {})} | {fold(MANIFEST)}
+    for here, dirs, files in os.walk(folder):
+        rel = os.path.relpath(here, folder)
+        prefix = "" if rel == os.curdir else rel.replace(os.sep, "/") + "/"
+        for d in sorted(dirs):
+            if os.path.islink(os.path.join(here, d)) or _is_junction(os.path.join(here, d)):
+                return prefix + d
+        dirs.sort()
+        for f in sorted(files):
+            if fold(prefix + f) not in allowed:
+                return prefix + f
+    return None
+
+
+def _package_problem(folder: str, added: Manifest, extension: str) -> str | None:
+    """Why an added package's helper may not run, in words, or None when it may: a file
+    of it changed since it was added (:func:`_changed_file`), or a file that is not part
+    of the package lies in its folder (:func:`_unlisted_file`), checked first because it
+    costs no hashing."""
+    extra = _unlisted_file(folder, added)
+    if extra is not None:
+        return (
+            f"{extra} is in {extension}'s package folder but is not part of the package it was added "
+            "with; remove the extension and add its package again"
+        )
+    changed = _changed_file(folder, added)
+    if changed is not None:
+        return _changed_message(changed, extension)
+    return None
+
+
 def _recorded_manifests(
     extension_id: str, manifests: Mapping[str, Iterable[str]] | None = None
 ) -> frozenset[str] | None:
@@ -894,7 +937,8 @@ def start_helper(
     (``manifests``, by default :data:`ACCEPTED_MANIFESTS`; not checked where this core
     accepts none of the extension's packages), and only after every file of its package
     is checked again against the SHA-256 that manifest names, so neither a file nor the
-    manifest changed since it was added is ever run. It runs in a Job
+    manifest changed since it was added is ever run, and only while its folder holds no
+    file the manifest does not name, which the helper might load. It runs in a Job
     Object with the manifest's memory cap; each request's timeout is the manifest's
     ``seconds``. From the packaged viewer it starts as 3D Print starts a slicer
     (:func:`solidseas_app.viewer.printing.launch_environment`): without PyInstaller's
@@ -924,9 +968,9 @@ def start_helper(
     added = _installed_manifest(folder, _recorded_manifests(m.id, manifests))
     if added is None or added.id != found_manifest.id or added.helper is None:
         raise HelperRefused(_other_manifest_message(m.name))
-    changed = _changed_file(folder, added)
-    if changed is not None:
-        raise HelperRefused(_changed_message(changed, m.name))
+    problem = _package_problem(folder, added, m.name)
+    if problem is not None:
+        raise HelperRefused(problem)
     program = os.path.join(folder, *added.helper["program"].split("/"))
     command = (launcher(program) if launcher is not None else [program]) + list(args)
     seconds = float(added.helper["seconds"])
@@ -1024,12 +1068,12 @@ def solidworks_bridge(
     not: (path, None) or (None, reason). Nothing while an administrator's policy leaves the
     CAD Bridge off. The packaged viewer runs only the CAD Bridge package's bridge, when it is
     added, only while it is on, and only while its ``extension.json`` is one the release
-    recorded (``manifests``, as :func:`start_helper` checks it) and each of its files is the
-    one it was added with, as for every helper: never a program beside the viewer, which
-    could be any file downloaded beside it, or one an environment variable names. A source
-    checkout looks, in
-    order, at ``SOLIDSEAS_SWBRIDGE`` (a developer's build), the package, and its ``dist``
-    folder (:func:`solidseas.swapi.bridge.find_bridge`)."""
+    recorded (``manifests``, as :func:`start_helper` checks it), each of its files is the
+    one it was added with and its folder holds no other, as for every helper: never a
+    program beside the viewer, which could be any file downloaded beside it, or one an
+    environment variable names. A source checkout looks, in order, at
+    ``SOLIDSEAS_SWBRIDGE`` (a developer's build), the package, and its ``dist`` folder
+    (:func:`solidseas.swapi.bridge.find_bridge`)."""
     from solidseas.swapi.bridge import ENV_BRIDGE, EXE_NAME, find_bridge
 
     pol = pol if pol is not None else policy.current()
@@ -1048,9 +1092,9 @@ def solidworks_bridge(
         installed = _installed_manifest(folder, _recorded_manifests(BRIDGE, manifests))
         if installed is None or installed.id != found_manifest.id:
             return None, _other_manifest_message(name) + "."
-        changed = _changed_file(folder, installed)
-        if changed is not None:
-            return None, _changed_message(changed, name) + "."
+        problem = _package_problem(folder, installed, name)
+        if problem is not None:
+            return None, problem + "."
         return os.path.join(folder, EXE_NAME), None
     not_added = "The CAD Bridge is not added: get its package and add it in Tools > Extensions"
     if frozen:

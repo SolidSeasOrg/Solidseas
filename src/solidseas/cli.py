@@ -2347,7 +2347,9 @@ def cmd_index(args: argparse.Namespace) -> int:
             _say(f"  automatic snapshots of {a['library']}: not taken ({a['error']['code']})")
             continue
         removed = f", {a['removed']:,} removed by the retention rule" if a["removed"] else ""
-        _say(f"  automatic snapshots of {a['library']}: {a['taken']:,} taken{removed}")
+        skipped = f", {a['skipped']:,} left out" if a["skipped"] else ""
+        failed = f", {a['failed']:,} failed" if a["failed"] else ""
+        _say(f"  automatic snapshots of {a['library']}: {a['taken']:,} taken{removed}{skipped}{failed}")
     return code
 
 

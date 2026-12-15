@@ -26,7 +26,9 @@ files:
   - The Qt for Python source: pyside-setup-everywhere-src-6.12.1.zip.
   - With the video package: ffmpeg-9.1.tar.xz, its signature ffmpeg-9.1.tar.xz.asc, and
     the script that built ffmpeg.exe from it (packaging/ffmpeg/build.sh in SolidSeas' source).
-    ffmpeg-build.txt in the package records how that build was configured.
+    ffmpeg-build.txt in the package records how that build was configured, and
+    ffmpeg-build-record.txt the compiler and libraries it was built with and the checksums
+    of ffmpeg.exe and its source tarball.
   - With the OCCT backend package: the source archives that occt-build.txt in the package
     names, and OCCT-8.0.1-build.patch, the two changes the build of the OCP wheel made to
     Open CASCADE Technology's build files (it is also in the package's licenses folder and

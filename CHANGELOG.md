@@ -6,6 +6,12 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- Automatic snapshots keep being taken when the library's snapshots reach their size limit: each changed file is still taken, and the oldest snapshots are removed to make room, so your newest work is always kept. Only a file larger than the limit itself is left out, and `solidseas index` now says how many files a round left out or could not take.
+- SolidSeas no longer starts an extension's helper, the CAD Bridge or SolidCraft when its package folder holds a file the package did not bring, such as a DLL put beside the program after the package was added. The message names the file; remove the extension and add its package again.
+- The video extension package carries both of its ffmpeg notes again: `licenses/ffmpeg-build.txt` (the LGPL statement, where the exact source is, and `ffmpeg -version`) and the build record, now `licenses/ffmpeg-build-record.txt`. A Windows build had replaced the first with the second because their names differed only in case, and the build now fails if either is missing.
+
 ## [0.2.653] - 2026-12-15
 
 ### Changed

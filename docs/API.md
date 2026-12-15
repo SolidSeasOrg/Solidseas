@@ -5595,8 +5595,9 @@ names.write_plan(target, rows), names.read_plan(source)  # the CSV plan pdm rena
   the setting takes them for `trigger`; then it stores in `.solidseas/vault/auto`
   (`AutoStore`, records marked `auto`) each tracked file at or below `paths` whose
   content is neither its newest vault version's nor its newest automatic snapshot's,
-  leaves out (`skipped`, reason `size_cap`) what does not fit under the cap, and applies
-  the rule when it took any. `AutoResult` has `taken` (`path`, `version`, `size`,
+  leaves out (`skipped`, reason `size_cap`) a file larger than the cap itself, and
+  applies the rule when it took any, which removes the oldest automatic snapshots until
+  the copies fit the cap again. `AutoResult` has `taken` (`path`, `version`, `size`,
   `sha256`), `unchanged`, `skipped`, `failed` (`path`, `code`, `message`) and `pruned`.
   `log`, `show`, `diff` and `restore` read the vault and the automatic snapshots
   together (`HistoryStore`), numbered by time, each row's `automatic` saying what took

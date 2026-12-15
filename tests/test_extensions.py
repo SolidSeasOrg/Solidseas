@@ -261,6 +261,64 @@ def test_a_packaged_extension_s_helper_runs_only_while_on_and_unchanged(tmp_path
         X.start_helper("video", on, pol=policy.Policy(), root=root, launcher=launch)
 
 
+def test_a_helper_never_starts_beside_a_file_its_package_did_not_bring(tmp_path):
+    import sys
+
+    m = _manifest()
+    m["helper"]["files"] = {"solidseas-video.exe": hashlib.sha256(STANDIN).hexdigest()}
+    pkg = _package(tmp_path, m, helper=STANDIN)
+    root = tmp_path / "extensions"
+    X.add_package(X.check_package(str(pkg), accepted=_accept(pkg)), root=str(root))
+    on = X.ExtensionState(frozenset({"video"}))
+    launch = lambda program: [sys.executable, "-I", program]  # noqa: E731
+
+    def start():
+        return X.start_helper("video", on, pol=policy.Policy(), root=str(root), launcher=launch)
+
+    start().close(timeout=10)  # the package as it was added: the manifest and the helper
+    folder = root / "video"
+    planted = [folder / "avcodec-61.dll", folder / "plugins" / "loader.dll", folder / "Plugins" / "x.txt"]
+    for path in planted:
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"MZ planted beside the helper")
+        name = path.relative_to(folder).as_posix()
+        with pytest.raises(X.HelperRefused, match="is not part of the package") as refused:
+            start()
+        assert str(refused.value).startswith(f"{name} is in {X.CATALOG['video'].name}'s package folder")
+        path.unlink()
+    (folder / "plugins").rmdir()
+    (folder / "Plugins").rmdir()
+    if hasattr(os, "symlink"):
+        try:
+            os.symlink(tmp_path, folder / "linked", target_is_directory=True)
+        except OSError:
+            pass
+        else:
+            with pytest.raises(X.HelperRefused, match="^linked is in"):
+                start()
+            os.unlink(folder / "linked")
+    start().close(timeout=10)  # an empty folder holds nothing the helper could load
+
+
+def test_the_bridge_is_refused_beside_a_file_its_package_did_not_bring(tmp_path, monkeypatch):
+    from solidseas.swapi import bridge
+    from solidseas_app.extensions import package
+
+    monkeypatch.delenv(bridge.ENV_BRIDGE, raising=False)
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    (folder / "SolidSeas.SwBridge.exe").write_bytes(b"MZ")
+    root = str(tmp_path / "extensions")
+    pkg = package.build_package("cad-bridge", str(folder), str(tmp_path / "out"))
+    X.add_package(X.check_package(pkg, accepted=_accept(Path(pkg), "cad-bridge")), root=root)
+    on = X.ExtensionState(frozenset({"cad-bridge"}))
+    assert X.solidworks_bridge(on, pol=policy.Policy(), root=root)[1] is None
+    (tmp_path / "extensions" / "cad-bridge" / "planted.dll").write_bytes(b"MZ")
+    path, why = X.solidworks_bridge(on, pol=policy.Policy(), root=root)
+    assert path is None
+    assert why.startswith("planted.dll is in CAD Bridge's package folder")
+
+
 ENV_STANDIN = b"""import json, os, sys
 print(json.dumps({"event": "ready", "protocol": 1, "helper": "video"}), flush=True)
 for line in sys.stdin:

@@ -250,7 +250,8 @@ any other file from SOLIDWORKS or Dassault Systemes.
   _bz2.pyd)
   ffmpeg.exe                  LGPL-2.1-or-later              COPYING.LGPLv2.1.txt,
   (FFmpeg 9.1)                                             LICENSE-ffmpeg.md,
-                                                             licenses/ffmpeg-build.txt
+                                                             licenses/ffmpeg-build.txt,
+                                                             licenses/ffmpeg-build-record.txt
   zlib, linked into           Zlib                           LICENSE-zlib.txt
   ffmpeg.exe
   the mingw-w64 runtime       ZPL-2.1 and the permissive     LICENSE-mingw-w64.txt
@@ -268,7 +269,10 @@ part and no external codec library such as OpenH264.
 The build refuses an ffmpeg configured with --enable-gpl or --enable-nonfree, so the package
 holds no GPL-only or non-redistributable encoder. ffmpeg-build.txt records the build's
 version and configure flags as "ffmpeg -version" reports them, and where the exact source of
-that build is (the build is not made without it). FFmpeg's own downloads are at
+that build is (the build is not made without it). ffmpeg-build-record.txt is the record
+packaging/ffmpeg/build.sh writes: the compiler, zlib and mingw-w64 it built with, the
+configure flags, and the checksums of ffmpeg.exe and its source tarball. The build checks
+that the finished package holds both. FFmpeg's own downloads are at
 https://ffmpeg.org/download.html. Because ffmpeg.exe is an ordinary file in the package's
 folder, it can be replaced by another build of FFmpeg that takes the same command line.
 

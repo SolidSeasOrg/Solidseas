@@ -152,7 +152,10 @@ never change.
 
 The rule removes automatic snapshots only. A version you checked in, one a scan or a
 restore stored, one with a revision or state, and the newest version of each file are
-always kept. To see what the rule would remove now, and the space that frees:
+always kept. When the snapshots reach the size limit, a changed file is still taken
+and the oldest snapshots are removed to make room for it; only a file larger than the
+limit itself is left out. To see what the rule would remove now, and the space that
+frees:
 
 ```bash
 solidseas pdm prune D:\CAD

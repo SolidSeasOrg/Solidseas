@@ -332,7 +332,8 @@ def desktop_program(state=None, *, pol=None, root: str | None = None, manifests=
     """SolidCraft's own program in the extension's package, checked as a helper is
     before it starts (:func:`solidseas_app.extensions.start_helper`): only while the
     extension is on, its package added, its ``extension.json`` one the release recorded
-    (``manifests``) and every file of it the one that manifest names.
+    (``manifests``), every file of it the one that manifest names and no other file in its
+    folder.
     Raises :class:`~solidseas_app.extensions.HelperRefused` in words otherwise, and for a
     package that carries no desktop program."""
     from . import (
@@ -340,8 +341,8 @@ def desktop_program(state=None, *, pol=None, root: str | None = None, manifests=
         _added,
         _installed_manifest,
         _other_manifest_message,
+        _package_problem,
         _recorded_manifests,
-        _sha256,
         is_on,
     )
 
@@ -360,13 +361,9 @@ def desktop_program(state=None, *, pol=None, root: str | None = None, manifests=
         raise HelperRefused(
             "SolidCraft's package has no solidcraft.exe; add the SolidCraft package of this SolidSeas release"
         )
-    for name, want in files.items():
-        path = os.path.join(folder, *name.split("/"))
-        if os.path.islink(path) or not os.path.isfile(path) or _sha256(path) != want:
-            raise HelperRefused(
-                f"{name} in SolidCraft's package is not the file it was added with; remove the "
-                "extension and add its package again"
-            )
+    problem = _package_problem(folder, added, "SolidCraft")
+    if problem is not None:
+        raise HelperRefused(problem)
     return os.path.join(folder, DESKTOP)
 
 

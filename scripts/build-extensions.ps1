@@ -18,6 +18,9 @@ Each package is a folder built under build\extensions\<id> and zipped by
               "ffmpeg -version" shows --enable-gpl or --enable-nonfree. The licence files in that
               folder, the output of "ffmpeg -version" (its configure flags) and -FfmpegSource,
               where the exact source of that build is, are carried as the package's notices.
+              The BUILD.txt that packaging\ffmpeg\build.sh writes beside ffmpeg.exe is carried
+              as licenses\ffmpeg-build-record.txt, and the build fails unless the finished zip
+              holds it and licenses\ffmpeg-build.txt, each with its own text.
   solidcraft  solidcraft-cli.exe and solidcraft.exe from SolidCraft's portable Windows zip (MIT or Apache-2.0),
               the release pinned below and checked by its SHA-256, with its licence files.
               -SolidCraftZip names a copy already downloaded; otherwise it is downloaded.
@@ -149,6 +152,33 @@ function Invoke-Package([string]$id, [string]$folder, [string[]]$notices, [int]$
     if ($code -ne 0) { throw "The $id package was not built" }
 }
 
+function Assert-PackageHolds([string]$id, [System.Collections.IDictionary]$texts) {
+    # The finished package must hold each file named (its path in the zip, matched with its case)
+    # and each must hold the text given for it. Two names that differ only in case are one file
+    # on NTFS, so a note copied under such a name replaces the other; this catches that loss.
+    $built = @(Get-ChildItem -LiteralPath $out -Filter "${id}-*.zip")
+    if ($built.Count -ne 1) { throw "Expected one $id package in ${out}, found $($built.Count)" }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $found = @{}
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($built[0].FullName)
+    try {
+        foreach ($entry in $archive.Entries) {
+            foreach ($name in @($texts.Keys)) {
+                if ($entry.FullName -ceq $name) {
+                    $reader = [System.IO.StreamReader]::new($entry.Open())
+                    try { $found[$name] = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                }
+            }
+        }
+    } finally { $archive.Dispose() }
+    foreach ($name in @($texts.Keys)) {
+        if ($null -eq $found[$name] -or -not $found[$name].Contains([string]$texts[$name])) {
+            Remove-Item -LiteralPath $built[0].FullName -Force
+            throw "The $id package does not hold $name with its text; the package is removed and not shipped"
+        }
+    }
+}
+
 function Reset-Folder([string]$path) {
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $path | Out-Null
@@ -224,16 +254,26 @@ try {
         Copy-Item -LiteralPath (Join-Path $base 'LICENSE.txt') -Destination $pythonLicence
         $licenceTexts = @('LGPL-2.1.txt', 'LGPL-3.0.txt', 'GPL-3.0.txt', 'PyInstaller-COPYING.txt', 'SOURCE.txt') + $pythonParts | ForEach-Object { Join-Path $root "licenses\$_" }
         # packaging\ffmpeg\build.sh records the compiler, zlib and mingw-w64 it built with in BUILD.txt.
+        # Its copy needs a name of its own: NTFS names do not differ by case alone, so a copy
+        # named ffmpeg-BUILD.txt would replace ffmpeg-build.txt, written above.
         $ffmpegRecord = @()
-        if (Test-Path -LiteralPath (Join-Path $FfmpegFolder 'BUILD.txt') -PathType Leaf) {
-            $ffmpegRecord = @(Join-Path $work 'ffmpeg-BUILD.txt')
-            Copy-Item -LiteralPath (Join-Path $FfmpegFolder 'BUILD.txt') -Destination $ffmpegRecord[0] -Force
+        $buildRecord = Join-Path $FfmpegFolder 'BUILD.txt'
+        if (Test-Path -LiteralPath $buildRecord -PathType Leaf) {
+            $ffmpegRecord = @(Join-Path $work 'ffmpeg-build-record.txt')
+            Copy-Item -LiteralPath $buildRecord -Destination $ffmpegRecord[0] -Force
         }
         Copy-Licences $folder ($ownLicences + $licenceTexts + $ffmpegLicences + $ffmpegRecord + @($about, $pythonLicence))
         $pointer = Join-Path $work 'video-licences.txt'
         'The licence texts of everything in this package (SolidSeas, Python, PyInstaller and FFmpeg) are in its licenses folder; THIRD_PARTY_NOTICES.txt there says what each one covers.' |
             Set-Content -LiteralPath $pointer -Encoding UTF8
         Invoke-Package 'video' $folder ($ffmpegLicences + @($about, $pointer))
+        # Both ffmpeg notes must be in the package, each with its own text: the LGPL statement
+        # with the source of the build, and build.sh's record when there is one.
+        $mustHold = @{ 'licenses/ffmpeg-build.txt' = ('The exact source of this build: ' + $FfmpegSource.Trim()) }
+        if ($ffmpegRecord) {
+            $mustHold['licenses/ffmpeg-build-record.txt'] = [string](Get-Content -LiteralPath $buildRecord -TotalCount 1)
+        }
+        Assert-PackageHolds 'video' $mustHold
     }
     if ('solidcraft' -in $Only) {
         $folder = Join-Path $work 'solidcraft'
