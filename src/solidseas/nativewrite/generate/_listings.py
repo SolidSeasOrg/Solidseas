@@ -8470,7 +8470,7 @@ LISTINGS = {
         ), '15.1.4 core.srl:4'),  # spec 15.1.4 core.srl:4
     ),  # spec 15.1 core.srl
     'docProps/custom.xml': (  # spec 15.1 custom.srl
-        ('if', ('=', 'len($props)>4'), (  # spec 15.7.9 custom.srl:10
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 custom.srl:10
             ('text', 'utf8', 'crlf', False, False, (  # spec 15.7.6 imported/custom.srl:5
                 ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',),  # spec 15.7.6 imported/custom.srl:5
                 ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><propertySection xmlns="" name="DocumentSummaryInformation" fmtid="{D5CDD502-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><property name="" pid="22" TypeID="0"><vt:bool>No</vt:bool></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement></propertySection><propertySection xmlns="" name="UserDefinedProperties" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property>',),  # spec 15.7.6 imported/custom.srl:5

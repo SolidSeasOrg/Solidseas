@@ -149,9 +149,9 @@ _LINK = re.compile(r"\$prp", re.IGNORECASE | re.ASCII)  # spec 15.6.9: $PRP in a
 IMPORT_ID_GAP = 12  # spec 15.7.4, 15.7.6 id: its twelve folders take the creation numbers below its own
 IMPORT_SUFFIX = "<1>"  # spec 15.7.6 name: the file's name with <1>
 IMPORT_MARKS = 6  # spec 15.7.6 counter_marks: free, 6 in o09, the import alone
-# spec question: 15.7.6 says map_counter is read from the part and gives no value for the
-# generator; it writes 0, as 15.6.2 does for the other free counters.
-IMPORT_MAP_COUNTER = 0
+IMPORT_MAP_COUNTER = 5071  # spec 15.7.6 map_counter: free, the one value SOLIDWORKS wrote (o09)
+IMPORT_STAMP = 115  # spec 15.6.6 doc.stamp: an imported body alone (15.7)
+IMPORT_STAMP2 = 103  # spec 15.6.6 doc.stamp2: an imported body alone (15.7)
 IMPORT_KEYWORD_TYPE = "Multi_CAD_Imported"  # spec 15.7.5: the import's KeyWords type
 IMPORT_FORMS = (("STEP", "AP203"),)  # spec 15.7.6 import.format, import.protocol: the one pair known
 TRANSMIT_FLAG = b"PS\x00\x00"  # spec 15.7.7: a neutral binary transmit begins with PS and two zero bytes
@@ -851,8 +851,8 @@ def _accept_properties(
         left_out.append(entry)
     if body is None:
         return accepted, refused, left_out, 0
-    # spec question: 15.7.6 gives the import's five properties and no part with properties of
-    # the design's own beside them, so those are refused, each like a refused property.
+    # spec 15.7.6: no part shows properties of the design's own beside an import's five, so
+    # those are refused, each like a refused property.
     for p in own:
         entry = f"property {p.name}: {BESIDE_IMPORT}"
         refused.append(entry)
@@ -1232,8 +1232,8 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
             }
             counter = fid + 1  # spec 15.7.4: the next feature takes the import's number plus one
             features.append(import_item)
-            # spec question: 15.6.3 gives the model box from the boxes alone; the import's body
-            # counts as one, its box the body's axis-aligned box that the design gives.
+            # spec 15.7.6: the model box is the body's axis-aligned box, the design's, by the rules
+            # of 15.6.3 as for one box.
             import_box = (tuple(map(float, imp.box_min)), tuple(map(float, imp.box_max)))
             bodies.append(
                 {
@@ -1366,9 +1366,6 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
     # Every extrusion counts towards the stamps, a cut included and a fillet not (15.6.6); only
     # boxes give the model its box, its sphere and its planes (15.6.3), and an imported body,
     # whose box is the design's (15.7.6, 15.7.9: model.solid holds for a part with a body).
-    # spec question: 15.6.6 counts extrusions, which for an import alone gives doc.stamp 102
-    # and fixed.id_base 90, ids at and below 101 against 15.5.4; the import counts as one
-    # (doc.stamp 120, doc.stamp2 105, fixed.id_base 108).
     n = len(bodies)
     boxes = [
         ((f["corners"][0], f["corners"][1], 0.0), (f["corners"][2], f["corners"][3], f["depth"]))
@@ -1389,9 +1386,13 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
     planes = _planes(solid, lo, hi, centre)
 
     # The change stamps count extrusions only, a cut among them; fillets and file custom
-    # properties do not change them (15.6.6).
-    stamp = 102 if n == 0 else 100 + 20 * n  # spec 15.6.6 doc.stamp
-    stamp2 = 101 + n * (n + 3)  # spec 15.6.6 doc.stamp2
+    # properties do not change them (15.6.6). An imported body alone, the one part with an
+    # import that is written (15.7.1), has its own row; fixed.id_base follows from it.
+    if import_item is not None:
+        stamp, stamp2 = IMPORT_STAMP, IMPORT_STAMP2  # spec 15.6.6: an imported body alone
+    else:
+        stamp = 102 if n == 0 else 100 + 20 * n  # spec 15.6.6 doc.stamp
+        stamp2 = 101 + n * (n + 3)  # spec 15.6.6 doc.stamp2
     sketches = [f for f in features if f["sketch"]]
     s: dict[str, Any] = {
         "doc.name": DOC_NAME,

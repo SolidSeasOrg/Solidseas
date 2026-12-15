@@ -24,7 +24,7 @@ from .. import ir
 from ..container import Member, build_container
 from . import _listings, listing
 from .listing import ListingError
-from .slots import Identity, NativeWriteUnsupported, Plan, plan
+from .slots import TRANSMIT_FLAG, Identity, NativeWriteUnsupported, Plan, plan
 
 __all__ = [
     "Identity",
@@ -175,6 +175,28 @@ def _rounds(box: list, hole: list, rf: float, rh: float) -> list:
     ]
 
 
+def _imported(file_name: str, modified: str, size: tuple, texts: tuple) -> ir.ImportedBody:
+    """The imported shape's body (15.0.7): one solid of box ``size`` at the origin, from a
+    STEP file of protocol AP203, with the five property texts of 15.7.6 in their order."""
+    nomenclature, part_number, source, revision, definition = texts
+    return ir.ImportedBody(
+        "i1",
+        "Imported1",
+        file_name,
+        modified,
+        "STEP",  # spec 15.0.7, 15.7.6: a STEP file
+        "AP203",  # spec 15.0.7, 15.7.6: of protocol AP203
+        TRANSMIT_FLAG,  # spec 15.0.7: a stand-in; LocalBodies is left out of the comparison
+        (0.0, 0.0, 0.0),
+        size,
+        nomenclature=nomenclature,
+        part_number=part_number,
+        source=source,
+        revision=revision,
+        definition=definition,
+    )
+
+
 def _shapes() -> list[tuple[tuple[ir.Document, Identity], ...]]:
     """The shapes SPEC_CONSTANTS is measured on, each in two variants.
 
@@ -196,6 +218,14 @@ def _shapes() -> list[tuple[tuple[ir.Document, Identity], ...]]:
     edges along its depth, the hole, and a fillet on the hole's edge on the far face. In
     its two variants every size and radius differs, and each fillet's radius as millimetre
     text has the same length and another last digit, none of them o11's 3 and 1.
+
+    The imported shape is one solid body from a STEP file of protocol AP203 (15.0.7, 15.7).
+    In its two variants the body's box, the file's name and last write time and the five
+    property texts differ, each text of the same length and differing at every character
+    (in the file's name, all but the point before its extension). The transmit is the
+    design's input, not output: ``Config-0-FeatureBodies/LocalBodies``, the one member that
+    carries it, is left out of the comparison, so both variants hold the same stand-in, the
+    flag a transmit begins with (15.7.7) and nothing else.
     """
     from datetime import UTC, datetime
 
@@ -217,6 +247,10 @@ def _shapes() -> list[tuple[tuple[ir.Document, Identity], ...]]:
     values_b = ("Brass", 87, 6.81, "2018-07-27", True)  # spec 15.0.7
     props_a = [ir.Property(*x) for x in zip(names_a, values_a, forms, strict=True)]
     props_b = [ir.Property(*x) for x in zip(names_b, values_b, forms, strict=True)]
+    texts_a = ("Axle", "AB1234", "MADE", "A1", "design")  # spec 15.0.7: the five texts of 15.7.6
+    texts_b = ("Knob", "CD5678", "KEPT", "B2", "layout")  # spec 15.0.7: each as long, each character other
+    import_a = _imported("axle.step", "2015-06-15T08:10:20Z", (0.01, 0.02, 0.03), texts_a)  # spec 15.0.7
+    import_b = _imported("KNOB.STEP", "2018-07-27T02:43:39Z", (0.025, 0.05, 0.07), texts_b)  # spec 15.0.7
     return [
         ((ir.Document("empty"), first), (ir.Document("empty"), second)),
         ((ir.Document("one", one_a), first), (ir.Document("one", one_b), second)),
@@ -227,6 +261,7 @@ def _shapes() -> list[tuple[tuple[ir.Document, Identity], ...]]:
             (ir.Document("props", one_a, properties=props_a), first),
             (ir.Document("props", one_b, properties=props_b), second),
         ),
+        ((ir.Document("imported", [import_a]), first), (ir.Document("imported", [import_b]), second)),
     ]
 
 
@@ -247,13 +282,15 @@ def _constant_runs() -> tuple[bytes, ...]:
 
     Section 15.0.7: assemble each shape in its variants and keep, member by member,
     the runs that agree at the same offsets. A member whose variants differ in length
-    is compared up to the shorter one.
+    is compared up to the shorter one. The members of 15.0.1 are compared; those an
+    imported body adds (``IMPORT_MEMBERS``, LocalBodies) carry the design's transmit and
+    are left out.
     """
     seen: dict[bytes, None] = {}
     for (doc_a, id_a), (doc_b, id_b) in _shapes():
         ma = assemble(plan(doc_a, identity=id_a).slots)
         mb = assemble(plan(doc_b, identity=id_b).slots)
-        for name in MEMBERS:
+        for name in MEMBERS:  # spec 15.0.7: LocalBodies left out
             for run in _agreeing_runs(ma[name], mb[name]):
                 seen.setdefault(run)
     return tuple(seen)

@@ -284,10 +284,10 @@ def _split(line: str) -> tuple[str, str]:
 def _substitute(text: str, params: Mapping[str, str]) -> str:
     """``%NAME`` replaced by its argument's text, trying the longest parameter name first.
 
-    spec question: 15.0.3 says ``%P1`` is replaced by the argument's text but not where a
-    parameter's name ends. ``imported/import-feature.srl`` writes ``%KEY_end`` for the
-    parameter ``KEY`` followed by ``_end``, so a name ends where the longest parameter of
-    the block that matches ends; a ``%`` that names no parameter stays as it is.
+    A reference is ``%`` and the longest of the block's parameter names that the text after
+    it begins with (15.0.3): ``imported/import-feature.srl`` writes ``%KEY_end`` for the
+    parameter ``KEY`` followed by ``_end`` (15.7.4). A ``%`` that names no parameter stays
+    as it is.
     """
     if not params:
         return text

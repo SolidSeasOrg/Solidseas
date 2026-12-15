@@ -1044,8 +1044,7 @@ def test_a_written_part_carries_its_properties():
     for m in part.members:
         assert m.data == members[m.name]
 
-    # docProps/custom.xml (15.1.4): the elements in the design's order, then the dictionary by
-    # name; with more than four properties the elements come first (15.7.9).
+    # docProps/custom.xml (15.1.4): the dictionary by name, then the elements in the design's order.
     import xml.etree.ElementTree as ET
 
     raw = part.data("docProps/custom.xml")
@@ -1082,7 +1081,7 @@ def test_a_written_part_carries_its_properties():
     text = raw.decode()
     assert 'name="Note &quot;x&quot;"' in text and '<vt:lpstr>say "a" &amp; b</vt:lpstr>' in text
     children = list(user)
-    assert children.index(elements[-1]) < children.index(user.findall("propertyNameDictionaryElement")[0])
+    assert children.index(user.findall("propertyNameDictionaryElement")[-1]) < children.index(elements[0])
 
     # Contents/CusProps (15.2.4): the head, the list, one record per property, then the rest.
     def cls(name):
@@ -1106,7 +1105,7 @@ def test_a_written_part_carries_its_properties():
 
 
 def test_the_property_shape_of_spec_constants():
-    (doc_a, id_a), (doc_b, _id_b) = gen._shapes()[-1]
+    ((doc_a, id_a), (doc_b, _id_b)) = next(pair for pair in gen._shapes() if pair[0][0].name == "props")
     for doc in (doc_a, doc_b):
         assert [p.type for p in doc.properties] == ["text", "number", "number", "date", "yesno"]
         assert isinstance(doc.properties[1].value, int) and isinstance(doc.properties[2].value, float)
@@ -1116,15 +1115,10 @@ def test_the_property_shape_of_spec_constants():
         assert len(pa.name) == len(pb.name) and pa.name[0] != pb.name[0] and pa.name[0].isascii()
     a = gen.assemble(gen.plan(doc_a, identity=id_a).slots)
     consts = gen.SPEC_CONSTANTS
-    # The property elements' fixed text lines up in the two variants and is kept as constant runs:
-    # from the last value to the dictionary's first name (the elements come first with five
-    # properties, 15.7.9), and from the dictionary's last name to the end.
+    # The property elements' fixed text lines up in the two variants and is kept as constant runs.
     xml = a["docProps/custom.xml"]
-    first, last = sorted(p.name for p in doc_a.properties)[0], sorted(p.name for p in doc_a.properties)[-1]
-    to_first = xml[xml.rindex(b"</vt:bool>") : xml.rindex(f'name="{first}" pid'.encode()) + len(b'name="')]
-    from_last = xml[xml.rindex(f'name="{last}"'.encode()) + len(f'name="{last}'.encode()) :]
-    assert len(to_first) >= 32 and len(from_last) >= 32
-    assert any(to_first in c for c in consts) and any(from_last in c for c in consts)
+    tail = xml[xml.rindex(b"</vt:bool>") :]
+    assert any(tail in c for c in consts)
 
 
 # ------------------------------------------------------------------ a box with a hole (15.6.2, 15.5.13)

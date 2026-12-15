@@ -13,8 +13,6 @@ while the project takes shape.
 
 ### Changed
 
-- A part the .sldprt export writes with five or more file custom properties now lists the properties before their name dictionary in `docProps/custom.xml`, the order SOLIDWORKS uses for that many.
-
 - The reference viewer of `solidseas serve --viewer` now carries three.js 0.187.0. From that release three.js no longer publishes minified builds, so the viewer serves its plain `three.core.js` and `three.module.js`, which are larger (about 2.1 MB instead of 0.75 MB) but load the same way.
 - SolidSeas Viewer for Windows is built with Qt and PySide6 6.12.1. Qt 6.12.1 brings newer FreeType, HarfBuzz, libpng, libjpeg-turbo, PCRE2, zlib, MD4C and TinyCBOR, and the third-party notices name those versions.
 - The video export package's ffmpeg is built from FFmpeg 9.1, with the same build settings as before.

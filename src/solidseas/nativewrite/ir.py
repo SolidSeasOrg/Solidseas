@@ -298,7 +298,9 @@ class ImportedBody:
     metres: what ``solidseas.parasolid.ModelParasolid.transmit_bytes()`` gives. ``solids``
     and ``sheets`` count the bodies it holds, as ``ModelParasolid.counts`` does; one solid
     and no sheet is a transmit whose root is that body. ``box_min`` and ``box_max`` are the
-    corners of the body's axis-aligned bounding box, model metres.
+    corners of the body's axis-aligned bounding box, model metres: the tight box of the body
+    as its trimmed faces bound it, not a box of a surface's control points
+    (``docs/sldprt-spec`` 15.7.6).
 
     ``file_name`` is the name of the file the body was read from, alone, with no folder
     (``bracket.step``). ``modified`` is that file's last write time, ISO 8601 with its offset

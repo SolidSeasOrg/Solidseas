@@ -169,6 +169,7 @@ def test_the_slots_of_an_imported_body(step_box):
         "curves_end",
     }
     assert all(v == {"time": filetime} for v in f["folders"].values())
+    assert (f["cache_memo"], f["counter_marks"], f["map_counter"]) == (0.0, 6, 5071)
     assert (s["model.imported"], s["model.solid"], s["model.built"], s["model.box"]) == (
         True,
         True,
@@ -176,7 +177,8 @@ def test_the_slots_of_an_imported_body(step_box):
         False,
     )
     assert s["hdr.next_id"] == 38
-    assert (s["doc.stamp"], s["doc.stamp2"], s["fixed.id_base"]) == (120, 105, 108)
+    # 15.6.6's row for an imported body alone.
+    assert (s["doc.stamp"], s["doc.stamp2"], s["fixed.id_base"]) == (115, 103, 103)
     assert s["model.min"] == [0.0, 0.0, 0.0] and s["model.max"] == [0.01, 0.02, 0.03]
     assert s["import.path"] == "box.step" and s["import.stem"] == "box"
     # 2026-03-01T08:30:15.25Z as a FILETIME, to the microsecond.
@@ -293,6 +295,64 @@ def test_a_large_body_is_one_zlib_chunk(step_box):
     block = raw[raw.index(ZLB_MAGIC) :]
     decoded, packed = struct.unpack_from("<II", block, 16)
     assert decoded == len(big) and len(block) == 24 + packed + 8
+
+
+def _user_properties(xml: bytes) -> tuple[list, list, list]:
+    """docProps/custom.xml's UserDefinedProperties: its children, the named property
+    elements and the name dictionary's entries."""
+    import xml.etree.ElementTree as ET
+
+    user = ET.fromstring(xml).findall("propertySection")[1]
+    named = [e for e in user if e.tag == "property" and e.get("name")]
+    return list(user), named, user.findall("propertyNameDictionaryElement")
+
+
+def test_an_imports_properties_come_before_the_name_dictionary(step_box):
+    # 15.7.9: the order turns on model.imported; a designed part keeps 15.1.4's, whatever the count.
+    members = gen.assemble(gen.plan(design(imported(step_box)), identity=IDENT).slots)
+    children, named, dictionary = _user_properties(members["docProps/custom.xml"])
+    assert [e.get("name") for e in named] == [
+        "Nomenclature",
+        "Part Number",
+        "Source",
+        "Revision",
+        "Definition",
+    ]
+    assert children.index(named[-1]) < children.index(dictionary[0])
+    assert [(e.get("name"), e.get("pid")) for e in dictionary] == [
+        ("", "0"),
+        ("Definition", "7"),
+        ("Nomenclature", "3"),
+        ("Part Number", "4"),
+        ("Revision", "6"),
+        ("Source", "5"),
+    ]
+    props = [ir.Property(n, "x") for n in ("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")]
+    members = gen.assemble(gen.plan(ir.Document("one", box(1), properties=props), identity=IDENT).slots)
+    children, named, dictionary = _user_properties(members["docProps/custom.xml"])
+    assert len(named) == 6 and children.index(dictionary[-1]) < children.index(named[0])
+
+
+def test_the_imported_shape_of_spec_constants(step_box):
+    shapes = [pair for pair in gen._shapes() if pair[0][0].name == "imported"]
+    assert len(shapes) == 1
+    (doc_a, id_a), (doc_b, id_b) = shapes[0]
+    (a,), (b,) = doc_a.features, doc_b.features
+    # 15.0.7: the box, the file's name and time and the five texts differ, each text keeping its length.
+    assert a.box_max != b.box_max and a.modified != b.modified
+    for k in ("file_name", *ir.IMPORT_TEXTS[2:]):
+        ta, tb = getattr(a, k), getattr(b, k)
+        assert len(ta) == len(tb) and ta[0] != tb[0], k
+    assert (a.format, a.protocol) == (b.format, b.protocol) == ("STEP", "AP203")
+    # The transmit is the design's: a real one changes LocalBodies alone, which is left out.
+    stand_in = gen.assemble(gen.plan(doc_a, identity=id_a).slots)
+    real_doc = ir.Document(doc_a.name, [dataclasses.replace(a, transmit=step_box[0])])
+    real = gen.assemble(gen.plan(real_doc, identity=id_a).slots)
+    assert stand_in.keys() == real.keys() == set(gen.MEMBERS + gen.IMPORT_MEMBERS)
+    assert [n for n in stand_in if stand_in[n] != real[n]] == ["Config-0-FeatureBodies/LocalBodies"]
+    # The import's own records give constant runs, the ID map's text among them (15.7.4).
+    text = "MISSING_PERSISTENT_ID".encode("utf-16-le")
+    assert any(text in m for m in real.values()) and any(text in c for c in gen.SPEC_CONSTANTS)
 
 
 def test_generation_with_an_import_reads_no_file(step_box):
