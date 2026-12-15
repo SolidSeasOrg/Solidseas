@@ -31,6 +31,7 @@ while the project takes shape.
 - Reading stays quick when a file names its writer, its time stamp, a legacy SOLIDWORKS property or an Alibre version with a very long text: a writer's name over 256 characters is kept whole with no version split off, a STEP time stamp over 64 characters is not read as a time, and a legacy property name over 256 characters is kept as written.
 - A SOLIDWORKS file whose property XML holds more than a million tags is read without that part, with the `xml_parse_error` warning, where it could take gigabytes of memory.
 - A tessellated STEP body that cannot be read (a coordinate that is not a number, a reference to nothing) is left out of the scene and listed as skipped. A glTF file whose `primitives`, `componentType` or accessor `type` is the wrong kind of value is refused as a damaged file. Both raised errors that were not SolidSeas errors.
+- A drawing file with an arc or an ellipse arc of many thousands of turns is drawn and exported as one turn and what is left over, where exporting it to DXF could use all the memory there was.
 
 ## [0.2.636] - 2026-12-14
 

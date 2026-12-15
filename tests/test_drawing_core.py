@@ -246,6 +246,17 @@ def test_arcs_become_beziers_within_three_hundredths_of_a_percent():
     assert painter.arc_beziers(0, 0, 1, 0, 0) == []
 
 
+def test_an_arc_of_many_turns_is_drawn_in_a_few_pieces_and_ends_where_it_would():
+    for sweep in (1e15 + 90.0, -(1e15 + 90.0), 720.0 + 45.0):
+        ops = painter.arc_beziers(0.0, 0.0, 10.0, 0.0, sweep)
+        assert 4 <= len(ops) <= 8
+        want = math.radians(math.copysign(math.fmod(abs(sweep), 360.0), sweep))
+        assert ops[-1][5:7] == pytest.approx((10.0 * math.cos(want), 10.0 * math.sin(want)), abs=1e-6)
+    assert len(painter.arc_beziers(0.0, 0.0, 10.0, 0.0, 720.0)) == 8  # two turns are left as they are
+    ell = D.EllipseArc((0.0, 0.0), (5.0, 0.0), 0.5, 0.0, 1e14)
+    assert len(painter.path_of(ell)) <= 9
+
+
 def test_b_splines_of_degree_three_or_less_become_beziers_exactly():
     U = (0, 0, 0, 0, 0.3, 0.7, 1, 1, 1, 1)
     P = ((0, 0), (1, 3), (3, 4), (5, 1), (7, 2), (9, 0))

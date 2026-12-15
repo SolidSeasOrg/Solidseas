@@ -67,6 +67,10 @@ def arc_beziers(cx: float, cy: float, r: float, start_deg: float, sweep_deg: flo
     moves to the start point first."""
     if sweep_deg == 0.0 or r <= 0.0:
         return []
+    if abs(sweep_deg) > 720.0:
+        # Past two turns nothing new is drawn: one full turn and what is left over ends
+        # at the same point, and keeps the number of pieces small whatever a file says.
+        sweep_deg = math.copysign(360.0 + math.fmod(abs(sweep_deg), 360.0), sweep_deg)
     n = max(1, math.ceil(abs(sweep_deg) / 90.0 - 1e-9))
     step = math.radians(sweep_deg) / n
     k = 4.0 / 3.0 * math.tan(step / 4.0)
