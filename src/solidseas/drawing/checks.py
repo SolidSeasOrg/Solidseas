@@ -407,6 +407,10 @@ class _In:
             n = size.get("count")
             if isinstance(n, int) and d:
                 return f"{n}X {d} holes"
+        if kind == "facepattern":
+            n = size.get("count")
+            if isinstance(n, int) and not isinstance(n, bool):
+                return f"{n}X angled faces round their axis"
         if kind == "hole":
             d = dia(size.get("diameters"))
             if d:
@@ -1178,16 +1182,34 @@ def _r4_members(s: _In, out: _Out) -> None:
     for d in s.shown:
         for key in d.serves:
             stating.setdefault(key, []).append(d)
+    # A circular pattern of faces is stated by its first member's angle, whose count
+    # locates the rest round the axis: nX equals the faces round it.
+    for k, p in s.ctx.features.of_type(types.FacePattern):
+        fid = s.ctx.ids[k]
+        for d in stating.get(types.requirement_key("angle", [fid]), ()):
+            said = _count_of(d.prefix)
+            if (said or 1) != p.count:
+                out.add(
+                    "R4.members",
+                    f"{s.named(d)} says {said or 1}X but the pattern has {p.count} faces round its axis",
+                    d.id,
+                    ("Set Prefix",),
+                )
     for k, p in s.ctx.features.of_type(types.Pattern):
         fid = s.ctx.ids[k]
         words = s.feature_words([fid])
         n = len(p.members)
-        for d in stating.get(types.requirement_key("callout", [fid]), ()):
+        key = types.requirement_key("callout", [fid])
+        stated = needs.get(key)
+        # a callout stating equal patterns and holes with this one counts them all
+        whole = stated.count if stated is not None and stated.count > n else n
+        for d in stating.get(key, ()):
             said = _count_of(d.prefix)
-            if (said or 1) != n:
+            if (said or 1) != whole:
+                has = f"the pattern has {n} holes" if whole == n else f"it states {whole} holes"
                 out.add(
                     "R4.members",
-                    f"the callout {s.named(d)} says {said or 1}X but the pattern has {n} holes",
+                    f"the callout {s.named(d)} says {said or 1}X but {has}",
                     d.id,
                     ("Set Prefix",),
                 )

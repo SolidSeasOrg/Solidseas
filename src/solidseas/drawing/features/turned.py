@@ -221,7 +221,7 @@ def _bosses_by_segment(fs: FeatureSet) -> FeatureSet:
     the axis included, so the segments stay apart when a drawing is matched to a new
     version of the part."""
     from .. import keys
-    from ..types import Boss, Pattern
+    from ..types import Boss, FacePattern, Pattern
     from .holes import _axis_word
 
     t = fs.turned
@@ -257,7 +257,7 @@ def _bosses_by_segment(fs: FeatureSet) -> FeatureSet:
         return fs
     features = []
     for f in out:
-        if isinstance(f, Pattern):
+        if isinstance(f, (Pattern, FacePattern)):
             f = replace(f, members=tuple(moved[m] for m in f.members))
         features.append(f)
     depths = tuple(replace(d, feature=moved.get(d.feature, d.feature)) for d in fs.depths)

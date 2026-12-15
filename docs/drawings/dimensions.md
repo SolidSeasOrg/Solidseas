@@ -21,9 +21,23 @@ Provisional until the first release that makes drawings.
 
 | What | From |
 |---|---|
-| Positions along each frame axis | planar faces square to it (one a value), the axes of holes, bosses, slots and grooves, a circular pattern's centre, the meet lines of angled faces (joined to a face at the same value, whose plane the line lies in) |
+| Positions along each frame axis | planar faces square to it (one a value), the axes of holes, bosses, slots and grooves, a circular pattern's centre (of holes or of angled faces), the meet lines of angled faces outside such a pattern (joined to a face at the same value, whose plane the line lies in) |
 | Implied links | widths (their two faces), depths (floor and open face), pattern pitches (members to the first), a slot's walls to its centre line, its two end centres, a full-round end's centre to the faces of its width (the derived R) |
-| Needs | each size, callout, note or angle stated once, keyed by feature ids (`size/f-3`, `callout/f-5`, `pitch/f-19/x`, `pcd/f-21`); equal chamfers, fillets and angles (angled faces at one angle to one principal plane whose meet lines run along one axis, `requirements.ANGLE_STEP`) once with their count |
+| Needs | each size, callout, note or angle stated once, keyed by feature ids (`size/f-3`, `callout/f-5`, `pitch/f-19/x`, `pcd/f-21`); equal chamfers, fillets and angles (angled faces at one angle to one principal plane whose meet lines run along one axis, `requirements.ANGLE_STEP`) once with their count; a circular pattern of angled faces (`angle/f-30`) as one angle with the count of faces round the axis; equal holes on no pattern, or in scattered groups, of one size, form and seen in the same views, as one callout with the total count |
+
+A circular pattern of angled faces (the flanks of a toothed wheel, the faces of a
+hexagon round a bore, [features.md](features.md)) is stated once: its angle,
+read from its first face, with the count of faces in the circle (`73X 0.82°`),
+the angle's leader free to start at any member. Its centre is located by its
+axis like a pattern of holes; its members get no angle or meet-line location of
+their own. R4.members reports an angle whose count is not the pattern's.
+
+Equal holes stated once follow the rule that repetition is stated with nX
+(`standards.md`, rule 4): lone holes and scattered groups of one size and form,
+seen in the same views, share one callout with the total count, which may point
+at any of them. A pattern located by its pitch or pitch circle keeps its own
+callout, as a pattern's callout carries one frame for its group
+([gdt.md](gdt.md)).
 
 Faces a callout states (a hole's or groove's shoulders and floors) and blend and
 chamfer faces are not positions. Centres at one value merge when they share an
@@ -127,7 +141,7 @@ with the rest left to the model, and the drawing is planned again from it:
   frame axis, the datum faces and each datum's feature (the first that claims
   its face, which the drawing records the letter on, so a re-plan that reads the
   letters keeps what the first plan kept), holes and patterns (and so their
-  locations), every feature the user has made a choice about, and every feature
+  locations), the circular patterns of angled faces (an angle each), every feature the user has made a choice about, and every feature
   the drawing's own dimensions name (`orchestrate.run(named=...)`, which the
   editor fills from the dimensions the user added, moved, overrode or removed,
   so a re-plan never leaves them to the model);
@@ -154,9 +168,12 @@ On the corpus sample it matches the trimmed plan to the dimension. After layout,
 `keep.crowded` (more than three overlaps or unplaceable items, and a twentieth of
 the dimensions or more) lays the drawing out once more with `keep.SHRINK` (three
 fifths) of its dimensions, and keeps that layout when it collides less. It does so
-only while both time bounds have at least as much left as was spent (the plan
-stage's from its start, the layouts' from the first), since fewer dimensions
-cost less, so that the retry keeps within both.
+only while the layouts have spent at most half their work allowance
+(`orchestrate.layout_work`: `WORK_PER_SECOND`, 25 000, for each second of
+`seconds_layout`), since fewer dimensions cost less. The work is counted, not
+timed ([layout.md](layout.md)), so the retry runs alike on a busy machine and an
+idle one; the seconds stay the outer bound, and a drawing past either is refused
+as before.
 
 ## Checks the planner reports
 
@@ -172,7 +189,8 @@ can draw. More requirements than `DrawingLimits.requirements` raise
 feature recognition nor the views: positions, links and origins; holes in line; the
 baseline tree from the datums; the checker's words and loops; patterns' pitch,
 pitch circle and angle; a depth no view shows; the view set and the front; every
-callout form; frames by scheme; inch precision; printed nominals; bands and the
+callout form; equal lone holes called out once and a pitch pattern's callout kept
+apart; frames by scheme; inch precision; printed nominals; bands and the
 rounding guard; title fields and notes; the tolerance block; ordinate switching;
 the requirement bound; determinism.
 
@@ -182,7 +200,8 @@ overall size, datums and holes kept, the larger pockets kept and the smaller lef
 the note, coverage and `COV.unclaimed`; the count against the trimmed plan; a
 feature left neither stated nor located; a pocket the user's own distance names
 kept through a re-plan; the layout retry, kept only when it
-collides less. The letters plate (`drawing_parts.letters_plate`, four pockets
+collides less and run only with room in the layouts' work, the same on a slow
+machine. The letters plate (`drawing_parts.letters_plate`, four pockets
 0.5 mm deep in a row, given a font's free-form walls in the test) is lettering:
 its pockets and the widths across them are left to the model and their depth is
 one dimension, `4X` on a note; with plain walls they are pockets.

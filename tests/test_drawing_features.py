@@ -279,6 +279,42 @@ def test_full_round_ends_are_derived():
     assert pair.kind == "linear" and pair.pitches[0] == pytest.approx(90 * MM)
 
 
+def _rolled(turn_deg: float):
+    """Two planes 10 mm apart (a 100 mm part) joined by a free-form blend face whose
+    normal turns by ``turn_deg`` between its two tangent edges."""
+    from types import SimpleNamespace as NS
+
+    from solidseas.drawing.facegraph import OtherSurface, Plane
+
+    t = math.radians(turn_deg)
+    up, tilted = (0.0, 0.0, 1.0), (math.sin(t), 0.0, math.cos(t))
+    flat = Plane(up, 0.0, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+    faces = (
+        NS(index=0, kind="plane", surface=flat, vertices=(0, 1)),
+        NS(index=1, kind="plane", surface=flat, vertices=(0, 1)),
+        NS(index=2, kind="blend", surface=OtherSurface("rolling_blend"), vertices=(0, 1)),
+    )
+
+    def edge(other, x, normal):
+        pts = tuple((x, y * MM, 0.0) for y in range(3))
+        return NS(kind="tangent", faces=(2, other), normals=((normal,) * 3, (normal,) * 3), points=pts)
+
+    edges = {(0, 1): edge(0, 0.0, up), (0, 2): edge(1, 10 * MM, tilted)}
+    return NS(faces=faces, edges=edges, points=((5 * MM, 0.0, -1 * MM),), tolerance=1e-8, diagonal=100 * MM)
+
+
+def test_a_blend_whose_estimated_radius_is_larger_than_the_part_is_free_form():
+    from solidseas.drawing.features.blends import recognise_blends
+
+    claimed: dict[int, str] = {}
+    (fillet,) = recognise_blends(_rolled(30.0), T.Frame(), claimed)  # 10 mm over 30 degrees
+    assert not fillet.exact and fillet.radius == pytest.approx(10 * MM / (2 * math.sin(math.radians(15))))
+    assert claimed == {2: "blend"}
+    claimed = {}
+    assert recognise_blends(_rolled(0.01), T.Frame(), claimed) == []  # about 57 m: all but flat
+    assert claimed == {}
+
+
 def test_bosses_and_a_hole_through_one():
     fs = recognise(model("boss"))
     (boss,) = of(fs, T.Boss)

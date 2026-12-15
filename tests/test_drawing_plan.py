@@ -506,3 +506,17 @@ def test_requirement_keys_name_features():
         assert d.serves and all(k.split("/")[1].startswith(("f-", "a", "b", "c")) for k in d.serves), d.key
     graph = pl.detail.graphs["y"]
     assert isinstance(graph, Graph)
+
+
+def test_equal_holes_outside_a_pitch_pattern_are_called_out_once():
+    # four equal holes on no pattern: one callout with the total count (standards rule 4)
+    req = requirements(plate("four_holes"))
+    (one,) = [n for n in req.needs if n.kind == "hole_callout"]
+    assert one.count == 4 and one.req.features == ("f-1", "f-2", "f-3", "f-4")
+    callout = next(d for d in make_plan(plate("four_holes")).plan.dimensions if d.kind == "hole_callout")
+    assert callout.prefix.startswith("4X")
+    # a scattered group joins them; a pattern located by its pitch keeps its own callout
+    scattered = requirements(plate("four_holes", patterns=[("scattered", [0, 1])]))
+    assert [n.count for n in scattered.needs if n.kind == "hole_callout"] == [4]
+    pitched = requirements(plate("four_holes", patterns=[("linear", [0, 1])]))
+    assert sorted(n.count for n in pitched.needs if n.kind == "hole_callout") == [2, 2]

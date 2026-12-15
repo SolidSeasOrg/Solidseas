@@ -529,6 +529,27 @@ class AngledFace(Feature):
 
 
 @dataclass(frozen=True)
+class FacePattern(Feature):
+    """Equal planar faces repeated about an axis at an equal angular step all the way
+    round (6.4), such as the flanks of a toothed wheel: a circular pattern of faces.
+    ``members`` are the angled faces among them (indices in the feature set), ordered by
+    angle from the first, the one whose normal's angle from the frame's first axis
+    square to ``axis``, reduced modulo the step, is smallest. ``count`` is every face
+    round the axis: one square to a frame axis is counted but keeps a feature of its own
+    (a step, or a position), so it is no member. ``step`` is a whole turn over
+    ``count``, ``first_angle`` the first member's normal's angle in [0, 2 pi), and
+    ``distance`` each face's distance from the axis."""
+
+    kind: str = "circular"
+    members: tuple[int, ...] = ()
+    count: int = 0
+    axis: Axis = Axis((0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+    step: float = 0.0
+    first_angle: float = 0.0
+    distance: float = 0.0
+
+
+@dataclass(frozen=True)
 class Datum:
     """One datum of the frame: its letter, its face and why it was chosen (9)."""
 
@@ -1191,6 +1212,7 @@ __all__ = [
     "Descriptor",
     "Drawing",
     "DrawingOptions",
+    "FacePattern",
     "Feature",
     "FeatureRecord",
     "FeatureSet",

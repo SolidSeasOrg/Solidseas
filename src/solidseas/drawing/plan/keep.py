@@ -6,18 +6,18 @@ is left to the model: a reduced-dimension drawing with the model-governs note.
 
 Kept whatever the budget: the overall size (the envelope widths, and the faces at
 each end of each frame axis), the datums, the holes and their patterns with their
-locations, each datum's feature (the one its letter is recorded on), and every
-feature the user has made a choice about or the drawing's own dimensions name (one
-the user added, moved, overrode or removed). Then the other features and the planar
-faces no feature claims, larger first, while the dimensions they bring keep within
-the budget; past the first that does not fit, only those that bring none (a fillet
-the general note states, a face at an offset already located). A feature's size is
-the area of the faces that state or place it (a pocket's floor, a width's pair,
-every face of the others), a face several share split between them; a pocket's
-walls, which include whatever stands on its floor, are faces of their own, and a
-pocket is kept or left whole with the widths across it. The faces of what is left
-are unclaimed, with the reason ``model_defined``, and the planner neither states nor
-locates them.
+locations, the circular patterns of faces (an angle each), each datum's feature (the
+one its letter is recorded on), and every feature the user has made a choice about or
+the drawing's own dimensions name (one the user added, moved, overrode or removed).
+Then the other features and the planar faces no feature claims, larger first, while
+the dimensions they bring keep within the budget; past the first that does not fit,
+only those that bring none (a fillet the general note states, a face at an offset
+already located). A feature's size is the area of the faces that state or place it
+(a pocket's floor, a width's pair, every face of the others), a face several share
+split between them; a pocket's walls, which include whatever stands on its floor, are
+faces of their own, and a pocket is kept or left whole with the widths across it. The
+faces of what is left are unclaimed, with the reason ``model_defined``, and the
+planner neither states nor locates them.
 
 The dimensions are counted from the full plan, as it drew them: one for each need a
 kept feature makes that the full plan stated, a location for each node of each
@@ -38,7 +38,7 @@ from dataclasses import replace
 
 from ..facegraph import OtherSurface
 from ..numbers import plain_sum
-from ..types import Hole, Pattern, Pocket, Unclaimed, Width
+from ..types import FacePattern, Hole, Pattern, Pocket, Unclaimed, Width
 from .context import AXES, Context, dot
 from .requirements import Requirements
 
@@ -333,7 +333,7 @@ def trim(ctx: Context, full, budget: int, named=frozenset()) -> Context | None:
     key = {
         k
         for k, f in enumerate(fs.features)
-        if isinstance(f, (Hole, Pattern))
+        if isinstance(f, (Hole, Pattern, FacePattern))
         or (isinstance(f, Width) and f.role == "envelope")
         or ctx.ids[k] in ctx.decisions
         or ctx.ids[k] in named

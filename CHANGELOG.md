@@ -29,6 +29,7 @@ while the project takes shape.
 
 ### Changed
 
+- Crowded drawings lay out cleanly more often. A view's callouts that box each other in are now placed together so no two leaders cross, equal holes are called out once with their count (2X Ø5.85 THRU), and the faces of a toothed wheel or a hexagon round a bore get one angle with the number of faces instead of one angle per face. Whether a crowded drawing is retried no longer depends on how busy the machine is.
 - The video and SolidCraft extension packages are now built by the release workflow on GitHub's runners from the release's own source, instead of by hand on a Windows PC. The video package's ffmpeg is built from FFmpeg's source with the same LGPL-only settings as before, and that source is published beside it in every release that offers the package.
 
 ## [0.2.653] - 2026-12-15

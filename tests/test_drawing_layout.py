@@ -562,7 +562,9 @@ def test_a_clean_drawing_is_laid_out_once(monkeypatch):
 
 def test_a_larger_sheet_is_kept_only_with_fewer_hard_conflicts(monkeypatch):
     """Each larger size is laid out in turn while the best so far collides; one with as
-    many conflicts as a smaller sheet loses to it, and the largest size ends the search."""
+    many conflicts as a smaller sheet loses to it, and the largest size ends the search.
+    A retry starts only while the work spent and the last layout's stay within the
+    allowance, and the result carries all the work spent."""
 
     class _Frame:
         def __init__(self, name):
@@ -570,7 +572,7 @@ def test_a_larger_sheet_is_kept_only_with_fewer_hard_conflicts(monkeypatch):
 
     def made(name, n):
         checks = [place.C.LayoutCheck("L.overlap", "x", f"d-{i}") for i in range(n)]
-        return place.LayoutResult(None, checks, frozenset(), _Frame(name), 0.0, (1, 1))
+        return place.LayoutResult(None, checks, frozenset(), _Frame(name), 0.0, (1, 1), work=10)
 
     tied = {"C": 2, "D": 2, "E": 2}
     calls = []
@@ -582,18 +584,20 @@ def test_a_larger_sheet_is_kept_only_with_fewer_hard_conflicts(monkeypatch):
 
     first = made("B", 2)
     options, settings = DrawingOptions(), S.DrawingSettings()
-    kept = place._larger_sheets(first, run, options, settings, time.perf_counter(), None)
-    assert kept is first and calls == ["C", "D", "E"]
+    kept = place._larger_sheets(first, run, options, settings, 10, None)
+    assert kept.checks is first.checks and calls == ["C", "D", "E"] and kept.work == 40
     calls.clear()
     tied.update(D=1, E=0)
-    kept = place._larger_sheets(first, run, options, settings, time.perf_counter(), None)
-    assert kept.frame.name == "E" and calls == ["C", "D", "E"]
+    kept = place._larger_sheets(first, run, options, settings, 10, None)
+    assert kept.frame.name == "E" and calls == ["C", "D", "E"] and kept.work == 40
     assert kept.checks[-1].message.endswith(
         "on B it had 2 hard conflicts (text over text, or with no clear place), on E none"
     )
     calls.clear()
-    kept = place._larger_sheets(first, run, options, settings, time.perf_counter(), 0.0)
-    assert kept is first and calls == []  # no time left for a retry
+    kept = place._larger_sheets(first, run, options, settings, 10, 19)
+    assert kept.checks is first.checks and calls == [] and kept.work == 10  # no work left for a retry
+    kept = place._larger_sheets(first, run, options, settings, 10, 30)
+    assert calls == ["C", "D"] and kept.frame.name == "D" and kept.work == 30  # room for two
 
 
 def test_a_datum_with_no_clear_place_in_its_view_is_drawn_in_another_and_recorded_there():
@@ -992,3 +996,48 @@ def test_a_long_part_number_is_cut_before_the_models_revision_and_short_hash():
     (kept,) = [r for r in typed if r.text.endswith(" 1A2B3C4D5E6F7A8B")]
     assert kept.text.startswith("BRACKET") and "…" in kept.text
 
+
+def _hole_grid_plate():
+    """A 60 mm plate 3 mm thick with twenty holes on a 6 mm grid, four columns of five, in
+    nine sizes from 1 to 2.6 mm: nine callouts and their patterns crowded into one view."""
+    t = 3e-3
+    p = P.box(60e-3, 60e-3, t)
+    for k in range(20):
+        x, y = 30 + (k // 5 - 1.5) * 6, 30 + (k % 5 - 2) * 6
+        p = P.cut_hole(
+            p, (x * 1e-3, y * 1e-3, t), "-z", [("bore", (1.0 + 0.2 * (k % 9)) * 1e-3, None)], f"h{k}"
+        )
+    return P.build(p)
+
+
+def test_a_crowded_views_leader_items_are_placed_together_without_crossing(monkeypatch):
+    from drawing_golden_support import settings, source_stage
+    from solidseas.drawing import pipeline
+
+    xt, truth = _hole_grid_plate()
+    stages = {"source": source_stage("crowded", xt, truth)}
+    options = DrawingOptions(units="mm", sheet="A")
+
+    def conflicts() -> int:
+        run = pipeline.run(None, options=options, settings=settings(), stages=stages)
+        return sum(c.code == "R11.collisions" for c in run.drawing.checks)
+
+    seen = []
+    together = place._Run._together
+
+    def watched(self, items, limit):
+        n = len(self.leaders)
+        costs = together(self, items, limit)
+        if costs is not None:
+            drawn = {owner: (a, e) for owner, a, e in self.leaders[n:]}
+            seen.append([drawn[pd.id] for pd, cost in zip(items, costs, strict=True) if cost == 0.0])
+        return costs
+
+    monkeypatch.setattr(place._Run, "_together", watched)
+    together_on = conflicts()
+    assert seen and max(len(clear) for clear in seen) >= 5
+    for clear in seen:  # the items it placed clear: no two leaders cross
+        for i, (a, b) in enumerate(clear):
+            assert not any(segments_cross(a, b, c, d) for c, d in clear[i + 1 :])
+    monkeypatch.setattr(place, "GROUP_EXTRA", 0)  # no allowance: one at a time only
+    assert together_on < conflicts()

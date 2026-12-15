@@ -4,12 +4,13 @@
 The recognisers run in a fixed order, each claiming the faces it explains so the
 next does not take them again: the frame and datums, face grooves, holes and
 bosses, patterns of the holes, slots, pockets and their depths, widths, steps,
-blends, chamfers and angled faces, and last the accounting that turns the rest
-into positions or unclaimed faces with their reasons. The features come out in a
-fixed order too, which is the order the drawing gives their ids in: holes first
-(so a pattern's members are their indices), then patterns, bosses, grooves,
-slots, pockets, widths, steps, blends, chamfers and angled faces, each by
-position. A part that looks turned also gets its profile along the axis
+blends, chamfers, angled faces and their circular patterns, and last the
+accounting that turns the rest into positions or unclaimed faces with their
+reasons. The features come out in a fixed order too, which is the order the
+drawing gives their ids in: holes first (so a pattern's members are their
+indices), then patterns, bosses, grooves, slots, pockets, widths, steps, blends,
+chamfers and angled faces, each by position, and last the patterns of angled
+faces. A part that looks turned also gets its profile along the axis
 (:mod:`.turned`), which a turned drawing is planned on.
 """
 
@@ -24,6 +25,7 @@ from ._common import Rays
 from .accounting import account
 from .blends import recognise_blends
 from .chamfers import recognise_chamfers
+from .facepatterns import recognise_face_patterns
 from .frame import make_frame
 from .grooves import recognise_grooves
 from .holes import recognise_holes
@@ -80,6 +82,9 @@ def recognise(
         *chamfers,
         *angled,
     ]
+    hubs = tuple(f.axis for f in (*holes, *bosses, *grooves))
+    features += recognise_face_patterns(model, frame, angled, len(features) - len(angled), hubs)
+    check("face patterns")
     if len(features) > limits.requirements:
         raise limits.exceeded("requirements", "the part has more features than a drawing takes")
     depths = []

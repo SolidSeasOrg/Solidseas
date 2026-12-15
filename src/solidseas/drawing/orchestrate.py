@@ -15,9 +15,13 @@ to, which the assemble stage keeps as the drawing's feature table:
 4. once more with ordinate dimensions where layout found a band of baseline
    locations deeper than the Settings allow (10.4);
 5. once more with fewer dimensions when the layout still puts text on text and the
-   time bounds leave room for it, kept when it collides less.
+   layouts' work leaves room for it, kept when it collides less.
 
-The plan and the layout each keep to their seconds in :class:`~.limits.DrawingLimits`.
+Whether a retry runs (a larger sheet, fewer dimensions) is decided on the work the
+layouts have done (:data:`WORK_PER_SECOND`), a count and not a time, so a drawing comes
+out the same on any machine and under any load. The plan and the layout each still keep
+to their seconds in :class:`~.limits.DrawingLimits`, the outer bound past which the
+drawing is refused.
 """
 
 from __future__ import annotations
@@ -36,6 +40,16 @@ from .plan.assembly import make_plan as assembly_plan
 from .plan.select import choose_front, frame_of
 from .plan.values import unit_for
 from .types import DrawingOptions, settings_type
+
+# The layouts' work (:data:`.layout.place.DIMENSION_WORK`) a drawing may spend for each
+# second of ``seconds_layout``: about half of what the VM does in a second under load, so
+# that the retries this allows keep within the seconds on a machine slower than it.
+WORK_PER_SECOND = 25_000
+
+
+def layout_work(limits: DrawingLimits) -> int:
+    """The layouts' work a drawing may spend on retries within ``limits``."""
+    return int(WORK_PER_SECOND * limits.seconds_layout)
 
 
 def _front_drawn(views) -> tuple | None:
@@ -179,8 +193,12 @@ def run(
         if fields.get("drawn_by"):
             signed["DRAWN"] = (fields["drawn_by"], fields.get("drawn_date", ""))
 
+    allowance = layout_work(limits)
+    spent = 0  # the layouts' work so far
+
     def lay(made: Planned) -> LayoutResult:
-        return layout(
+        nonlocal spent
+        got = layout(
             adjust(made) if adjust is not None else made,
             options=options,
             settings=settings,
@@ -192,8 +210,10 @@ def run(
             status=status,
             signed=signed,
             sheets=limits.sheets,
-            seconds=limits.seconds_layout - (time.perf_counter() - t1),
+            work=max(0, allowance - spent),
         )
+        spent += got.work
+        return got
 
     raw = planned
     result = lay(planned)
@@ -201,17 +221,12 @@ def run(
         raw = make_plan(ctx, source, fields, deep=result.deep, limits=limits)
         result = lay(raw)
     # Text still on text: once more with fewer dimensions, kept when it collides less. A
-    # plan and a layout of fewer dimensions cost less than what came before them, so the
-    # retry runs only while each bound has at least as much left as was spent: the
-    # stage's from t0 and the layouts' from t1, so that the retry keeps within both.
+    # layout of fewer dimensions costs less than what came before it, so the retry runs
+    # only while the allowance has at least as much left as was spent, counted and not
+    # timed, so that it runs or not alike on every machine. (A plan costs a few hundredths
+    # of a second against a layout's second or so.)
     drawn = len(raw.plan.dimensions)
-    now = time.perf_counter()
-    if (
-        full is not None
-        and keep.crowded(drawn, result.checks)
-        and 2 * (now - t0) < limits.seconds_plan
-        and 2 * (now - t1) < limits.seconds_layout
-    ):
+    if full is not None and keep.crowded(drawn, result.checks) and 2 * spent <= allowance:
         trimmed = keep.trim(full[0], full[1], int(drawn * keep.SHRINK), named)
         if trimmed is not None:
             fewer = make_plan(trimmed, source, fields, deep=result.deep, limits=limits)
@@ -261,4 +276,13 @@ def plan_and_layout(
     return out
 
 
-__all__ = ["Orchestrated", "Staged", "drawn_in", "plan_and_layout", "read_logo", "run"]
+__all__ = [
+    "WORK_PER_SECOND",
+    "Orchestrated",
+    "Staged",
+    "drawn_in",
+    "layout_work",
+    "plan_and_layout",
+    "read_logo",
+    "run",
+]

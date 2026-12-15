@@ -1101,7 +1101,9 @@ relationship (a member on a centre line parallel to a datum); the same
 complete-and-acyclic test. A first member off the principal axes gets its
 angle. An arc pattern, which does not close its circle, also needs its step,
 stated once with the count of spaces. Stage 2 extends it to axes of revolution (cross holes, flats, keyseats)
-and angled-face sets.
+and angled-face sets. Angled faces all the way round an axis are recognised already as a circular
+pattern of faces and stated by one angle with their count (`drawings/dimensions.md`); where the first of
+them stands round the axis waits for this.
 
 ### 10.4 Arrangement schemes
 

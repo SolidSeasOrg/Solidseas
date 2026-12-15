@@ -20,6 +20,7 @@ from ..types import (
     Blend,
     Boss,
     Chamfer,
+    FacePattern,
     Groove,
     Hole,
     Pattern,
@@ -219,6 +220,8 @@ def _one(ctx: Context, f) -> str:
         first = ctx.features.features[f.members[0]] if f.members else None
         d = first.diameter if isinstance(first, Hole) else 0.0
         return f"{len(f.members)}X {DIAMETER}{_len(ctx, d, 'hole_size')} holes"
+    if isinstance(f, FacePattern):
+        return f"{f.count}X angled faces round their axis"
     if isinstance(f, Hole):
         return f"the {DIAMETER}{_len(ctx, f.diameter, 'hole_size')} hole"
     if isinstance(f, Boss):

@@ -7,7 +7,7 @@ Provisional until the first release that makes drawings.
   revisions=(), status="PRELIMINARY", signed=None)` returns a `LayoutResult`: the
   `display.Sheet` (placed geometry, annotations and the painted layer), the
   layout checks, the view and axis pairs whose baseline band was too deep, the
-  sheet frame, the scale and the seconds it took.
+  sheet frame, the scale, the seconds it took and the work it spent (`work`).
 
 ## Sheet and scale
 
@@ -29,8 +29,13 @@ next larger size, and on each size after that while the best so far still has
 one. It keeps the layout with the fewest, the smaller sheet on a tie, and adds an
 `L.sheet` check (R8.sheet, information) naming both sheets and their counts. A
 clean layout is never repeated, a sheet the drawing or Drawing Settings fix is
-never retried, and a retry starts only while the time spent so far and that of
-the last layout stay within the layout's bound.
+never retried, and a retry starts only while the work spent so far and that of
+the last layout stay within the work `layout` is given (`work`, None for no
+bound). A layout's work is counted, not timed: the places its leader items were
+tried at, and `DIMENSION_WORK` (40) for each dimension it lays out. The
+orchestrator gives it `WORK_PER_SECOND` (25 000) for each second of
+`seconds_layout` and keeps the seconds themselves as the outer bound, so whether
+a retry runs is the same on a busy machine as on an idle one.
 
 The same words are kept on the result as a `LargerSheet` (`larger`), which
 `edit.adopt` stores on the new drawing (`Drawing.larger_sheet`, written to the
@@ -147,6 +152,24 @@ once a sheet has looked at `LEADER_EXTRA` (30 000) places beyond each item's
 first search, a count and not a time, so a sheet past help costs little more
 and the layout is the same on any machine. Nothing is dropped: an item with no
 clear place is put at its best and reported.
+
+Last, a view whose leader items still box each other in has them taken up and
+placed together, the other views' items left where they were. Each item's clear
+places are found first against the drawing without the others of its view: from
+each of its first three anchors (`GROUP_ANCHORS`), in each direction, the first
+two lengths whose text block is clear, the cheapest 48 kept (`GROUP_PLACES`).
+Then each item takes one place so that no two of the view meet: no text over
+another's text or leader, and no leader across another's. The items with the
+fewest places choose first, each the cheapest place the others leave it; one
+left without may take a place held by a single other item that can move to
+another of its own. As no two leaders cross, they run out to their texts in the
+order of the features they point at round the view. An item left with no place
+is placed by the usual search after the others, and the whole is kept on the
+same terms as a further pass. These passes have an allowance of their own,
+`GROUP_EXTRA` (20 000) places a sheet past those looked at before them.
+
+A callout for equal holes stated once with their count (a scattered group, or
+equal holes on no pattern) may start its leader at any of them.
 
 A radius's leader starts on its arc, not anywhere on the arc's circle, whose
 centre may lie far off the part: radially from the centre within the arc's own
@@ -268,10 +291,15 @@ symbols, WinAnsi text with owners, symbols as paths, ordinates, centre lines
 through holes in line, leader angles, the title block and stamps, notes with
 their frame, painting and the compact round trip, determinism, dash fitting, the
 index and its rewind, symbols in text, a crowded plate whose callouts find a clear
-place only with the closer look and the further passes, a datum boxed in on
-the front that is drawn and recorded in the top, and the 100-hole benchmark.
+place only with the closer look and the further passes, a grid of holes in nine
+sizes whose callouts are placed together with no two leaders crossing and fewer
+conflicts than one at a time, the larger-sheet retry kept within its work, a
+datum boxed in on the front that is drawn and recorded in the top, and the
+100-hole benchmark.
 `tests/test_drawing_orchestrate.py`: the pipeline's plan stage, a new front
 drawing the views again, ordinates for a deep band, the time bounds and the logo.
+`tests/test_drawing_keep.py`: the crowded retry runs on the layouts' counted work,
+so it runs alike on a slow machine and a fast one.
 `tests/test_drawing_corpus_breakdown.py`: the measure changes nothing on the sheet,
 gives every hard conflict of a crowded drawing its record, tells a sheet too small
 for a datum symbol from callouts boxed in by a band, and holds numbers and fixed

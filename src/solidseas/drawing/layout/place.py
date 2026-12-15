@@ -45,7 +45,7 @@ from . import notes as N
 from . import partslist as PL
 from . import patterns, sheet, stamps, titleblock
 from .glyphs import Pen, text_width
-from .index import CENTRE, DIMLINE, EXTLINE, HARD, VIEW, Box, Index
+from .index import CENTRE, DIMLINE, EXTLINE, HARD, VIEW, Box, Index, _segment_hits_box, segments_cross
 
 # leader angles from the horizontal, 15 to 75 degrees in each quadrant, 45 first
 _STEPS = (45.0, 37.5, 52.5, 30.0, 60.0, 22.5, 67.5, 15.0, 75.0)
@@ -74,6 +74,15 @@ LEADER_RETRIES = 2  # passes of the leader items again, those with no clear plac
 # have looked at this many places on a sheet, so that a sheet past help costs little more (a
 # count, not a time, so that the layout stays the same on any machine)
 LEADER_EXTRA = 30000
+# when a crowded view's leader items are placed together: the anchors each is tried from
+# (its outermost) and the clear places kept for it
+GROUP_ANCHORS = 3
+GROUP_PLACES = 48
+GROUP_EXTRA = 20000  # places such passes may look at on a sheet, past those before them
+# A layout's work, counted rather than timed so that whether a retry runs is the same on any
+# machine: the places its leader items were tried at, and this many for each dimension it
+# lays out (its bands, datum symbols and painting cost about as much as that many places).
+DIMENSION_WORK = 40
 
 
 @dataclass
@@ -89,6 +98,8 @@ class LayoutResult:
     views: dict[str, tuple[str, str]] = field(default_factory=dict)
     # why a larger automatic sheet was taken (its ``L.sheet`` check), which the drawing keeps
     larger: LargerSheet | None = None
+    # the work spent making it (:data:`DIMENSION_WORK`), its layouts on other sheets included
+    work: int = 0
 
 
 def _score(costs: list[float]) -> tuple[int, float]:
@@ -476,6 +487,7 @@ class _Run:
         self.views: dict[str, tuple[str, str]] = {}  # datum symbols drawn in another view than planned
         self.looked = 0  # places a leader item's text was tried at
         self.extra = 0  # of those, the ones beyond the first search of each leader item
+        self.put: dict[str, tuple] = {}  # each leader item's place as last drawn, for _again
         self.counting = False
         placements = []
         for v, s in arr.slots.items():
@@ -509,11 +521,12 @@ class _Run:
         painted = patterns.strokes(self.geometry, self.layers) + self.pen.items
         found = self._checks(f)
         views = dict(self.views)
+        work = self.looked + DIMENSION_WORK * len(self.plan.dimensions)
         later: list[D.Sheet] = []
         for number, planned in enumerate(self.apart, 2):  # the views standing apart, each sheet's
-            made, checks, also_deep, also_views = self._run_for(planned).lay_apart(
-                f.name, sc, number, self.sheet_count
-            )
+            apart = self._run_for(planned)
+            made, checks, also_deep, also_views = apart.lay_apart(f.name, sc, number, self.sheet_count)
+            work += apart.looked + DIMENSION_WORK * len(planned.plan.dimensions)
             later.append(made)
             found += [replace(c, message=f"on sheet {number}, {c.message}") for c in checks]
             deep, views = deep | also_deep, {**views, **also_views}
@@ -528,7 +541,7 @@ class _Run:
             tuple(painted),
             (*later, *self.paint_continuation(sc, more, 2 + len(later))),
         )
-        return LayoutResult(result_sheet, found, deep, f, time.perf_counter() - t0, sc, views)
+        return LayoutResult(result_sheet, found, deep, f, time.perf_counter() - t0, sc, views, work=work)
 
     def _run_for(self, planned: Planned) -> _Run:
         """A run of ``planned`` (the views of a sheet after the first) with this run's
@@ -1335,6 +1348,7 @@ class _Run:
             if again is None:
                 break
             seen.add(tuple(pd.id for pd in again))
+            was = dict(self.put)
             kept = self._rewind(mark)
             self.counting = True
             tried = [self._leader(pd) for pd in again]
@@ -1344,6 +1358,137 @@ class _Run:
             else:
                 self._rewind(mark)
                 self._replay(kept)
+                self.put = was
+        # Last, a view whose items still box each other in: its leader items taken up and
+        # placed together (:meth:`_together`), the other views' left where they are, kept
+        # on the same terms, within an allowance of places of its own.
+        limit = self.extra + GROUP_EXTRA
+        for v in dict.fromkeys(pd.view for pd, cost in zip(order, costs, strict=True) if cost > 0.0):
+            group = [pd for pd in order if pd.view == v]
+            if len(group) < 2 or v not in self.arr.slots or self.extra >= limit:
+                continue
+            was = dict(self.put)
+            kept = self._rewind(mark)
+            self.counting = True
+            again = [pd for pd in order if pd.view != v]
+            tried = [self._again(pd) for pd in again]
+            got = self._together(group, limit)
+            self.counting = False
+            if got is not None and _score(tried + got) < _score(costs):
+                order, costs = again + group, tried + got
+            else:
+                self._rewind(mark)
+                self._replay(kept)
+                self.put = was
+
+    def _again(self, pd) -> float:
+        """Draw a leader item where it was last drawn, looking at no place: its cost then."""
+        s = self.arr.slots.get(pd.view)
+        if s is None or pd.id not in self.put:
+            return self._leader(pd)
+        self.steps.add(pd.id, "leader")
+        self.steps.add(f"{pd.id}-frame", "leader_frame")
+        best, anchors = self.put[pd.id]
+        return self._put(pd, s, self._shape(pd), best, anchors, self.looked)
+
+    def _together(self, items: list, limit: int) -> list[float] | None:
+        """Place the leader items of one crowded view together, so that none boxes in
+        another (``docs/drawings/layout.md``, Leader items). Each item's clear places are
+        found first against the drawing without the others of the group: from each of
+        its first :data:`GROUP_ANCHORS` anchors, in each direction, the first lengths
+        whose text block is clear (a leader that crosses a line at one length crosses it
+        at every longer one, so a direction is followed only that far), the cheapest
+        :data:`GROUP_PLACES` kept. Then one place an item is chosen so that no two of the
+        group meet: no text over another's text or leader, no leader across another's.
+        The items with the fewest places choose first, each its cheapest place the
+        others leave free; one left without may take a place held by a single other item
+        that can move to another. Leaders that do not cross run out to their texts in
+        the order of the features they point at round the view. An item left with no
+        place is placed by the usual search after the others. Returns each item's cost,
+        in the order given, or None when the places looked at reach ``limit`` first."""
+        s = self.arr.slots[items[0].view]
+        area, vb, own = self.frame.area, s.box, self._own(s)
+        shapes, anchors, places = [], [], []
+        for pd in items:
+            shape = self._shape(pd)
+            _first, _lines, _fitem, w, height = shape
+            ends = self._anchors(pd, s)
+            found = []
+            for p, r, c, span in ends[:GROUP_ANCHORS]:
+                for ang in ANGLES:
+                    if self.extra >= limit:
+                        return None
+                    reach, clear = None, 0
+                    for length in LENGTHS:
+                        got = self._candidate(pd, w, height, p, r, span, ang, length)
+                        if got is None:
+                            break
+                        start, elbow, right, box = got
+                        if self.index.crosses(reach or start, elbow, (DIMLINE, HARD)):
+                            break  # and so at every longer length
+                        reach = elbow
+                        if (own is not None and own.hits(box, 0.8)) or not box.inside(area):
+                            continue
+                        if severity(self.index, box, start, elbow, 0.0) > 0.0:
+                            continue
+                        shoulder = (elbow[0] + (3.0 if right else -3.0), elbow[1])
+                        soft = self._soft(pd, vb, start, elbow, box, length, ang)
+                        found.append(
+                            (soft, start, elbow, right, p, r, c, box, ((start, elbow), (elbow, shoulder)))
+                        )
+                        clear += 1
+                        if clear == 2:
+                            break
+            found.sort(key=lambda e: e[0])
+            shapes.append(shape)
+            anchors.append(ends)
+            places.append(found[:GROUP_PLACES])
+
+        def meet(a, b) -> bool:
+            """Whether two places of the group would conflict: text over text, a leader
+            through text, or leaders across each other."""
+            if a[7].hits(b[7], 0.8):
+                return True
+            if any(_segment_hits_box(u, v, b[7].grow(0.8)) for u, v in a[8]):
+                return True
+            if any(_segment_hits_box(u, v, a[7].grow(0.8)) for u, v in b[8]):
+                return True
+            return any(segments_cross(u, v, x, y) for u, v in a[8] for x, y in b[8])
+
+        chosen: dict[int, int] = {}
+
+        def free(i: int, k: int) -> bool:
+            return all(not meet(places[i][k], places[j][m]) for j, m in chosen.items() if j != i)
+
+        for i in sorted(range(len(items)), key=lambda i: (len(places[i]), items[i].id)):
+            k = next((k for k in range(len(places[i])) if free(i, k)), None)
+            if k is not None:
+                chosen[i] = k
+                continue
+            for k, place in enumerate(places[i]):
+                held = [j for j, m in chosen.items() if meet(place, places[j][m])]
+                if len(held) != 1:
+                    continue
+                j = held[0]
+                moved = next(
+                    (m for m in range(len(places[j])) if not meet(places[j][m], place) and free(j, m)), None
+                )
+                if moved is not None:
+                    chosen[j], chosen[i] = moved, k
+                    break
+        costs: list[float] = [0.0] * len(items)
+        for i, pd in enumerate(items):
+            if i in chosen:
+                looked = self.looked
+                self.steps.add(pd.id, "leader")
+                self.steps.add(f"{pd.id}-frame", "leader_frame")
+                soft, start, elbow, right, p, r, c, _box, _segments = places[i][chosen[i]]
+                best = ((0.0, soft), start, elbow, right, p, r, c)
+                costs[i] = self._put(pd, s, shapes[i], best, anchors[i], looked)
+        for i, pd in enumerate(items):
+            if i not in chosen:
+                costs[i] = self._leader(pd)
+        return costs
 
     def _placed(self) -> tuple[list, ...]:
         """The lists placing a leader item adds to, besides the index."""
@@ -1395,8 +1540,13 @@ class _Run:
             r = pd.radius * s.k
         out = []  # (where it starts, for the order), (point, radius, centre, span)
         if pd.kind == "hole_callout" and need is not None and need.features:
-            f = fs.features[need.features[0]]
-            members = f.members if isinstance(f, Pattern) else (need.features[0],)
+            # every hole it states: a pattern's members, and those of the equal patterns
+            # and holes stated with it (requirements' equal callouts)
+            members = dict.fromkeys(
+                m
+                for k in need.features
+                for m in (fs.features[k].members if isinstance(fs.features[k], Pattern) else (k,))
+            )
             for m in members:
                 hole = fs.features[m]
                 if isinstance(hole, Hole):
@@ -1435,15 +1585,10 @@ class _Run:
             return None, [t.value, *t.suffix] if t.value else list(t.suffix), None
         return t, list(t.suffix), (frame_item(self.ctx, pd.frame) if pd.frame is not None else None)
 
-    def _leader(self, pd) -> float:
-        """Place a leader item at its best and return how far that is from clear (0)."""
-        s = self.arr.slots.get(pd.view)
-        if s is None:
-            return 0.0
+    def _shape(self, pd) -> tuple:
+        """A leader item's text, the lines under it, its frame, and the width and height
+        of its block."""
         h = self.h
-        looked = self.looked
-        self.steps.add(pd.id, "leader")
-        self.steps.add(f"{pd.id}-frame", "leader_frame")
         first, lines, fitem = self._block(pd)
         if first is not None:
             w = max(
@@ -1456,41 +1601,61 @@ class _Run:
         fw = A.frame_width(self.ctx, pd.frame) if pd.frame is not None else 0.0
         w = max(w, fw)
         height = rows * h * DM.LINE_PITCH + (h * FRAME_ROOM if pd.frame is not None else 0.0)
+        return first, lines, fitem, w, height
+
+    def _candidate(self, pd, w: float, height: float, p, r, span, ang, length):
+        """A leader at ``ang`` of ``length`` from the anchor: its start, elbow, side and
+        text block, or None where it may not go. Each counts as a place looked at."""
+        if span is not None and abs((ang - span[0] + 180.0) % 360.0 - 180.0) > span[1]:
+            return None  # a radius leaves its arc, not the circle past it
+        self.looked += 1
+        if self.counting:
+            self.extra += 1
+        a = math.radians(ang)
+        start = (p[0] + r * math.cos(a), p[1] + r * math.sin(a))
+        elbow = (start[0] + length * math.cos(a), start[1] + length * math.sin(a))
+        right = math.cos(a) > 0
+        if pd.side in ("left", "right") and right != (pd.side == "right"):
+            return None  # the user flipped it to the other side
+        x0 = elbow[0] + 4.0 if right else elbow[0] - 4.0 - w
+        top = elbow[1] + self.h * 0.8
+        return start, elbow, right, Box(x0, top - height, x0 + w, top)
+
+    def _soft(self, pd, vb: Box, start, elbow, box: Box, length: float, ang: float) -> float:
+        """What makes a clear place worse than another: its text over extension lines,
+        its leader across them, through another view or long inside its own."""
+        soft = 0.0
+        if self.index.hits(box, (EXTLINE,), pad=0.3):
+            soft += 1.0
+        if self.index.crosses(start, elbow, (EXTLINE,)):
+            soft += 0.5
+        if self.index.crosses(start, elbow, (VIEW,), ignore=pd.view):
+            soft += 1.0  # a leader through another view, often the isometric
+        inside = _inside_length(start, elbow, vb)
+        return 10.0 * soft + 0.3 * inside + 0.05 * length + 0.01 * ANGLE_RANK.get(ang, len(ANGLE_RANK))
+
+    def _own(self, s: A.Slot):
+        """The item's own view's outline, as the index holds it: a text block over it is
+        not clear."""
+        return None if s.spec.kind == "isometric" and self.arr.iso is None else s.outline
+
+    def _leader(self, pd) -> float:
+        """Place a leader item at its best and return how far that is from clear (0)."""
+        s = self.arr.slots.get(pd.view)
+        if s is None:
+            return 0.0
+        looked = self.looked
+        self.steps.add(pd.id, "leader")
+        self.steps.add(f"{pd.id}-frame", "leader_frame")
+        shape = self._shape(pd)
+        _first, _lines, _fitem, w, height = shape
         area = self.frame.area
         vb = s.box
         anchors = self._anchors(pd, s)
+        own = self._own(s)
 
         def candidate(p, r, span, ang, length):
-            """A leader at ``ang`` of ``length`` from the anchor: its start, elbow,
-            side and text block, or None where it may not go."""
-            if span is not None and abs((ang - span[0] + 180.0) % 360.0 - 180.0) > span[1]:
-                return None  # a radius leaves its arc, not the circle past it
-            self.looked += 1
-            if self.counting:
-                self.extra += 1
-            a = math.radians(ang)
-            start = (p[0] + r * math.cos(a), p[1] + r * math.sin(a))
-            elbow = (start[0] + length * math.cos(a), start[1] + length * math.sin(a))
-            right = math.cos(a) > 0
-            if pd.side in ("left", "right") and right != (pd.side == "right"):
-                return None  # the user flipped it to the other side
-            x0 = elbow[0] + 4.0 if right else elbow[0] - 4.0 - w
-            top = elbow[1] + h * 0.8
-            return start, elbow, right, Box(x0, top - height, x0 + w, top)
-
-        def soft_cost(start, elbow, box, length, ang) -> float:
-            soft = 0.0
-            if self.index.hits(box, (EXTLINE,), pad=0.3):
-                soft += 1.0
-            if self.index.crosses(start, elbow, (EXTLINE,)):
-                soft += 0.5
-            if self.index.crosses(start, elbow, (VIEW,), ignore=pd.view):
-                soft += 1.0  # a leader through another view, often the isometric
-            inside = _inside_length(start, elbow, vb)
-            return 10.0 * soft + 0.3 * inside + 0.05 * length + 0.01 * ANGLE_RANK[ang]
-
-        # its own view's outline, as the index holds it: a text block over it is not clear
-        own = None if s.spec.kind == "isometric" and self.arr.iso is None else s.outline
+            return self._candidate(pd, w, height, p, r, span, ang, length)
 
         def search(best):
             for n, (p, r, c, span) in enumerate(anchors):
@@ -1508,7 +1673,7 @@ class _Run:
                         hard = severity(self.index, box, start, elbow, cap)
                         if hard > cap:
                             continue  # worse than the best found
-                        cost = (hard, soft_cost(start, elbow, box, length, ang))
+                        cost = (hard, self._soft(pd, vb, start, elbow, box, length, ang))
                         if best is None or cost < best[0]:
                             best = (cost, start, elbow, right, p, r, c)
                     if best is not None and best[0][0] == 0.0 and length > math.dist(best[1], best[2]) + 40.0:
@@ -1537,7 +1702,7 @@ class _Run:
                             continue  # off the sheet, or tried already
                         if severity(self.index, box, start, elbow, 0.0) > 0.0:
                             continue
-                        cost = (0.0, soft_cost(start, elbow, box, length, ang))
+                        cost = (0.0, self._soft(pd, vb, start, elbow, box, length, ang))
                         if cost < best[0]:
                             best = (cost, start, elbow, right, p, r, c)
             return best
@@ -1549,6 +1714,14 @@ class _Run:
             counting, self.counting = self.counting, True
             best = clear_search(best)
             self.counting = counting
+        return self._put(pd, s, shape, best, anchors, looked)
+
+    def _put(self, pd, s: A.Slot, shape: tuple, best, anchors: list, looked: int) -> float:
+        """Draw a leader item at ``best`` (its cost, start, elbow, side, anchor, radius and
+        centre; None where no place on the sheet was found) and return its cost, reporting
+        it when that is not clear."""
+        h = self.h
+        first, lines, fitem, w, height = shape
         words = DM.value_line(first) if first is not None else (lines[0] if lines else pd.id)
         nowhere = best is None  # no place on the sheet at all
         if best is None:
@@ -1578,6 +1751,7 @@ class _Run:
                 if nowhere:
                     facts["nowhere"] = 1
             self._unplaced(pd.id, words, facts)
+        self.put[pd.id] = (best, anchors)
         _cost, start, elbow, right, p, r, c = best
         moved = _moved(pd)
         if moved is not None:  # the user's offset of the shoulder, along x and y on the sheet
@@ -1826,7 +2000,7 @@ def layout(
     signed: dict[str, tuple[str, str]] | None = None,
     sheets: int = DEFAULT_LIMITS.sheets,
     measure: bool = False,
-    seconds: float | None = None,
+    work: int | None = None,
 ) -> LayoutResult:
     """Lay a plan out on a sheet (11); the views the drawing puts on sheets after the
     first (``options.view_sheets``) on those, and after them the sheets an assembly's
@@ -1838,9 +2012,10 @@ def layout(
     is laid out again on each larger size in turn, while one is left and the best layout
     so far has a conflict. The one with the fewest is kept, the smaller sheet on a tie,
     and an ``L.sheet`` check says why a larger sheet was taken. A retry starts only while
-    the time spent so far and that of the last layout stay within ``seconds`` (no bound
-    when None). A sheet the drawing or the Settings fix is never laid out again."""
-    t0 = time.perf_counter()
+    the work spent so far and that of the last layout stay within ``work`` (no bound when
+    None), a count and not a time, so the sheet taken is the same on any machine; the
+    result's ``work`` is all of it. A sheet the drawing or the Settings fix is never laid
+    out again."""
     groups = sheet_views(planned.plan, options, sheets)
     on_first = planned
     if groups:
@@ -1869,6 +2044,7 @@ def layout(
         return made, made.run()
 
     first, result = run()
+    spent = result.work
     # The room for the datum symbols is not worth a smaller scale, but it is worth a larger
     # sheet when, arranged without it, a symbol has no clear place: kept when it collides less.
     name, sc, cramped = first.chose
@@ -1876,9 +2052,10 @@ def layout(
         better = first.roomier(name, sc)
         if better is not None:
             _again, retried = run(better)
+            spent += retried.work
             if _collisions(retried) < _collisions(result):
                 result = retried
-    return _larger_sheets(result, run, options, settings, t0, seconds)
+    return _larger_sheets(result, run, options, settings, spent, work)
 
 
 # The layout checks that are hard conflicts: text over text, an item with no clear place
@@ -1891,30 +2068,34 @@ def hard_conflicts(checks) -> int:
     return sum(1 for c in checks if c.code in HARD_CODES)
 
 
-def _larger_sheets(result: LayoutResult, run, options, settings, t0: float, seconds) -> LayoutResult:
+def _larger_sheets(
+    result: LayoutResult, run, options, settings, spent: int, work: int | None
+) -> LayoutResult:
     """``result``, or the layout on a larger automatic sheet with fewer hard conflicts,
-    an ``L.sheet`` check saying so and its record in ``larger`` (:func:`layout`)."""
+    an ``L.sheet`` check saying so and its record in ``larger`` (:func:`layout`), with
+    ``work`` holding all the work spent: ``spent`` before and the retries'."""
     if options.sheet != "auto" or settings.sheets.size != "auto":
-        return result
+        return replace(result, work=spent)
     order = sheet.sheet_order(options, settings)
     first = result.frame.name
     best, fewest = result, hard_conflicts(result.checks)
-    name, last = first, result.seconds
+    name, last = first, result.work
     while fewest and name in order[:-1]:
-        if seconds is not None and time.perf_counter() - t0 + last > seconds:
+        if work is not None and spent + last > work:
             break
         _made, again = run(after=name)
+        spent += again.work
         if again.frame.name not in order or order.index(again.frame.name) <= order.index(name):
             break  # no larger size was laid out
-        name, last = again.frame.name, again.seconds
+        name, last = again.frame.name, again.work
         n = hard_conflicts(again.checks)
         if n < fewest:
             best, fewest = again, n
     if best is result:
-        return result
+        return replace(result, work=spent)
     larger = LargerSheet(best.frame.name, fewest, first, hard_conflicts(result.checks))
     note = C.LayoutCheck("L.sheet", larger.words(), "", "information")
-    return replace(best, checks=[*best.checks, note], larger=larger)
+    return replace(best, checks=[*best.checks, note], larger=larger, work=spent)
 
 
 def _collisions(result: LayoutResult) -> int:

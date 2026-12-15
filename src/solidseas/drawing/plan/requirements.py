@@ -4,7 +4,8 @@
 
 - the **positions** along each frame axis that the linear graph joins: planar faces
   square to the axis (one position for each offset), the axes of holes, bosses,
-  slots and grooves, a circular pattern's centre and the meet lines of angled faces;
+  slots and grooves, a circular pattern's centre (of holes or of faces) and the meet
+  lines of angled faces outside such a pattern;
 - the **implied links** between positions that a size states and the graph
   contracts: widths, depths from an open face, pattern pitches, a slot's walls to
   its centre line;
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..facegraph import Cylinder, Plane, Torus
 from ..numbers import plain_sum
@@ -29,6 +30,7 @@ from ..types import (
     Boss,
     Chamfer,
     Depth,
+    FacePattern,
     Groove,
     Hole,
     Pattern,
@@ -469,6 +471,8 @@ def requirements(ctx: Context) -> Requirements:
                     )
                 )
 
+    _merge_callouts(ctx, out)
+
     # ------------------------------------------------------------------ bosses and grooves
     bosses: dict[tuple[str, int], list[int]] = {}
     across = _turned_radial_axis(ctx)
@@ -657,8 +661,44 @@ def requirements(ctx: Context) -> Requirements:
     # ------------------------------------------------------------------ chamfers
     _chamfers(ctx, out)
 
+    # ------------------------------------------------------------------ patterns of faces
+    # Equal faces round an axis at an equal step (a toothed wheel's flanks) are stated
+    # once, as a pitch circle's holes are: the first member's angle with the count of
+    # faces (nX), the rest following by the equal spacing all the way round. The pattern
+    # is located by its axis, which a round feature on it shares; its members get no
+    # angle or location of their own.
+    in_face_pattern: set[int] = set()
+    for pk, fp in fs.of_type(FacePattern):
+        first = fs.features[fp.members[0]]
+        in_face_pattern.update(fp.members)
+        centre(pk, fp.axis.point, fp.axis.direction, 0.0)
+        parallel = abs(dot(ctx.model.faces[first.face].surface.normal, fp.axis.direction)) <= 1e-6
+        edge_on = fp.axis.direction if parallel else (first.meet_line.direction if first.meet_line else None)
+        out.needs.append(
+            Need(
+                Requirement(
+                    requirement_key("angle", [fid(pk)]),
+                    "angle",
+                    (fid(pk),),
+                    first.angle,
+                    "feature_size",
+                    graph="angular",
+                    satisfied_by=("angle",),
+                    tolerance_class="basic" if ctx.scheme == "datum" else "block",
+                ),
+                "angle",
+                anchor=_angle_point(ctx, first),
+                edge_on=edge_on,  # faces along the axis are lines at their angles looking along it
+                features=(pk, *fp.members),
+                role="basic",
+                count=fp.count,
+                faces=tuple(fs.features[j].face for j in fp.members),
+                anchors=tuple(_angle_point(ctx, fs.features[j]) for j in fp.members[1:]),
+            )
+        )
+
     # ------------------------------------------------------------------ angled faces
-    angled = fs.of_type(AngledFace)
+    angled = [(k, a) for k, a in fs.of_type(AngledFace) if k not in in_face_pattern]
     groups: dict[tuple[int, str | None, str], list[int]] = {}
     for k, a in angled:
         ax_line = ctx.axis_of(a.meet_line.direction) if a.meet_line is not None else None
@@ -784,6 +824,59 @@ def _round_point(ctx: Context, faces) -> Vec3 | None:
         if isinstance(s, Cylinder):
             return s.point
     return None
+
+
+def _callout_key(ctx: Context, need: Need) -> tuple:
+    """What makes two hole callouts one statement: the same drilled diameter (to the
+    model's tolerance), the same lines (THRU or the depth, counterbore, countersink, a
+    confirmed thread, an entry break), the same views seeing the holes open, and the
+    same choices made about them."""
+    from .callouts import hole as callout
+
+    fs = ctx.features
+    k = need.features[0]
+    f = fs.features[k]
+    h = fs.features[f.members[0]] if isinstance(f, Pattern) else f
+    fid = ctx.ids[k]
+    _prefix, value, suffix = callout(ctx, h, 1, fid)
+    seen = tuple(sorted(tuple(round(c, 6) for c in d) for d in _hole_seen(h)))
+    decided = tuple(sorted((str(a), str(b)) for a, b in ctx.decisions.get(fid, {}).items()))
+    return (round(value / max(ctx.tol, 1e-12)), suffix, seen, decided)
+
+
+def _merge_callouts(ctx: Context, out: Requirements) -> None:
+    """Equal hole callouts stated once (rule 4 of standards.md: sizes once, a group once
+    with nX), for holes each located on its own. Holes that would get the same callout
+    but form no pattern (partial holes, which no pattern takes, or through holes of one
+    size in walls of different thickness) get one, on the first of them, with their
+    total count, as a scattered group of equal holes does, and a scattered group takes
+    in the lone holes its callout fits. A pattern with a pitch, pitch circle or step
+    keeps its own callout, which carries the frame for the group (gdt.md)."""
+    fs = ctx.features
+    groups: dict[tuple, list[int]] = {}
+    for i, need in enumerate(out.needs):
+        if need.kind != "hole_callout" or not need.features:
+            continue
+        f = fs.features[need.features[0]]
+        if isinstance(f, Pattern) and f.kind != "scattered":
+            continue
+        groups.setdefault(_callout_key(ctx, need), []).append(i)
+    gone: set[int] = set()
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        first = out.needs[members[0]]
+        rest = [out.needs[i] for i in members[1:]]
+        out.needs[members[0]] = replace(
+            first,
+            req=replace(first.req, features=tuple(x for n in (first, *rest) for x in n.req.features)),
+            features=tuple(x for n in (first, *rest) for x in n.features),
+            count=first.count + sum(n.count for n in rest),
+            faces=tuple(dict.fromkeys(x for n in (first, *rest) for x in n.faces)),
+        )
+        gone.update(members[1:])
+    if gone:
+        out.needs[:] = [n for i, n in enumerate(out.needs) if i not in gone]
 
 
 def _hole_need(ctx: Context, out: Requirements, k: int, h: Hole, feats: tuple[int, ...], count: int) -> None:

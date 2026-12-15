@@ -21,12 +21,14 @@ the next does not take them again:
 9. blends;
 10. chamfers;
 11. angled faces;
-12. the accounting.
+12. circular patterns of faces;
+13. the accounting.
 
 The features come out in a fixed order too, which is the order a drawing gives
 their ids in: holes first, so a pattern's members are their indices in the set,
 then patterns, bosses, grooves, slots, pockets, widths, steps, blends, chamfers
-and angled faces, each sorted by position.
+and angled faces, each sorted by position, and last the circular patterns of
+faces, whose members are angled faces' indices.
 
 Last, `FeatureSet.turned` holds the part's turned profile when it looks turned or
 mixed, else None ([turned.md](turned.md)). It claims no face: the features above
@@ -50,6 +52,7 @@ profile together.
 | Step | a planar face square to a frame axis with concave and convex edges | face, axis, offset |
 | Blend | a curved face with two tangent edges to different faces, not part of a hole, slot or groove | radius (exact for cylinders, tori and spheres, else from the chord and the turn of the normal; an estimate larger than the part's diagonal is an all but flat face and no blend), fillet or round, derived full-round end |
 | Chamfer | a narrow planar face between two planar faces at angles summing to 90 degrees, both long edges convex; or a complete convex cone of 20 to 70 degrees | legs, angle, planar or conical |
+| Face pattern | planar faces round the axis of a hole, boss or groove along a frame axis, at one tilt to it, one distance from it and one area (within 1 per cent), N of them at an equal step of a whole turn over N all the way round; the faces of one tilt and distance must split into such sets whole (the two flanks of each tooth are two sets); three angled faces or more | members (the angled faces among them; a face square to a frame axis is counted but stays the step it is), count, axis, step, first angle, distance |
 | Angled face | a planar face square to no frame axis | angle to the nearest principal plane; meet line with the neighbouring principal face whose normal is nearest its own (the larger of two as near; never one square to it, which meets it at 90 degrees); virtual sharp when a blend or chamfer lies between |
 
 Hole classification, from the entry:
@@ -141,4 +144,8 @@ sweep on the PC measures it on real parts (section 20.3).
   listed there.
 - **Rolling-blend radii** come in stage 4. Until then those faces
   are blends whose radius is estimated, or free-form faces when they do not
-  qualify.
+  qualify. An estimate larger than the part's diagonal comes from a face that
+  is all but flat, whose normal barely turns across it: no fillet's, so it stays
+  free-form rather than a blend whose radius would be meters long.
+- **Patterns of faces** are recognised only all the way round an axis. Flanks
+  on an arc, or a circle with a face cut away, are stated face by face.

@@ -7,6 +7,8 @@ more with fewer, kept when it collides less."""
 import functools
 from dataclasses import replace
 
+import pytest
+
 import drawing_parts
 from drawing_golden_support import settings, source_stage
 from solidseas.drawing import orchestrate, pipeline
@@ -16,6 +18,7 @@ from solidseas.drawing.limits import DrawingLimits
 from solidseas.drawing.plan import keep, make_plan
 from solidseas.drawing.plan.context import Context
 from solidseas.drawing.types import DrawingOptions, Pocket, Width
+from solidseas.errors import DrawingTooComplexError
 
 MM = 1e-3
 OPTIONS = DrawingOptions(units="mm")
@@ -220,10 +223,10 @@ class _Clock:
         return self.now
 
 
-def _timed(monkeypatch, step: float) -> list[int]:
-    """Layout as it is, taking ``step`` seconds by the orchestrator's clock, finding no
-    band too deep, with 100 overlaps added to a plan of every dimension; the dimension
-    counts laid out are returned."""
+def _worked(monkeypatch, work: int, step: float = 0.0) -> list[int]:
+    """Layout as it is, doing ``work`` and taking ``step`` seconds by the orchestrator's
+    clock, finding no band too deep, with 100 overlaps added to a plan of every dimension;
+    the dimension counts laid out are returned."""
     real, clock = orchestrate.layout, _Clock(step)
     calls: list[int] = []
 
@@ -233,24 +236,35 @@ def _timed(monkeypatch, step: float) -> list[int]:
         calls.append(len(made.plan.dimensions))
         n = 0 if made.detail.ctx.features.model_defined else 100
         extra = [LayoutCheck("L.overlap", "noise", f"d-{j}") for j in range(n)]
-        return replace(result, checks=list(result.checks) + extra, deep=frozenset())
+        return replace(result, checks=list(result.checks) + extra, deep=frozenset(), work=work)
 
     monkeypatch.setattr(orchestrate, "layout", layout)
     monkeypatch.setattr(orchestrate, "time", clock)
     return calls
 
 
-def test_the_retry_waits_for_room_in_the_layouts_time(monkeypatch):
-    # a layout takes 6 s: the plan's 60 s would have room for another, the layouts' 10 s not
-    calls = _timed(monkeypatch, 6.0)
+def test_the_retry_waits_for_room_in_the_layouts_work(monkeypatch):
+    # 10 s of layout allow 250 000 places' work: a layout of 130 000 leaves too little
+    # for another as large, one of 120 000 enough
+    calls = _worked(monkeypatch, 130_000)
     done = _draw(limits=DrawingLimits(seconds_plan=60.0, seconds_layout=10.0))
     assert len(calls) == 1 and not done.planned.detail.ctx.features.model_defined
-
-
-def test_the_retry_runs_with_room_in_both_times(monkeypatch):
-    calls = _timed(monkeypatch, 6.0)
-    done = _draw(limits=DrawingLimits(seconds_plan=60.0, seconds_layout=20.0))
+    calls = _worked(monkeypatch, 120_000)
+    done = _draw(limits=DrawingLimits(seconds_plan=60.0, seconds_layout=10.0))
     assert len(calls) == 2 and done.planned.detail.ctx.features.model_defined
+
+
+def test_whether_the_retry_runs_is_the_same_on_a_slow_machine(monkeypatch):
+    # the same work taking 4 s a layout rather than none: the retry runs alike, and the
+    # seconds stay the outer bound, past which the drawing is refused
+    calls = _worked(monkeypatch, 120_000, step=4.0)
+    done = _draw(limits=DrawingLimits(seconds_plan=60.0, seconds_layout=10.0))
+    assert len(calls) == 2 and done.planned.detail.ctx.features.model_defined
+    assert orchestrate.layout_work(DrawingLimits(seconds_layout=10.0)) == 250_000
+    calls = _worked(monkeypatch, 120_000, step=6.0)
+    with pytest.raises(DrawingTooComplexError) as info:
+        _draw(limits=DrawingLimits(seconds_plan=60.0, seconds_layout=10.0))
+    assert info.value.detail["limit"] == "seconds_layout" and len(calls) == 2
 
 
 def test_a_few_collisions_are_not_crowded():
