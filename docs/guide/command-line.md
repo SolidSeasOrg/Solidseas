@@ -310,12 +310,18 @@ solidseas convert print.stl --format x_b -o D:\Out\print.x_b
 
 ### SOLIDWORKS parts
 
-`--format sldprt` writes a SOLIDWORKS part of a STEP, Parasolid or IGES file,
-and of anything else SolidSeas writes STEP of (an ACIS or Alibre Design part,
-say), through the STEP it writes. SOLIDWORKS makes the part: it needs a Windows
-PC with SOLIDWORKS installed and the CAD Bridge extension added and switched on
-([Every 3D format](formats.md#solidworks-parts-from-other-formats) says what you
-get).
+`--format sldprt` writes a SOLIDWORKS part. Of a STEP file's one solid,
+SolidSeas writes it itself, with nothing installed: a part whose one feature is
+the imported body, which names the file by its name alone and keeps the STEP
+product's name, id and revision as properties. Whether SOLIDWORKS opens these
+parts has not been tried yet. Of a Parasolid or IGES file, and of anything else
+SolidSeas writes STEP of (an ACIS or Alibre Design part, say), SOLIDWORKS makes
+the part through that STEP: it needs a Windows PC with SOLIDWORKS installed and
+the CAD Bridge extension added and switched on, and where it has them it makes
+the part of a STEP file too ([Every 3D format](formats.md#solidworks-parts-from-other-formats)
+says what you get). A STEP file of several bodies, a surface body, or an
+assembly is refused (`unsupported_operation`, rule `one_solid` or
+`model_assembly`).
 
 ```bash
 solidseas convert bracket.step --format sldprt -o D:\Out    # D:\Out\bracket.sldprt

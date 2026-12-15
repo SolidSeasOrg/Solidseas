@@ -478,6 +478,14 @@ class StepDocument(ModelDocument):
                 out.append(BodyRef(obj.name, mb.transmit, obj.color, obj.node, mb.kind))
         return out
 
+    def root_product(self, max_seconds: float = 30.0):
+        """The file's one root product definition (:class:`.product.ProductDef`: its
+        product's id and name, its own id, its formation's id and make-or-buy source), or
+        None when the file has none or several."""
+        s = self._load(Clock(max_seconds)).structure
+        roots = [s.pds[r] for r in s.roots if r in s.pds]
+        return roots[0] if len(roots) == 1 else None
+
     def part_bodies(
         self, max_seconds: float = 30.0
     ) -> tuple[list[tuple[str | None, BodyRef | None, int]], bool, int]:

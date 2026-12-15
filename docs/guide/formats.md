@@ -93,6 +93,18 @@ Extensions page and in its licenses folder, and says where their source is.
 
 ## SOLIDWORKS parts from other formats
 
+SolidSeas writes a SOLIDWORKS part of a STEP file itself, with no SOLIDWORKS:
+right-click the file for **Convert To > SOLIDWORKS Part**, or use File > Convert
+with SOLIDWORKS Part as the file type. The part's one feature is the file's solid,
+imported as SOLIDWORKS imports a STEP file: the exact faces and edges, no
+sketches or features to edit. The part names the file by its name alone, never
+its folder, and keeps the STEP product's name, id and revision as its
+properties. A file of several bodies, a surface body, or an assembly is refused
+with a message that says why, and nothing is written. SolidSeas reads every part
+it writes back before saving it; whether SOLIDWORKS opens these parts has not
+been tried yet. Other files (ACIS, Alibre Design, Parasolid, mesh) say to convert
+them to STEP first, unless SOLIDWORKS can make the part as below.
+
 On a Windows PC with SOLIDWORKS installed and the CAD Bridge extension added and
 switched on (see [Extensions](extensions.md#cad-bridge)), **File > Convert** also
 writes a STEP, Parasolid or IGES file as a SOLIDWORKS part: pick SOLIDWORKS Part
@@ -101,7 +113,8 @@ Design part or an STL say, goes as that STEP; an STL or other mesh becomes a par
 of flat facets, the triangles as they are. SolidSeas starts a SOLIDWORKS of its own,
 hidden, for the one file, has it import a copy of the file and save the part,
 then closes it; the SOLIDWORKS you have open is not touched. It takes as long as
-SOLIDWORKS takes to start, often a minute or more.
+SOLIDWORKS takes to start, often a minute or more. Where SOLIDWORKS can make the
+part this way, it makes the part of a STEP file too.
 
 The part holds the imported body, not editable features: a STEP or Parasolid
 file carries the shape, not the sketches and features that made it. SolidSeas

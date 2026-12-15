@@ -70,11 +70,13 @@ def stand_ins(monkeypatch):
 def test_the_native_backend_declares_what_solidseas_writes_itself():
     b = convert.backend("native")
     assert b is native.BACKEND and b.unavailable() is None
-    assert native.READS == {"solidworks", *MODEL_FILE_FORMATS} and b.writes == {"step", "parasolid"}
+    assert native.READS == {"solidworks", *MODEL_FILE_FORMATS}
+    assert b.writes == {"step", "parasolid", "solidworks"}
     # Parasolid of what its readers build as bodies; a SOLIDWORKS part's own are Export Parasolid's
     assert native.PARASOLID_READS == set(MODEL_FILE_FORMATS) - {"parasolid"}
     parasolid = {(s, "parasolid") for s in native.PARASOLID_READS}
-    assert b.pairs() == {(s, "step") for s in native.READS} | parasolid
+    # a SOLIDWORKS part of a STEP file's one solid, as an imported body
+    assert b.pairs() == {(s, "step") for s in native.READS} | parasolid | {("step", "solidworks")}
     # in the order of convert.ORDER
     assert list(convert.backends()) == ["native", "occt", "solidworks"]
     assert convert.ORDER == ("native", "occt", "cadquery", "solidworks")
@@ -102,21 +104,21 @@ def test_routes_are_chosen_by_source_and_target():
         "iges": [("occt",)],
         "brep": [("occt",)],
         "parasolid": [("native",)],
-        "sldprt": [("solidworks",)],
+        "sldprt": [("native",), ("solidworks",)],  # SOLIDWORKS first only where it runs
     }
     assert table("iges") == {
         "step": [("occt",)],
         "iges": [("occt",)],
         "brep": [("occt",)],
         "parasolid": [("occt", "native")],
-        "sldprt": [("solidworks",), ("occt", "solidworks")],
+        "sldprt": [("solidworks",), ("occt", "native"), ("occt", "solidworks")],
     }
     assert table("occt_brep") == {
         "step": [("occt",)],
         "iges": [("occt",)],
         "brep": [("occt",)],
         "parasolid": [("occt", "native")],
-        "sldprt": [("occt", "solidworks")],
+        "sldprt": [("occt", "native"), ("occt", "solidworks")],
     }
     for source in MESHES:  # a solid of planar faces, written by SolidSeas, then SOLIDWORKS' import of it
         assert table(source) == {
@@ -176,6 +178,21 @@ def test_the_order_decides_between_backends_and_an_unknown_one_comes_last(stand_
     stand_ins(sw, cq)
     found = [r.backends for r in convert.routes("parasolid", "iges")]
     assert found == [("solidworks",), ("native", "cadquery")]
+
+
+def test_a_solidworks_part_is_made_by_solidworks_where_it_runs_else_by_solidseas(stand_ins):
+    """SolidSeas-d0d4.4: the target's own program first while it can run here."""
+    sw = StandIn("solidworks", {("step", "solidworks"), ("acis", "solidworks")}, why="not here")
+    stand_ins(sw)
+    assert [r.backends for r in convert.routes("step", "solidworks")] == [("native",), ("solidworks",)]
+    assert convert.route("step", "solidworks").backends == ("native",)
+    sw.why = None
+    assert [r.backends for r in convert.routes("step", "solidworks")] == [("solidworks",), ("native",)]
+    assert convert.route("step", "solidworks").backends == ("solidworks",)
+    # only a STEP file's solid is written by SolidSeas: the rest wait for SOLIDWORKS
+    sw.why = "not here"
+    with pytest.raises(FormatNotSupportedError):
+        convert.route("acis", "solidworks")
 
 
 def test_the_readers_ask_the_engine_which_backend_turns_a_format_into_step(stand_ins):

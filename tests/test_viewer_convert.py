@@ -9,13 +9,13 @@ window's dialogs are stood in for, so none is ever shown.
 """
 
 import os
-import sys
 import time
 
 import pytest
 
 import sab_writers as S
 import test_occt_backend as B
+from solidseas import open_document
 from solidseas.convert import occt
 from solidseas_app.viewer import convertfile, printing
 from support import FIXTURES, fixture_path
@@ -64,7 +64,7 @@ def test_what_converts_to_what_and_why_not():
     assert convertfile.targets(None) == convertfile.targets("solidworks") == ("iges", "brep")
     assert convertfile.targets("parasolid") == ("iges", "brep")
     # SolidSeas writes Parasolid of the bodies its readers build; IGES and BREP through STEP
-    assert convertfile.targets("step") == ("iges", "brep", "parasolid")
+    assert convertfile.targets("step") == ("iges", "brep", "parasolid", "sldprt")
     assert convertfile.targets("iges") == ("step", "brep", "parasolid")
     assert convertfile.targets("occt_brep") == ("step", "iges", "parasolid")
     # SolidSeas writes STEP of an ACIS or Alibre Design part itself, and the OCCT backend the rest
@@ -94,17 +94,29 @@ def test_what_converts_to_what_and_why_not():
     assert convertfile.format_of_name("a/box.X_B", ("iges", "parasolid")) == "parasolid"
 
 
-def test_a_solidworks_part_is_offered_only_while_solidworks_can_make_it(tmp_path, out, monkeypatch):
-    """SOLIDWORKS Part is a file type of Convert only while SolidSeas' own SOLIDWORKS can run
-    here (the CAD Bridge on a Windows PC with SOLIDWORKS): here a stand-in bridge, run in
-    this process. The part is always a new file."""
+def test_a_solidworks_part_is_offered_only_while_something_here_can_make_it(tmp_path, out, monkeypatch):
+    """SOLIDWORKS Part is a file type of Convert while a route to it can run here: SolidSeas'
+    own of a STEP file's solid always, SolidSeas' own SOLIDWORKS (the CAD Bridge on a
+    Windows PC with SOLIDWORKS) for the rest: here a stand-in bridge, run in this process.
+    The part is always a new file."""
+    import p21_writers as P
     import test_convert_solidworks as W
     from solidseas import convert
     from solidseas.convert import native, occt
     from solidseas.errors import OutputRefusedError
     from solidseas.swapi import batch
 
-    assert "sldprt" not in convertfile.targets("step") and not convertfile.offered()
+    assert "sldprt" in convertfile.targets("step") and not convertfile.offered()
+    assert "sldprt" not in convertfile.targets("acis") and "sldprt" not in convertfile.targets("parasolid")
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "bracket.step").write_bytes(P.box_file())
+    made = out / "bracket.sldprt"
+    data = convertfile.convert_file(str(models / "bracket.step"), str(models), str(made), format="sldprt")
+    assert (data["format"], data["source_format"], data["backend"]) == ("sldprt", "step", "native")
+    with open_document(made.read_bytes(), name="bracket.sldprt") as part:
+        assert [b.feature for b in part.parasolid().bodies] == ["bracket.step<1>"]
+    made.unlink()
     template = tmp_path / "Part.prtdot"
     template.write_bytes(b"")
     monkeypatch.setattr(batch, "_registry_restore", lambda: None)
@@ -178,7 +190,8 @@ def test_without_occt_or_solidworks_a_mesh_file_still_converts_to_parasolid(monk
     from solidseas.convert import native
 
     monkeypatch.setattr(convert, "_backends", lambda: {native.BACKEND.name: native.BACKEND})
-    assert convertfile.targets("stl") == ("parasolid",) and convertfile.targets("step") == ("parasolid",)
+    assert convertfile.targets("stl") == ("parasolid",)
+    assert convertfile.targets("step") == ("parasolid", "sldprt")  # a STEP file's solid, as a part
     assert convertfile.unavailable("stl", "part") is None
     assert convertfile.unavailable("vrml", "part").startswith("VRML files hold triangles")
 
@@ -414,7 +427,8 @@ def test_convert_keeps_to_the_opened_folder_when_the_setting_says_so(converter, 
 def test_the_lists_convert_to_menu_offers_each_format_a_document_can_be_written_as():
     """Convert To lists every format a part or an assembly can be written as, never its
     own, each by the export that writes it, and the ones a backend that is not here would
-    write off, saying what they need. A SOLIDWORKS part is listed on Windows alone."""
+    write off, saying what they need. A SOLIDWORKS part of a file SolidSeas writes none of
+    says to convert it to STEP first."""
 
     def listed(content, doc_type="part", windows=True):
         return [
@@ -422,7 +436,7 @@ def test_the_lists_convert_to_menu_offers_each_format_a_document_can_be_written_
         ]
 
     occt_needed = "needs the OCCT extension"
-    solidworks_needed = "needs SOLIDWORKS and the CAD Bridge"
+    step_first = "convert to STEP first"
     assert (
         listed(None)
         == listed("solidworks")
@@ -441,15 +455,18 @@ def test_the_lists_convert_to_menu_offers_each_format_a_document_can_be_written_
         ("iges", "convert", occt_needed),
         ("brep", "convert", occt_needed),
         ("parasolid", "convert", None),
-        ("sldprt", "convert", solidworks_needed),
+        ("sldprt", "convert", step_first),
         ("3mf", "print", None),
     ]
-    assert [f for f, _, _ in listed("stl", windows=False)] == ["step", "iges", "brep", "parasolid", "3mf"]
-    assert listed("step") == [
+    assert listed("stl", windows=False) == listed("stl")
+    off = {i.format: i for i in convertfile.menu_items("stl", "part", windows=True)}["sldprt"]
+    assert off.unavailable.startswith("SolidSeas writes a SOLIDWORKS part of a STEP file's solid.")
+    assert "CAD Bridge" in off.unavailable
+    assert listed("step") == [  # SolidSeas writes the part of a STEP file's solid itself
         ("iges", "convert", occt_needed),
         ("brep", "convert", occt_needed),
         ("parasolid", "convert", None),
-        ("sldprt", "convert", solidworks_needed),
+        ("sldprt", "convert", None),
         ("stl", "print", None),
         ("3mf", "print", None),
     ]
@@ -522,14 +539,13 @@ def test_a_rows_convert_to_menu_writes_that_row_as_the_format_chosen(converter, 
         assert entry.isEnabled(), text
         entry.trigger()
 
-    windows = [] if sys.platform != "win32" else ["SOLIDWORKS Part (needs SOLIDWORKS and the CAD Bridge)"]
     stl = submenu("o02_boxA.STL")
     assert texts(stl) == [
         "STEP...",
         "IGES (needs the OCCT extension)",
         "BREP (needs the OCCT extension)",
         "Parasolid...",
-        *windows,
+        "SOLIDWORKS Part (convert to STEP first)",
         "",
         "3MF...",
     ]

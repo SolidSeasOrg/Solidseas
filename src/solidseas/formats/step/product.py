@@ -43,7 +43,7 @@ from ...errors import SldFormatError, SldLimitError
 from ..solidworks.components import IDENTITY, Placement
 from .builder import perpendicular
 from .geometry import SOLIDS, Geometry, Unsupported
-from .part21 import Part21, Record, Ref, Typed
+from .part21 import Enum, Part21, Record, Ref, Typed
 from .units import ASSUMED, Context, Units
 
 PD_TYPES = ("PRODUCT_DEFINITION", "PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS")
@@ -205,6 +205,11 @@ class ProductDef:
     id_text: str | None = None
     name: str | None = None
     description: str | None = None
+    # The product definition's own id, and its formation's id and make-or-buy source (a
+    # PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE's enumeration, without the dots).
+    definition_id: str | None = None
+    formation_id: str | None = None
+    formation_source: str | None = None
     reps: list[int] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     ctx: Context | None = None
@@ -478,10 +483,14 @@ class Reader:
         r = self.p.record(i)
         prm = r.part("PRODUCT_DEFINITION") or r.params
         d = ProductDef(i)
+        d.definition_id = _text(prm[0]) if prm else None
         d.description = _text(prm[1]) if len(prm) >= 2 else None
         pdf = self.rec(prm[2]) if len(prm) >= 3 else None
         if pdf is not None:
             fp = pdf.params
+            d.formation_id = _text(fp[0]) if fp else None
+            if len(fp) >= 4 and isinstance(fp[3], Enum):
+                d.formation_source = str(fp[3])
             prod = self.rec(fp[2]) if len(fp) >= 3 else None
             if prod is not None and prod.has("PRODUCT"):
                 pp = prod.part("PRODUCT") or prod.params

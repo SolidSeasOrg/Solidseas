@@ -9,7 +9,10 @@ but SOLIDWORKS documents and Parasolid files (:data:`PARASOLID_READS`), the bodi
 readers build, through :func:`solidseas.parasolid.model_parasolid`: a binary transmit
 (``.x_b``), which :func:`solidseas.convert.convert_document` makes text for an ``.x_t``.
 A SOLIDWORKS part's own bodies are written by Export Parasolid
-(:meth:`~solidseas.formats.solidworks.Document.parasolid`), not here.
+(:meth:`~solidseas.formats.solidworks.Document.parasolid`), not here. It writes a
+SOLIDWORKS part of a STEP file's one solid, as an imported body
+(:func:`solidseas.nativewrite.fromstep.step_part`), with no SOLIDWORKS; where SOLIDWORKS
+itself can run, :func:`solidseas.convert.routes` puts it first for that target.
 
 Needing nothing, it is always available, so
 :func:`solidseas.convert.route` takes it first for those pairs, and as the first half of a
@@ -39,6 +42,8 @@ READS = frozenset(
 )
 # What solidseas.parasolid.model_parasolid writes Parasolid of (its MODEL_FORMATS).
 PARASOLID_READS = READS - {"solidworks", "parasolid"}
+# What solidseas.nativewrite.fromstep writes a SOLIDWORKS part of.
+PART_READS = frozenset({"step"})
 
 
 class NativeBackend(Backend):
@@ -47,10 +52,14 @@ class NativeBackend(Backend):
     name = "native"
     title = "SolidSeas"
     reads = READS
-    writes = frozenset({"step", "parasolid"})
+    writes = frozenset({"step", "parasolid", "solidworks"})
 
     def pairs(self) -> frozenset[tuple[str, str]]:
-        return frozenset({(s, "step") for s in READS} | {(s, "parasolid") for s in PARASOLID_READS})
+        return frozenset(
+            {(s, "step") for s in READS}
+            | {(s, "parasolid") for s in PARASOLID_READS}
+            | {(s, "solidworks") for s in PART_READS}
+        )
 
     def unavailable(self) -> str | None:
         return None
@@ -77,6 +86,8 @@ class NativeBackend(Backend):
         self._check(format_id, target)
         if target == "parasolid":
             return _parasolid(doc, name=name, configuration=configuration, allow_partial=allow_partial)
+        if target == "solidworks":
+            return _part(doc, name=name, configuration=configuration)
         model = step_model(
             doc,
             configuration,
@@ -117,6 +128,17 @@ def _parasolid(doc, *, name: str | None, configuration: str | None, allow_partia
         "bodies_written": list(m.bodies)[:MAX_LISTED],
     }
     return Converted("parasolid", m.x_b(), report, m.warnings)
+
+
+def _part(doc, *, name: str | None, configuration: str | None) -> Converted:
+    """The STEP file ``doc``'s one solid as a SOLIDWORKS part, and the report."""
+    from ..errors import ConfigurationNotFoundError
+    from ..nativewrite.fromstep import step_part
+
+    if configuration is not None and configuration != doc.active_configuration:
+        raise ConfigurationNotFoundError(f"the file has no configuration named {configuration!r}")
+    p = step_part(doc, name=name or None)
+    return Converted("solidworks", p.data, dict(p.report), p.warnings)
 
 
 def _report(model) -> dict[str, Any]:

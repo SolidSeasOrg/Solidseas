@@ -5205,6 +5205,36 @@ reads back through SolidSeas' own reader node for node as the reader built its
 bodies, with their faces, names and volume. These files have not been loaded in
 a Parasolid kernel.
 
+#### A SOLIDWORKS part of a STEP file
+
+```python
+from solidseas.formats import open_any
+from solidseas.nativewrite.fromstep import step_part
+
+with open_any("bracket.step") as doc:
+    p = step_part(doc)                    # name=, modified= (a datetime)
+open("bracket.sldprt", "xb").write(p.data)
+p.report   # faces, schema (the file's: AP203, AP214, AP242), recorded_as, file_name, modified, box_m
+```
+
+`step_part()` writes a SOLIDWORKS part, with no SOLIDWORKS, whose one feature
+is the STEP part's one solid imported as SOLIDWORKS imports a STEP file
+(`docs/sldprt-spec/15.7-imported-body.md`). It reads the body with
+`model_parasolid()`, measures its box (exact at its vertices, and within the
+tessellation's chord of a curved face), and gives `solidseas.nativewrite.generate`
+an `ir.ImportedBody`: the transmit, the file's name with no folder, its last
+write time (now for a file read from memory, or `modified`), and the STEP
+product's name, id, make-or-buy source, revision and definition id. The part
+records the file as a STEP AP203 import whatever its schema, the one form the
+specification gives. It reads the part back before returning it (`RuntimeError`
+if it does not read as one imported solid). Anything but a STEP part of exactly
+one solid and no surface body raises `UnsupportedOperationError` (rules
+`model_file`, `one_solid`, or `model_parasolid()`'s own). The conversion engine's
+`native` backend converts `step` to `solidworks` this way; where SOLIDWORKS can
+run through the CAD Bridge, `convert.route()` takes SOLIDWORKS first for that
+target (`convert.OWN_PROGRAM`). Whether SOLIDWORKS opens these parts has not
+been tried.
+
 ### 3.26 Versions: `solidseas.versions` (provisional)
 
 A file's versions and what changed between two of them. Inside a Git repository the

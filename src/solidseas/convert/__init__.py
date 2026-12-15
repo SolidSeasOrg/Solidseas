@@ -89,6 +89,9 @@ SOLIDWORKS = "solidworks"  # the registry id of SOLIDWORKS documents: as a targe
 ORDER = (NATIVE, "occt", "cadquery", "solidworks")
 # The format two backends meet in when no one backend converts a pair.
 VIA = "step"
+# The backend that is a target's own program, tried before the others where it can run: a
+# SOLIDWORKS part SOLIDWORKS saves is an import SOLIDWORKS made itself.
+OWN_PROGRAM = {"solidworks": "solidworks"}
 # How a message says which backend made a file.
 MADE_BY = {NATIVE: "written by SolidSeas", "occt": "through Open CASCADE", "solidworks": "through SOLIDWORKS"}
 # The order formats are named in when a message lists them.
@@ -220,12 +223,16 @@ def backends() -> dict[str, Backend]:
 def routes(source: str, target: str) -> list[Route]:
     """Every route the backends declare from ``source`` to ``target`` (registry ids),
     whether or not they can run here now, best first: each backend that converts the pair
-    alone, by :data:`ORDER`, then each pair of backends that meet in STEP (:data:`VIA`),
+    alone, by :data:`ORDER` (but the target's own program first while it can run here,
+    :data:`OWN_PROGRAM`), then each pair of backends that meet in STEP (:data:`VIA`),
     the one that writes STEP of the source first. Empty when nothing converts the pair. A
     route through STEP never ends in the format it started from: a SOLIDWORKS part made a
     SOLIDWORKS part again through STEP would only lose its features."""
     ordered = list(backends().values())
     found = [Route((Hop(b, source, target),)) for b in ordered if (source, target) in b.pairs()]
+    own = OWN_PROGRAM.get(target)
+    if own is not None:  # the target's own program first, where it can run
+        found.sort(key=lambda r: not (r.hops[0].backend.name == own and r.unavailable() is None))
     if VIA in (source, target) or source == target:
         return found
     for first in ordered:

@@ -16,7 +16,7 @@ To get it, see [Installing SolidSeas](installing.md). From a checkout, run
 The viewer never changes a file. It writes only:
 
 - the conversions you ask for (STEP, IGES, BREP, Parasolid, STL, 3MF, and a
-  SOLIDWORKS part through the CAD Bridge), by default next to the model as a new
+  SOLIDWORKS part), by default next to the model as a new
   file with `_SSC` added to its name, never replacing a file there, or in a
   folder you choose (see [Converting a file](#converting-a-file));
 - a preview image or a BOM you export, into a folder you pick outside the one
@@ -283,7 +283,8 @@ formats it can be written as. The file's own format is not listed.
 | IGES..., BREP... | the model as IGES or BREP | File > Convert, with the OCCT backend extension |
 | Parasolid... | a SOLIDWORKS part's own bodies, as `.x_b` (and `.x_t` if you tick it) | File > Export Parasolid |
 | Parasolid... | a STEP, ACIS or Alibre Design part's bodies, or a mesh file's triangles as solids of planar faces, as `.x_t` (or `.x_b` if you name it so) | File > Convert, written by SolidSeas; IGES and BREP files need the OCCT backend extension |
-| SOLIDWORKS Part... | a new part, made by SOLIDWORKS | File > Convert, on Windows with SOLIDWORKS and the CAD Bridge |
+| SOLIDWORKS Part... | a STEP file's solid as a new part, its one feature the imported body | File > Convert, written by SolidSeas (by SOLIDWORKS on Windows with SOLIDWORKS and the CAD Bridge) |
+| SOLIDWORKS Part... | a new part of a Parasolid, IGES, ACIS, Alibre Design or mesh file | File > Convert, on Windows with SOLIDWORKS and the CAD Bridge; otherwise it says to convert the file to STEP first |
 | STL..., 3MF... | the mesh 3D Print makes | File > Export for 3D Printing |
 
 An entry that needs something this computer does not have is greyed out and

@@ -101,7 +101,8 @@ def test_it_makes_parts_of_step_parasolid_and_iges_files():
         convert.target_name("solidworks") == "SLDPRT"
         and convert.made_by("solidworks") == "through SOLIDWORKS"
     )
-    assert [r.backends for r in convert.routes("step", "solidworks")] == [("solidworks",)]
+    # SolidSeas writes a STEP file's solid itself while SOLIDWORKS cannot run here
+    assert [r.backends for r in convert.routes("step", "solidworks")] == [("native",), ("solidworks",)]
     assert [r.backends for r in convert.routes("parasolid", "solidworks")] == [
         ("solidworks",),
         ("native", "solidworks"),
@@ -121,9 +122,9 @@ def test_it_says_what_is_missing_here(monkeypatch, tmp_path):
     if sys.platform != "win32":
         assert b.unavailable() == solidworks.NOT_WINDOWS
         with pytest.raises(FormatNotSupportedError) as exc:
-            convert.route("step", "solidworks")
+            convert.route("parasolid", "solidworks")
         assert exc.value.detail == {"rule": "needs_extension", "value": "solidworks"}
-        needs = "Writing SLDPRT from STEP files needs SOLIDWORKS, through the CAD Bridge."
+        needs = "Writing SLDPRT from Parasolid files needs SOLIDWORKS, through the CAD Bridge."
         assert str(exc.value) == f"{needs} {solidworks.NOT_WINDOWS}"
     # on Windows: the bridge first, then SOLIDWORKS itself
     monkeypatch.setattr(sys, "platform", "win32")
@@ -373,11 +374,11 @@ def test_a_pair_it_does_not_declare_and_a_backend_not_here_are_refused():
 def test_the_command_line_writes_a_new_part_and_says_what_it_needs(tmp_path, capsys, template, installed):
     out = tmp_path / "out"
     out.mkdir()
-    code = cli.main(["convert", str(STEP_FIXTURE), "--format", "sldprt", "-o", str(out), "--json"])
+    code = cli.main(["convert", str(XB_FIXTURE), "--format", "sldprt", "-o", str(out), "--json"])
     env = json.loads(capsys.readouterr().out)
     assert code == 1 and env["error"]["detail"] == {"rule": "needs_extension", "value": "solidworks"}
     assert list(out.iterdir()) == []
-    installed(make(template=template))
+    installed(make(template=template))  # SOLIDWORKS makes the part of a STEP file where it runs
     assert cli.main(["convert", str(STEP_FIXTURE), "--format", "sldprt", "-o", str(out)]) == 0
     said = capsys.readouterr().out
     assert (

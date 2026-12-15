@@ -6,7 +6,9 @@ What a document converts to comes from the conversion engine: the formats a rout
 backends reaches from the document's format (:func:`solidseas.convert.routes`), never
 its own format, and STEP not for a SOLIDWORKS document or a Parasolid file, which File >
 Export STEP writes (:func:`targets`). A SOLIDWORKS part is offered only while a route to
-it can run here: SOLIDWORKS makes it, through the CAD Bridge extension. Convert is in the
+it can run here: SolidSeas writes one of a STEP file's one solid itself, as an imported
+body, and SOLIDWORKS, through the CAD Bridge extension, makes one of the rest (and of a
+STEP file too, where it can run). Convert is in the
 File menu while a backend beyond SolidSeas' own can run here (:func:`offered`): it is the
 front of the OCCT backend extension and of the CAD Bridge (``docs/EXTENSIONS.md`` section
 9).
@@ -35,7 +37,8 @@ writes the document's format, Export Parasolid for a SOLIDWORKS part's own bodie
 Export for 3D Printing for STL and 3MF, and Convert for the rest, Parasolid of a STEP,
 ACIS, Alibre Design or mesh file among them. An entry whose
 conversion needs what is not here (the OCCT backend extension, or SOLIDWORKS and the
-CAD Bridge on Windows) is there but off, saying what it needs.
+CAD Bridge on Windows) is there but off, saying what it needs; a SOLIDWORKS Part of a file
+SolidSeas writes no part of says to convert the file to STEP first.
 """
 
 import os
@@ -79,6 +82,13 @@ MENU = ("step", "iges", "brep", "parasolid", "sldprt", "stl", "3mf")
 MENU_NAMES = {**NAMES, "sldprt": "SOLIDWORKS Part", "stl": "STL", "3mf": "3MF"}
 MESHES = ("stl", "3mf")  # written by Export for 3D Printing, listed after a separator
 NEEDS = {"occt": "needs the OCCT extension", "solidworks": "needs SOLIDWORKS and the CAD Bridge"}
+# A SOLIDWORKS Part entry that is off for a file SolidSeas writes no part of itself.
+STEP_FIRST = "convert to STEP first"
+PART_FROM_STEP = (
+    "SolidSeas writes a SOLIDWORKS part of a STEP file's solid. Convert this file to STEP first, "
+    "then convert the STEP file to a SOLIDWORKS part."
+)
+PART_FROM_STEP_WINDOWS = " SOLIDWORKS with the CAD Bridge extension converts it directly."
 EXTENSION_OF = {"occt": "occt", "solidworks": "cad-bridge"}  # the extension each backend comes with
 
 
@@ -204,7 +214,8 @@ def menu_items(
 def _converted(source: str, name: str, windows: bool) -> MenuItem | None:
     """The Convert entry for ``name`` of a document of ``source``: on while a route of the
     conversion engine can run here, else off saying what the best route needs; None when
-    no backend converts the pair, or for a SOLIDWORKS part off Windows."""
+    no backend converts the pair. A SOLIDWORKS part that cannot be made here says to
+    convert the file to STEP first, which SolidSeas makes one of."""
     from solidseas import convert
 
     declared = convert.routes(source, convert.TARGETS[name])
@@ -212,8 +223,15 @@ def _converted(source: str, name: str, windows: bool) -> MenuItem | None:
         if r.unavailable() is None:
             used = [EXTENSION_OF[b] for b in r.backends if b in EXTENSION_OF]
             return MenuItem(name, "convert", extension=used[0] if used else None)
-    if not declared or (name == "sldprt" and not windows):
+    if not declared:
         return None
+    if name == "sldprt":
+        return MenuItem(
+            name,
+            "convert",
+            unavailable=PART_FROM_STEP + (PART_FROM_STEP_WINDOWS if windows else ""),
+            reason=STEP_FIRST,
+        )
     missing = next(h.backend for h in declared[0].hops if h.backend.unavailable() is not None)
     return MenuItem(
         name,
