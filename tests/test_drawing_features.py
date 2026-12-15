@@ -2,6 +2,7 @@
 (docs/DRAWINGS.md 9, 19.2)."""
 
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -308,6 +309,29 @@ def test_the_angled_face_meets_its_plane_at_a_virtual_sharp():
     assert (p[0] + t * d[0], p[1] + t * d[1]) == pytest.approx(sharp, abs=1e-9)
     (blend,) = of(fs, T.Blend)
     assert blend.radius == pytest.approx(5 * MM) and not blend.derived
+
+
+def _free_form_round(m: facegraph.BrepModel) -> facegraph.BrepModel:
+    """``m`` with its cylindrical round read as a free-form face, whose radius is then
+    estimated from its two tangent edges."""
+    (k,) = [f.index for f in m.faces if isinstance(f.surface, facegraph.Cylinder)]
+    faces = list(m.faces)
+    faces[k] = replace(faces[k], kind="blend", surface=facegraph.OtherSurface("blend"))
+    return replace(m, faces=tuple(faces))
+
+
+def test_a_free_form_round_is_estimated_unless_it_comes_out_larger_than_the_part(monkeypatch):
+    """A rolling blend has no radius of its own: it is estimated from the chord between
+    its tangent edges and the turn of its normal. A face that hardly turns estimates a
+    radius larger than the whole part, a size no drawing could state (a corpus part's
+    all but flat face came out at R2254000): that face is no blend."""
+    from solidseas.drawing.features import blends
+
+    m = _free_form_round(model("angled_round"))
+    (blend,) = of(recognise(m), T.Blend)
+    assert not blend.exact and blend.radius == pytest.approx(5 * MM, rel=0.05)
+    monkeypatch.setattr(blends, "_estimate", lambda _m, _e: m.diagonal * 1.5)
+    assert of(recognise(m), T.Blend) == []
 
 
 def test_an_inclined_hole_needs_an_auxiliary_view():

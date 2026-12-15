@@ -5,7 +5,9 @@ blend) with at least two tangent edges to different faces that is not a complete
 cylinder and not already part of a hole, slot or groove. Its radius is exact for
 cylinders, tori and spheres; otherwise it comes from the chord between its two
 tangent edges and the turn of the normal across it, and the blend is marked not
-exact. A concave blend is a fillet, a convex one a round. A blend whose radius
+exact. An estimate larger than the part's own diagonal is no radius a drawing
+could state (the face is all but flat, its normal hardly turning), so that face is
+no blend. A concave blend is a fillet, a convex one a round. A blend whose radius
 is half the width between its two tangent faces, when those are parallel and face
 apart, is a full-round end: ``derived``, drawn as "R" without a value.
 """
@@ -62,8 +64,8 @@ def recognise_blends(model: BrepModel, frame: Frame, claimed: dict[int, str]) ->
                 side = e.faces.index(f.index)
                 pairs.append((e, e.normals[side][len(e.points) // 2]))
             radius = _estimate(model, pairs) if len(pairs) == 2 else None
-            if radius is None:
-                continue
+            if radius is None or (model.diagonal > 0.0 and radius > model.diagonal):
+                continue  # no turn to measure, or a face all but flat
             e, n = pairs[0]
             v0 = f.vertices[0]
             concave = dot(sub(model.points[v0], e.points[len(e.points) // 2]), n) > 0

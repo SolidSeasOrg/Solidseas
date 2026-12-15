@@ -51,6 +51,8 @@ class Slot:
     vbox: Box
     k: float
     origin: tuple[float, float] = (0.0, 0.0)
+    # the outline in view metres once worked out (:attr:`outline`): leader items ask often
+    lines: Box | None = field(default=None, repr=False, compare=False)
 
     def sheet(self, p) -> tuple[float, float]:
         return (self.origin[0] + self.k * p[0], self.origin[1] + self.k * p[1])
@@ -64,7 +66,9 @@ class Slot:
     def outline(self) -> Box:
         """The view's outline on the sheet: the box of its runs other than centre lines
         (:func:`outline_box`)."""
-        v = outline_box(self.geom)
+        if self.lines is None:
+            self.lines = outline_box(self.geom)
+        v = self.lines
         return Box(*self.sheet((v.x0, v.y0)), *self.sheet((v.x1, v.y1)))
 
     @property

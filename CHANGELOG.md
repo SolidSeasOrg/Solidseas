@@ -8,6 +8,7 @@ while the project takes shape.
 
 ### Fixed
 
+- Drawings no longer mistake an almost flat curved face for a fillet with an impossible radius: a part could show R2254000 with its leader running off the sheet, and that face is now left to the model. Laying out a drawing is also a little quicker, so a few crowded parts that used to hit the planning time limit now get their drawing.
 - Drawing files, PDF and DXF exports, and 3MF, STL, STEP and Parasolid exports are now always written under a temporary name and then given their real name. A save or export that is stopped part way no longer leaves a cut-off file under the real name, and a released export can always be written again. A file another program creates under the same name while SolidSeas is writing is never replaced.
 - Save no longer loses a change another program saved to the drawing or its PRELIMINARY export while SolidSeas was writing: the file is checked again just before it is replaced, and the save is refused if it changed. A replaced file keeps its permissions.
 - A drawing whose name is close to the file system's length limit now saves, and a write the file system refuses, such as on a full disk, gives a plain "could not be written" error instead of a raw system error, with nothing left under the name.

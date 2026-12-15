@@ -255,6 +255,11 @@ def test_a_views_outline_leaves_out_its_centre_lines():
     )
     assert arrange.outline_box(geom) == Box(0.0, 0.0, 0.05, 0.03)
     assert arrange.view_box(geom).x1 == pytest.approx(0.065)
+    # a slot works its outline out once, and it moves with the slot as the arrangement does
+    slot = arrange.Slot(None, geom, arrange.view_box(geom), 1000.0)
+    assert slot.outline == Box(0.0, 0.0, 50.0, 30.0)
+    slot.origin = (10.0, 20.0)
+    assert slot.outline == Box(10.0, 20.0, 60.0, 50.0)
 
 
 @pytest.mark.parametrize("horizontal", [True, False])

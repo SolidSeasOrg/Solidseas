@@ -48,7 +48,7 @@ profile together.
 | Depth | each pocket's and blind slot's depth as its own record (C11) | floor, open face, axis, value, owner |
 | Width | antiparallel planar faces square to a frame axis, footprints overlapping, facing each other directly (rays from one meet the other first over half the samples) | the pair, material or gap, role, size, overlap, symmetric about the envelope |
 | Step | a planar face square to a frame axis with concave and convex edges | face, axis, offset |
-| Blend | a curved face with two tangent edges to different faces, not part of a hole, slot or groove | radius (exact for cylinders, tori and spheres, else from the chord and the turn of the normal), fillet or round, derived full-round end |
+| Blend | a curved face with two tangent edges to different faces, not part of a hole, slot or groove | radius (exact for cylinders, tori and spheres, else from the chord and the turn of the normal; an estimate larger than the part's diagonal is an all but flat face and no blend), fillet or round, derived full-round end |
 | Chamfer | a narrow planar face between two planar faces at angles summing to 90 degrees, both long edges convex; or a complete convex cone of 20 to 70 degrees | legs, angle, planar or conical |
 | Angled face | a planar face square to no frame axis | angle to the nearest principal plane; meet line with the neighbouring principal face whose normal is nearest its own (the larger of two as near; never one square to it, which meets it at 90 degrees); virtual sharp when a blend or chamfer lies between |
 
