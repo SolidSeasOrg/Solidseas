@@ -296,7 +296,11 @@ def _import_unlike_any_fixture(folder: Path, variant: int = 0):
 
     gen, _doc, ident = _unlike_any_fixture(variant)
     size = ((37.3, 21.7, 13.9), (29.1, 44.6, 28.7))[variant]  # millimetres, as the STEP file has them
-    name = ("qx7blank.step", "rw4plate.step")[variant]
+    # The import's record writes the name's length right after constants and more constants
+    # right after the name (15.7.4). So the names have a length no fixture's import has, and
+    # differ in every character but the point, the extension too (README 15.0.7): a length or an
+    # extension that matched a fixture's would repeat its window.
+    name = ("qx7blanks.step", "RW4PLATES.STEP")[variant]
     step = folder / name
     f, _ids = p21_writers.part_file(
         lambda f: [p21_writers.box_brep(f, size=size)], schema="CONFIG_CONTROL_DESIGN"  # AP203
