@@ -35,12 +35,14 @@ _STAMP = re.compile(
     r"\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?"
     r"\s*(Z|[+-]\d{2}(?::?\d{2})?)?\s*\Z"
 )
+# No time stamp is longer; one that is cannot be a date, and is not worth the pattern's time.
+MAX_STAMP_CHARS = 64
 
 
 def time_stamp(text: str | None) -> datetime.datetime | None:
     """An ISO 8601 time stamp as a datetime, or None: aware UTC when it carries a zone,
     else naive, as stored (local time where it was written, zone unknown)."""
-    if not text:
+    if not text or len(text) > MAX_STAMP_CHARS:
         return None
     m = _STAMP.match(text)
     if m is None:

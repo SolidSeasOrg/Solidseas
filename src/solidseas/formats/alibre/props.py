@@ -172,11 +172,12 @@ def parse_time(text: str) -> datetime.datetime | None:
 
 
 _VERSION = re.compile(r"(\d+(?:,\d+){1,3})\s*\Z")
+MAX_VERSION_CHARS = 64  # the version is at the end, so only the end is searched
 
 
 def application_version(text: str) -> str | None:
     """The version at the end of ``stepFileVersion`` (comma-separated numbers), dotted."""
-    m = _VERSION.search(text.strip())
+    m = _VERSION.search(text.strip()[-MAX_VERSION_CHARS:])
     return m.group(1).replace(",", ".") if m else None
 
 

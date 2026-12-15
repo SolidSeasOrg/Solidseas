@@ -451,3 +451,11 @@ def test_a_crafted_file_never_raises_anything_else():
         except SolidSeasError:
             pass
     assert time.process_time() - t0 < 120
+
+
+def test_a_version_after_a_long_run_of_digits_is_still_found_at_once():
+    started = time.perf_counter()
+    assert propsmod.application_version("9" * 200_000) is None
+    assert propsmod.application_version("x" + "9" * 200_000 + " 27,0,1") == "27.0.1"
+    assert propsmod.application_version("ALIBRE 28,1,0,28114 ") == "28.1.0.28114"
+    assert time.perf_counter() - started < 1.0

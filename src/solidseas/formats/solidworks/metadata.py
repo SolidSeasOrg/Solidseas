@@ -225,6 +225,9 @@ def xml_text(b: bytes | None) -> str | None:
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", t, count=1)  # the declared encoding no longer applies
 
 
+MAX_XML_TAGS = 1_000_000
+
+
 def _parse_xml(b: bytes | None, name: str, warnings: list[ReaderWarning]):
     t = xml_text(b)
     if t is None:
@@ -235,6 +238,12 @@ def _parse_xml(b: bytes | None, name: str, warnings: list[ReaderWarning]):
         warnings.append(
             ReaderWarning("xml_doctype_refused", "XML with a DOCTYPE or ENTITY declaration refused", name)
         )
+        return None
+    # An element costs far more memory than the text that names it, so the number of
+    # tags is bounded before anything is built. Real property parts hold a few thousand.
+    if t.count("<") > MAX_XML_TAGS:
+        message = f"XML parse error: more than {MAX_XML_TAGS:,} tags"
+        warnings.append(ReaderWarning("xml_parse_error", message, name))
         return None
     try:
         return ET.fromstring(t)
@@ -424,6 +433,9 @@ def _ole_props(secs: list[dict]) -> list[dict]:
     return out
 
 
+MAX_LOCALISED_NAME = 256
+
+
 def _ole_named_values(secs: list[dict]) -> dict[str, Any]:
     """ISolidWorksInformation property set to ``{name: value}``. Localised names such as
     ``SW-Autor(Author)`` are normalised with the English text in parentheses. Every value
@@ -435,7 +447,9 @@ def _ole_named_values(secs: list[dict]) -> dict[str, Any]:
             nm = s["names"].get(pid)
             if nm is None:
                 continue
-            m = re.match(r"^SW-.*\((.+)\)$", nm)
+            # No property name is long; one that is stays as written, since the pattern's
+            # time grows with the square of a name it does not match.
+            m = re.match(r"^SW-.*\((.+)\)$", nm) if len(nm) <= MAX_LOCALISED_NAME else None
             key = "SW-" + m.group(1) if m else nm
             if key not in vals or not m:
                 vals[key] = v

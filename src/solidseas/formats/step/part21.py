@@ -156,8 +156,12 @@ class Header:
 
 # --------------------------------------------------------------------------- tokens
 # One token after any white space and comments. The groups say which kind it is.
+# _GAP is that white space and those comments. A comment is written so that it can end
+# only at its first "*/": with ".*?" a run of comments before a token that does not match
+# could be divided in every way, and the time to refuse it doubled with each comment.
+_GAP = rb"(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)*"
 _TOKEN = re.compile(
-    rb"""(?:\s|/\*.*?\*/)*(?:
+    rb"""(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)*(?:
       '((?:[^']|'')*)'                                          # 1 string
      |\#(\d+)                                                   # 2 reference
      |([+-]?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?\d+[eE][+-]?\d+)  # 3 real
@@ -169,13 +173,13 @@ _TOKEN = re.compile(
     )""",
     re.X | re.S,
 )
-_SPACE = re.compile(rb"(?:\s|/\*.*?\*/)*", re.S)
-_OPEN = re.compile(rb"(?:\s|/\*.*?\*/)*\(", re.S)
+_SPACE = re.compile(_GAP, re.S)
+_OPEN = re.compile(_GAP + rb"\(", re.S)
 # Where an instance's text ends: a semicolon outside strings and comments.
 _SCAN = re.compile(rb"'[^']*'|/\*.*?\*/|(;)|(')|(/\*)", re.S)
 # The start of an instance: "#id = NAME" or "#id = (" for a complex one; or a keyword.
 _HEAD = re.compile(
-    rb"(?:\s|/\*.*?\*/)*(?:\#(\d+)\s*=\s*(?:(!?[A-Za-z_][A-Za-z0-9_]*)|(\())|([A-Za-z][A-Za-z0-9_\-]*))",
+    _GAP + rb"(?:\#(\d+)\s*=\s*(?:(!?[A-Za-z_][A-Za-z0-9_]*)|(\())|([A-Za-z][A-Za-z0-9_\-]*))",
     re.S,
 )
 _MAX_ID_DIGITS = 18
@@ -510,8 +514,8 @@ def read_header(data: bytes, limits: Limits, *, complete: bool = True) -> Header
     raise SldFormatError("the header section does not end (ENDSEC;)")
 
 
-_WORD = re.compile(rb"(?:\s|/\*.*?\*/)*([A-Za-z][A-Za-z0-9_\-]*)(?:\s|/\*.*?\*/)*\Z", re.S)
-_DATA_WITH_PARAMETERS = re.compile(rb"(?:\s|/\*.*?\*/)*DATA\s*\(", re.S | re.I)
+_WORD = re.compile(_GAP + rb"([A-Za-z][A-Za-z0-9_\-]*)" + _GAP + rb"\Z", re.S)
+_DATA_WITH_PARAMETERS = re.compile(_GAP + rb"DATA\s*\(", re.S | re.I)
 
 
 def _keyword(text: bytes) -> str:

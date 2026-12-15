@@ -618,6 +618,11 @@ class StepDocument(ModelDocument):
                     n = tessellated(m.p21, item.rid, builder, sb.clock)
                     counts["faces"] += n
                     counts["faces_done"] += n
+            except Unsupported as exc:
+                # A tessellated body that cannot be read (a value that is no number, a
+                # reference to nothing): the body is left out and the scene says why.
+                sb.skipped.append(SkippedFace(obj.name or "body", -1, exc.entity, exc.reason, exc.detail))
+                builder = sb.mesh(name=obj.name, source=source, scale_m=scale, color=obj.color, node=obj.node)
             except SldLimitError as exc:
                 if not _time_up(exc, sb.clock):
                     raise

@@ -50,7 +50,7 @@ _NAMES = re.compile(rb"(?<![A-Z0-9_])(" + b"|".join(n.encode() for n in CENSUS_N
 _UNIT_WORDS = re.compile(
     rb"LENGTH_UNIT|PLANE_ANGLE_UNIT|MEASURE_WITH_UNIT|GLOBAL_UNIT_ASSIGNED_CONTEXT|SI_UNIT"
 )
-_RECORD_ID = re.compile(rb"(?:\s|/\*.*?\*/)*#(\d+)\s*=", re.S)
+_RECORD_ID = re.compile(rb"(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)*#(\d+)\s*=", re.S)
 CHUNK = 8 << 20
 MAX_UNIT_RECORDS = 1_000
 

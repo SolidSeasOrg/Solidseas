@@ -159,6 +159,9 @@ def hex_color(text: str) -> Color | None:
 
 
 _APPLICATION = re.compile(r"(.*?\S)[\s_-]+[vV]?(\d+(?:\.\d+)+[\w.+-]*)\s*\Z")
+# A writer's name longer than this is kept whole: no real one is, and the pattern above
+# takes time that grows with the square of the text when it does not match.
+MAX_APPLICATION_SPLIT = 256
 
 
 def split_application(text: str | None) -> dict[str, str | None]:
@@ -167,6 +170,8 @@ def split_application(text: str | None) -> dict[str, str | None]:
     if not text or not text.strip():
         return {"name": None, "version": None}
     text = text.strip()
+    if len(text) > MAX_APPLICATION_SPLIT:
+        return {"name": text, "version": None}
     m = _APPLICATION.match(text)
     if m is None:
         return {"name": text, "version": None}

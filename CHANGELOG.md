@@ -27,6 +27,10 @@ while the project takes shape.
 - `solidseas batch` checks `report.csv` and `report.jsonl` as it checks every other output file: an existing report is replaced only with `--force`, and never when it is a link, a hard link or a SOLIDWORKS file.
 - Exporting a BOM no longer stops on text that no file can hold (half of a surrogate pair, U+FFFE or U+FFFF): the Excel workbook leaves it out and the CSV file shows a question mark. A `.ssbom` file nested too deeply is refused as not a BOM file.
 - A SolidCraft design whose expression divides by zero, takes the root of a negative number or gives a function the wrong number of values is refused with the expression named.
+- A STEP file with many comments in a row before text that is not a record is refused at once. Reading one could take hours.
+- Reading stays quick when a file names its writer, its time stamp, a legacy SOLIDWORKS property or an Alibre version with a very long text: a writer's name over 256 characters is kept whole with no version split off, a STEP time stamp over 64 characters is not read as a time, and a legacy property name over 256 characters is kept as written.
+- A SOLIDWORKS file whose property XML holds more than a million tags is read without that part, with the `xml_parse_error` warning, where it could take gigabytes of memory.
+- A tessellated STEP body that cannot be read (a coordinate that is not a number, a reference to nothing) is left out of the scene and listed as skipped. A glTF file whose `primitives`, `componentType` or accessor `type` is the wrong kind of value is refused as a damaged file. Both raised errors that were not SolidSeas errors.
 
 ## [0.2.636] - 2026-12-14
 

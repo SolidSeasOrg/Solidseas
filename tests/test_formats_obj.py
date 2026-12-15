@@ -321,3 +321,14 @@ def test_a_library_in_a_subfolder_is_read_only_when_subfolders_are(tmp_path):
         s = doc.scene()
         assert s.objects[0].color is None and "material_library_unread" in mw.codes(s.warnings)
         assert doc.references()[0].resolution["status"] == "refused"
+
+
+def test_a_very_long_application_name_is_kept_whole():
+    import time
+
+    long = "_" * 200_000
+    started = time.perf_counter()
+    assert split_application(long) == {"name": long, "version": None}
+    assert split_application("A" * 300 + " 5.1.2") == {"name": "A" * 300 + " 5.1.2", "version": None}
+    assert time.perf_counter() - started < 1.0
+    assert split_application("A" * 200 + " 5.1.2") == {"name": "A" * 200, "version": "5.1.2"}

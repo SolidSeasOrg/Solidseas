@@ -561,3 +561,21 @@ def test_unconvertible_preview_is_a_format_error():
 
     with pytest.raises(SldFormatError):
         convert_image(b"\x89PNG\r\n\x1a\n not really", "BMP")
+
+
+def test_xml_with_more_tags_than_any_property_part_is_refused_before_it_is_built():
+    warnings: list[str] = []
+    flood = b"<r>" + b"<a/>" * (md.MAX_XML_TAGS + 1) + b"</r>"
+    assert md._parse_xml(flood, "docProps/custom.xml", warnings) is None
+    assert [w.code for w in warnings] == ["xml_parse_error"] and "tags" in warnings[0]
+    assert md._parse_xml(b"<r>" + b"<a/>" * 1000 + b"</r>", "docProps/custom.xml", warnings) is not None
+
+
+def test_a_very_long_legacy_property_name_is_kept_as_written():
+    long = "SW-" + "(" * 100_000
+    started = time.perf_counter()
+    values = md._ole_named_values(
+        [{"props": {2: (30, "a"), 3: (30, "b")}, "names": {2: long, 3: "SW-Autor(Author)"}}]
+    )
+    assert time.perf_counter() - started < 1.0
+    assert values[long] == "a" and values["SW-Author"] == "b"

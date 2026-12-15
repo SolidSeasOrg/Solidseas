@@ -231,7 +231,15 @@ class GltfDocument(ModelDocument):
                     f"the asset requires the extension {ext}, which SolidSeas does not read",
                     detail={"rule": "required_extension", "value": ext[:100]},
                 )
-        primitives = sum(len(m.get("primitives", []) or []) for m in j.get("meshes", []))
+        meshes = j.get("meshes", [])
+        if not isinstance(meshes, list):
+            raise SldFormatError("the asset's meshes are not a list")
+        primitives = 0
+        for m in meshes:
+            held = m.get("primitives") if isinstance(m, dict) else None
+            if held is not None and not isinstance(held, list):
+                raise SldFormatError("a mesh's primitives are not a list")
+            primitives += len(held or ())
         if primitives > lim.gltf_array_items:
             raise lim.exceeded(
                 "gltf_array_items", f"the asset has more than {lim.gltf_array_items:,} primitives"
@@ -494,10 +502,10 @@ class GltfDocument(ModelDocument):
         values are converted."""
         acc = self._get("accessors", index)
         ctype = acc.get("componentType")
-        if ctype not in _COMPONENTS:
+        if not isinstance(ctype, int) or ctype not in _COMPONENTS:
             raise SldFormatError(f"{what}: component type {str(ctype)[:12]} is not a glTF one")
         etype = acc.get("type")
-        if etype not in types:
+        if not isinstance(etype, str) or etype not in types:
             raise SldFormatError(f"{what}: element type {str(etype)[:12]} is not {' or '.join(types)}")
         code, size, scale = _COMPONENTS[ctype]
         ncomp = _TYPES[etype]

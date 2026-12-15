@@ -1129,3 +1129,14 @@ def test_step_written_by_solidseas_reads_back_to_its_source_bodies(name):
         got_a = sum(s.objects[it.object].measures()["area_m2"] for it in s.items)
     assert got_v == pytest.approx(source["volume"], rel=1e-5)
     assert got_a == pytest.approx(source["area"], rel=1e-5)
+
+
+def test_a_time_stamp_followed_by_a_long_run_of_spaces_is_not_a_time():
+    import time
+
+    from solidseas.formats.step.properties import time_stamp
+
+    assert time_stamp(" 2026-05-04T03:02:01 +02:00 ").isoformat() == "2026-05-04T01:02:01+00:00"
+    started = time.perf_counter()
+    assert time_stamp("2026-05-04T03:02:01" + " " * 200_000 + "x") is None
+    assert time.perf_counter() - started < 1.0

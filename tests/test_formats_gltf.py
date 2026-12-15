@@ -22,6 +22,7 @@ from solidseas.errors import (
     PathRefusedError,
     SldFormatError,
     SldLimitError,
+    SolidSeasError,
 )
 from solidseas.formats import Limits, open_model
 from solidseas.formats.gltf import Z_UP
@@ -592,3 +593,36 @@ def test_a_buffer_in_a_subfolder_is_read_only_when_subfolders_are(tmp_path):
             m.scene()
         assert exc.value.detail == {"rule": "subfolder"}
         assert m.references()[0].resolution["status"] == "refused"
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        {"asset": {"version": "2.0"}, "meshes": [{"primitives": 5}]},
+        {"asset": {"version": "2.0"}, "meshes": {"primitives": []}},
+        {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"componentType": {}, "count": 3, "type": "VEC3"}],
+        },
+        {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"componentType": 5126, "count": 3, "type": []}],
+        },
+    ],
+    ids=["primitives-number", "meshes-object", "component-object", "type-list"],
+)
+def test_values_of_the_wrong_kind_are_a_damaged_file_not_a_crash(doc):
+    try:
+        with open_model(json.dumps(doc).encode(), name="x.gltf") as model:
+            model.summary()
+            model.scene()
+    except SolidSeasError:
+        pass

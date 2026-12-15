@@ -468,3 +468,44 @@ def test_entity_names_inside_strings_do_not_confuse_the_index():
     p = part21.open(_file(body), limits=Limits())
     assert len(p) == 2 and p.record(1).params == ["#2=Y(); ENDSEC; END-ISO-10303-21;"]
     assert p.record(2).params == ["/* not a comment */"]
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [b"@", b"X LENGTH_UNIT;", b"#", b"#1", b"#1=", b"DATA", b"("],
+    ids=["mark", "word", "hash", "id", "equals", "data", "open"],
+)
+def test_many_comments_before_text_that_is_no_record_are_refused_at_once(junk):
+    """The time to refuse a run of comments must not grow with how many ways the run can
+    be divided: forty of them took days."""
+    data = HEADER + b"/**/" * 40 + b"/* a * b ** c */" * 40 + junk + b"\n#1=X();\n" + TAIL
+    started = time.perf_counter()
+    try:
+        _full(data)
+    except SldFormatError:
+        pass
+    assert time.perf_counter() - started < within(SECONDS)
+
+
+def test_comments_are_still_read_as_space_wherever_they_stand():
+    space = b" /**/ /* one */\n/***/ /* a * b / c **/ "
+    assert part21._SPACE.match(space + b"#7").end() == len(space)
+    assert part21._TOKEN.match(space + b"#7 = X").group(2) == b"7"
+    assert part21._OPEN.match(space + b"(").end() == len(space) + 1
+    assert part21._HEAD.match(space + b"#7 = X(").group(1, 2) == (b"7", b"X")
+    assert part21._SPACE.match(b"/* never closed").end() == 0
+    assert part21._SPACE.match(b"/*/ still open").end() == 0
+    assert part21._WORD.match(b" /* a */ ENDSEC /* b */ ").group(1) == b"ENDSEC"
+
+
+def test_a_tessellated_body_that_cannot_be_read_is_left_out_and_said():
+    import re
+
+    f, _ = W.part_file(lambda f: [W.tessellated_box(f)])
+    good = f.bytes()
+    m = re.search(rb"COORDINATES_LIST\([^;]*?\(\(([-0-9.Ee+]+)", good)
+    bad = good[: m.start(1)] + b"1.E400" + good[m.end(1) :]
+    with open_model(bad, name="t.step") as doc:
+        scene = doc.scene()
+    assert [(s.face, s.reason) for s in scene.skipped] == [(-1, "non_finite")]
+    assert scene.counts["triangles"] == 0
