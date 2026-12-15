@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.651] - 2026-12-15
+
 ### Added
 
 - Convert To > Parasolid now works for STEP, ACIS, Alibre Design and mesh files (STL, 3MF, OBJ, PLY, OFF, glTF and AMF), with nothing to install: SolidSeas writes the bodies it reads as a Parasolid text file (`.x_t`), or binary (`.x_b`) when you name the file so. A mesh's triangles become solids of planar faces, as Export STEP writes them, and a part of several bodies is written as SOLIDWORKS writes one. IGES and BREP files go the same way with the OCCT backend extension. On the command line, `solidseas convert --format parasolid` (or `x_t`, `x_b`) does the same. SolidSeas reads every file it writes back and checks it; whether every program that reads Parasolid opens these files has not been tried yet.
