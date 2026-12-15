@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.653] - 2026-12-15
+
 ### Changed
 
 - An Express drawing now shows a Making a Drawing window while it is made, with the stage it has reached (reading the part, drawing the views, placing the dimensions, saving it, opening the editor) and a Cancel button. Before, only a line in the status bar said anything was happening. The pointer also shows that the viewer is busy while a large drawing opens in the editor.
