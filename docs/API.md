@@ -5893,7 +5893,9 @@ The codes are in section 3.5.
   `repository_extension` and `pack_index_version` (`format_not_supported`),
   `lfs_object_missing`, `object_missing`, `snapshot_missing` and `deleted`
   (`version_unavailable`) and `file_changing` (`busy`). The PDM (3.29) adds
-  `cad_bridge` (`feature_disabled`) and `open_in_solidworks` (`busy`). A `timeout`
+  `cad_bridge` (`feature_disabled`) and `open_in_solidworks` (`busy`). An output
+  file the file system failed to write (disk full, a path too long) is
+  `write_failed` (`output_refused`), with nothing left under its name. A `timeout`
   from a worker pool that had no worker free before the deadline carries the
   rule `no_free_worker` with the code's own message.
 - `detail` holds only structured, safe facts, under these keys: `stream`,

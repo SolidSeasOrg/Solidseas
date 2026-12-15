@@ -41,14 +41,14 @@ or is dropped where no triangle lies across that edge, along a hole
 
 Pure Python, standard library only. Reads are bounded by the tessellation's and
 the display geometry's limits, and every write by ``max_bytes``. A file is only
-ever written by creating it new (never through a link, never over a file that is
-there unless ``overwrite``, when a new file is written beside it and renamed over
-it, and never to a device or an alternate data stream), and a write that fails
-removes what it created.
+ever written through a temporary file beside it and a rename (never through a
+link, never over a file that is there unless ``overwrite``, and never to a device
+or an alternate data stream), and a write that fails removes what it created.
 """
 
 import math
 import os
+import stat
 import struct
 import time
 import zipfile
@@ -65,6 +65,7 @@ from .errors import (
     OutputRefusedError,
     ReaderWarning,
     SldLimitError,
+    SolidSeasError,
 )
 from .formats.solidworks.components import IDENTITY, Placement
 
@@ -1732,11 +1733,12 @@ def write_export(
     overwrite: bool = False,
     max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> ExportResult:
-    """Write ``model`` to ``path`` as STL or 3MF. The file is created new: an existing
-    one raises :class:`~solidseas.errors.OutputRefusedError` (rule ``exists``) unless
-    ``overwrite``, and then the export is written to a new file beside it and renamed
-    over it. A link at ``path`` is refused either way (rule ``link``), and a write that
-    fails removes the file it created."""
+    """Write ``model`` to ``path`` as STL or 3MF, through a temporary file beside it
+    (:func:`write_new`). The file is created new: an existing one raises
+    :class:`~solidseas.errors.OutputRefusedError` (rule ``exists``) unless
+    ``overwrite``, and then the export is renamed over it. A link at ``path`` is
+    refused either way (rule ``link``), and a write that fails removes the file it
+    created."""
     fmt = _format(format)
     if max_bytes is not None:
         max_bytes = _whole(max_bytes, "max_bytes", 1)
@@ -1754,10 +1756,21 @@ def write_export(
 _SOLIDWORKS_FILES = (".sldprt", ".sldasm", ".slddrw", ".prtdot", ".asmdot", ".drwdot", ".sldlfp", ".sldblk")
 
 
-def write_new(path: str | os.PathLike, write, *, overwrite: bool = False) -> tuple[str, int]:
+def write_new(path: str | os.PathLike, write, *, overwrite: bool = False, check=None) -> tuple[str, int]:
     """Create the file ``path`` new and fill it with ``write(fh)``, which returns the
     size written: the rules of :func:`write_export` (and of the STEP export). Returns
-    the absolute path and the size."""
+    the absolute path and the size.
+
+    The content always goes to a temporary file beside the target first
+    (``.{name}.{hex}.part``, the name cut short when it would be too long), so a
+    process stopped part way never leaves a cut-off file under the real name. A new
+    file is published with a hard link and an unlink on POSIX, or a rename that does
+    not replace on Windows, so a file another program made there meanwhile is never
+    replaced. With ``overwrite`` a file there is replaced by a rename and keeps its
+    permissions; ``check(target)``, when given, is called just before and refuses by
+    raising when the file there is no longer one the caller may replace. A failure
+    of the file system raises :class:`~solidseas.errors.OutputRefusedError` (rule
+    ``write_failed``) and leaves nothing behind."""
     target = os.path.abspath(os.fspath(path))
     _refuse_special(target)
     if target.lower().endswith(_SOLIDWORKS_FILES):
@@ -1772,30 +1785,128 @@ def write_new(path: str | os.PathLike, write, *, overwrite: bool = False) -> tup
         )
     if os.path.isdir(target):
         raise OutputRefusedError(f"refusing to write {target}: it is a folder", detail={"rule": "exists"})
-    if overwrite and os.path.lexists(target):
-        folder, base = os.path.split(target)
-        temp = os.path.join(folder, f".{base}.{os.urandom(4).hex()}.part")
-        write_to = temp
-    else:
-        write_to = temp = target
-    try:
-        fh = _create(write_to)
-    except FileExistsError:
-        raise OutputRefusedError(
-            f"{target} already exists; it is not replaced unless asked", detail={"rule": "exists"}
-        ) from None
+    if not overwrite and os.path.lexists(target):
+        raise _exists(target)
+    temp, fh = _create_temp(target)
     try:
         with fh:
             size = write(fh)
-        if temp != target:
-            os.replace(temp, target)
-    except BaseException:
+            fh.flush()
+            os.fsync(fh.fileno())
+        if overwrite:
+            if check is not None:
+                check(target)
+            _publish_over(temp, target)
+        else:
+            _publish_new(temp, target)
+    except BaseException as exc:
         try:
-            os.remove(write_to)
+            os.remove(temp)
         except OSError:
             pass
+        if isinstance(exc, OSError) and not isinstance(exc, SolidSeasError):
+            raise _write_failed(target, exc) from None
         raise
     return target, size
+
+
+# The longest file name the common file systems take: 255 bytes on POSIX, 255 UTF-16
+# units on Windows. A temporary name stays within both counts.
+_MAX_NAME = 255
+
+
+def _exists(target: str) -> OutputRefusedError:
+    return OutputRefusedError(
+        f"{target} already exists; it is not replaced unless asked", detail={"rule": "exists"}
+    )
+
+
+def _write_failed(target: str, exc: BaseException | None) -> OutputRefusedError:
+    why = getattr(exc, "strerror", None) or (type(exc).__name__ if exc is not None else "no temporary name")
+    return OutputRefusedError(
+        f"{os.path.basename(target)} could not be written ({why}); nothing was left under its name",
+        detail={"rule": "write_failed"},
+    )
+
+
+def _temp_names(target: str):
+    """The temporary names for ``target``, beside it: ``.{name}.{hex}.part`` with the
+    name cut to fit :data:`_MAX_NAME`, then ``.{hex}.part`` alone, for a folder whose
+    path is too long for the first."""
+    folder, base = os.path.split(target)
+    tag = os.urandom(4).hex()
+    room = _MAX_NAME - len(f"..{tag}.part")
+    stem = base
+    while len(stem.encode("utf-8", "surrogatepass")) > room:
+        stem = stem[:-1]
+    yield os.path.join(folder, f".{stem}.{tag}.part")
+    yield os.path.join(folder, f".{tag}.part")
+
+
+def _create_temp(target: str):
+    """A new temporary file beside ``target`` (:func:`_temp_names`, :func:`_create`) and
+    its handle. A name already taken is tried again with another random part."""
+    last: OSError | None = None
+    for _try in range(3):
+        for temp in _temp_names(target):
+            try:
+                return temp, _create(temp)
+            except FileExistsError as exc:
+                last = exc
+                break
+            except OSError as exc:
+                last = exc  # the shorter name next
+        else:
+            break
+    raise _write_failed(target, last) from None
+
+
+def _publish_new(temp: str, target: str) -> None:
+    """Give the finished ``temp`` the name ``target`` without replacing a file there: a
+    hard link and an unlink on POSIX, a rename on Windows (which never replaces). On a
+    file system without hard links (FAT on a removable drive) the name is claimed by an
+    empty file created new, and ``temp`` is renamed over that."""
+    if os.name == "nt":
+        try:
+            os.rename(temp, target)
+        except FileExistsError:
+            raise _exists(target) from None
+        return
+    try:
+        os.link(temp, target)
+    except FileExistsError:
+        raise _exists(target) from None
+    except OSError:
+        try:
+            _create(target).close()
+        except FileExistsError:
+            raise _exists(target) from None
+        try:
+            os.replace(temp, target)
+        except BaseException:
+            try:
+                os.remove(target)
+            except OSError:
+                pass
+            raise
+        return
+    try:
+        os.remove(temp)
+    except OSError:
+        pass  # the file is published; a temporary name left over is harmless
+
+
+def _publish_over(temp: str, target: str) -> None:
+    """Rename the finished ``temp`` over ``target``, with the permissions the file there
+    had (POSIX; Windows keeps none that a rename could lose)."""
+    if os.name != "nt":
+        try:
+            st = os.lstat(target)
+        except FileNotFoundError:
+            st = None
+        if st is not None and stat.S_ISREG(st.st_mode):
+            os.chmod(temp, st.st_mode & 0o777)
+    os.replace(temp, target)
 
 
 def export_document(

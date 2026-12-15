@@ -1723,7 +1723,13 @@ chooses another folder. Settled by the user (Q8):
   open Save As with the reason; the CLI fails with the error and writes
   nothing.
 - Every file is written through a temporary name and a rename, never through a
-  link, device or stream, and never over a file SolidSeas did not write.
+  link, device or stream, and never over a file SolidSeas did not write. A new
+  file is given its name without replacing anything there (a hard link on
+  POSIX, a rename that does not replace on Windows), so a write stopped part way
+  leaves no cut-off file under the real name and a file made there meanwhile is
+  kept. A file Save may replace has its hash checked again just before the
+  rename, and keeps its permissions. `save` and `write_output` check the folder
+  themselves, whatever their caller checked.
 - Released exports are never replaced.
 - The CLI writes to its `--out DIR` under the CLI's existing write guards.
 
@@ -2251,9 +2257,13 @@ cleaned and bounded. A `.ssdrw` is checked for size, strict JSON, nesting,
 schema major, id patterns (`[a-z0-9-]{1,64}`), finite in-range numbers, and
 string and array bounds before anything else; a file outside the bounds is
 refused whole with the reason, and a value failing its own check falls back to
-its default with the editor listing what was reset. Paths inside a drawing are
-never trusted; names go through `safe_stem`'s rules; control characters are
-removed and MTEXT escaped for DXF; PDF strings and XML are escaped; the webmail
+its default with the editor listing what was reset. The laid-out sheet is
+checked item by item against what each field declares (the kind and range of
+every number, point, word and nested item), and a sheet that fails leaves the
+drawing without it, never a writer meeting a value it was not made for. Paths
+inside a drawing are never trusted; names go through `safe_stem`'s rules;
+control characters are removed and MTEXT escaped for DXF; PDF strings and XML
+are escaped; the webmail
 URL is built from a template the user saved, with the subject percent-encoded;
 MAPI runs in a child; Explorer gets `/select,` and one argument. Signatures,
 revisions and statuses in a `.ssdrw` are data, checked like any member; a file

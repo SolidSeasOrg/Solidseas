@@ -107,6 +107,23 @@ an output whose name is not a plain file name is left out, and `next_id` is
 never below an id the drawing uses. A sheet this SolidSeas cannot read leaves
 the drawing without its sheet and is written back as it came.
 
+**The sheet is checked item by item.** `display.from_compact` checks every
+field of every item against what its class declares before building it:
+numbers finite (a length a float cannot hold is refused), a point two numbers,
+text a string, a nested item of the class the field holds (a dimension's
+`DimText`, a geometry's `Src`), and each of the sheet's lists holding only its
+own classes (geometry, annotations, the painted layer). Words take only their
+values: a geometry's style one of the standard's line styles, a painted item's
+layer one of the sheet's layers, a text anchor `left`, `centre` or `right`, the
+projection `first` or `third`. A path is `M` and `L` with two numbers, `C` with
+six and `Z` with none, starting with `M`; a line cap and join are 0 to 2, a grey
+0 to 1, an ellipse's ratio 0 to 1, a spline's degree 1 to 32 with knots that
+never go down and positive weights, and an ellipse arc turns at most twice.
+Anything else, said or not, leaves the drawing without its sheet as above, so
+the PDF, DXF and SVG writers and the checks only ever meet a sheet of the kinds
+they are made for; without its sheet a drawing's export is refused with "the
+drawing has no laid-out sheet to write".
+
 **Unknown members** a newer SolidSeas wrote, at the top level or inside a record
 (a dimension, a feature or its descriptor, a note, a datum, a signature, a
 revision row, an output, a title field, the options, the model), are kept,
@@ -124,13 +141,27 @@ PRELIMINARY PDF and DXF to keep them current, when SolidSeas wrote them and they
 are unchanged since. Every other file, and every released export, is never
 replaced. The switch is the setting `files.replace_own_files`, on by default.
 
-**`save(drawing, path, replaces=None)`** writes exactly `path` (a `.ssdrw`) and
-never picks a name. A path that exists is refused (`OutputRefusedError`, rule
-`exists`) unless `replaces` is given and equals the SHA-256 of the file there now
-(else rule `changed`). A link (`link`), a folder, a device or anything but a
-plain file (`not_a_file`) is refused either way, and on Windows a device name or
-a stream. The file is written through a temporary name and a rename
-(`export.write_new`), so a failed save leaves the old file. The hash is not kept
+**`save(drawing, path, replaces=None, opened=None)`** writes exactly `path` (a
+`.ssdrw`) and never picks a name. A path that exists is refused
+(`OutputRefusedError`, rule `exists`) unless `replaces` is given and equals the
+SHA-256 of the file there now (else rule `changed`). The hash is checked before
+the file is made and again just before it is renamed into place, so a save by
+another program in between is kept and this one refused. A link (`link`), a
+folder, a device or anything but a plain file (`not_a_file`) is refused either
+way, and on Windows a device name or a stream; so is a folder `folder_problem`
+refuses (`output_folder`, with `opened` passed on to it), checked by `save`
+itself whatever the caller checked before.
+
+Every drawing file, new or replacing one, is written first to a temporary name
+beside it (`.{name}.{hex}.part`, cut short for a long name) and then given its
+name (`export.write_new`), so a save stopped part way never leaves a cut-off
+`.ssdrw`, PDF or DXF under the real name. A new file is published with a hard
+link and an unlink on POSIX (a file system without hard links has the name
+claimed by an empty file first) and with a rename that does not replace on
+Windows: a file another program made there meanwhile is never replaced, and the
+write is refused (`exists`). A replaced file keeps its permissions. A file
+system failure (disk full, a path too long) is `OutputRefusedError`, rule
+`write_failed`, and leaves the old file as it was. The hash is not kept
 in the file, which cannot hold its own hash: `read` returns it with the drawing,
 the editor keeps it for the file it has open, `save` returns the new one, and
 the CLI's `drawing update` uses the hash of the file as it read it.
@@ -153,8 +184,8 @@ line):
   starts with `SolidSeas`, a DXF whose first line is `999` and second starts with
   `SolidSeas` (`says_solidseas`; the PDF and DXF writers must write these).
   Anything else gets the next free name.
-- **`write_output(path, write, replaces=None)`** writes an export under the same
-  rules as `save`, at most `output_bytes`, and returns its hash;
+- **`write_output(path, write, replaces=None, opened=None)`** writes an export
+  under the same rules as `save`, at most `output_bytes`, and returns its hash;
   **`record_output(drawing, kind, name, sha256)`** records it in `outputs`,
   replacing the record of an earlier write of the same unreleased file and
   never a released one.

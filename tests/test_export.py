@@ -1134,6 +1134,68 @@ def test_write_export_never_follows_a_link(tmp_path):
     assert target.read_bytes() == b"theirs"
 
 
+def test_write_new_publishes_a_whole_file_and_never_replaces_one_made_meanwhile(tmp_path):
+    from solidseas.export import write_new
+
+    out = tmp_path / "x.stl"
+
+    def write(fh):
+        assert not out.exists()  # the content goes to a temporary name first
+        fh.write(b"mine")
+        out.write_bytes(b"theirs")  # another program takes the name meanwhile
+        return 4
+
+    with pytest.raises(OutputRefusedError) as exc:
+        write_new(out, write)
+    assert exc.value.detail["rule"] == "exists" and out.read_bytes() == b"theirs"
+    assert os.listdir(tmp_path) == ["x.stl"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows publishes with a rename that never replaces")
+def test_write_new_without_hard_links_claims_the_name_first(tmp_path, monkeypatch):
+    from solidseas.export import write_new
+
+    def no_links(src, dst, **kw):
+        raise PermissionError(1, "Operation not permitted")  # FAT on a removable drive
+
+    monkeypatch.setattr(os, "link", no_links)
+    out = tmp_path / "x.stl"
+    assert write_new(out, lambda fh: fh.write(b"mine")) == (str(out), 4)
+    assert out.read_bytes() == b"mine" and os.listdir(tmp_path) == ["x.stl"]
+    with pytest.raises(OutputRefusedError) as exc:
+        write_new(out, lambda fh: fh.write(b"again"))
+    assert exc.value.detail["rule"] == "exists" and out.read_bytes() == b"mine"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_write_new_overwrite_keeps_the_mode_and_asks_check_just_before(tmp_path):
+    from solidseas.export import write_new
+
+    out = tmp_path / "x.stl"
+    out.write_bytes(b"old")
+    os.chmod(out, 0o640)
+    seen = []
+    write_new(
+        out, lambda fh: fh.write(b"new"), overwrite=True, check=lambda p: seen.append(open(p, "rb").read())
+    )
+    assert seen == [b"old"] and out.read_bytes() == b"new" and out.stat().st_mode & 0o777 == 0o640
+
+    def refuse(p):
+        raise OutputRefusedError("changed", detail={"rule": "changed"})
+
+    with pytest.raises(OutputRefusedError):
+        write_new(out, lambda fh: fh.write(b"newer"), overwrite=True, check=refuse)
+    assert out.read_bytes() == b"new" and os.listdir(tmp_path) == ["x.stl"]
+
+
+def test_write_new_turns_a_file_system_failure_into_its_own_error(tmp_path):
+    from solidseas.export import write_new
+
+    with pytest.raises(OutputRefusedError) as exc:
+        write_new(tmp_path / "missing" / "x.stl", lambda fh: fh.write(b"x"))
+    assert exc.value.detail["rule"] == "write_failed"
+
+
 def test_bad_options_are_refused(tmp_path):
     with open_document(fixture_path("o02_boxA.SLDPRT")) as doc:
         for bad in (

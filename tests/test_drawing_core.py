@@ -195,6 +195,63 @@ def test_a_bad_compact_sheet_is_refused(bad):
         D.from_compact(bad)
 
 
+def _compact_with(change):
+    """The sample sheet's compact form with ``change(v)`` applied to the list of the
+    sheet's values (name, width, height, scale, views, geometry, annotations, painted)."""
+    data = json.loads(json.dumps(D.to_compact(sample_sheet())))
+    change(data["sheet"]["v"])
+    return data
+
+
+def _first(items, tag):
+    return next(i for i in items if i["k"] == tag)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda v: _first(v[5], "seg")["v"].__setitem__(0, "x"),  # a point that is text
+        lambda v: _first(v[5], "seg")["v"].__setitem__(0, [1, 2, 3]),  # a point of three numbers
+        lambda v: _first(v[5], "seg")["v"].__setitem__(2, 7),  # a style that is a number
+        lambda v: _first(v[5], "seg")["v"].__setitem__(2, "dotted"),  # a style no standard has
+        lambda v: _first(v[5], "seg")["v"].__setitem__(
+            3, {"k": "dt", "v": ["1", "", "", "", "", False, []]}
+        ),  # an item of another class where its Src belongs
+        lambda v: v[5].append(_first(v[6], "dim")),  # an annotation among the geometry
+        lambda v: v[7].append(_first(v[5], "seg")),  # geometry in the painted layer
+        lambda v: _first(v[5], "ell")["v"].__setitem__(4, 13.0),  # an ellipse arc of over two turns
+        lambda v: _first(v[5], "ell")["v"].__setitem__(2, 1.5),  # a ratio over one
+        lambda v: _first(v[5], "arc")["v"].__setitem__(1, True),  # a radius that is true
+        lambda v: _first(v[5], "spl")["v"].__setitem__(0, 33),  # a degree past the tessellator's
+        lambda v: _first(v[5], "spl")["v"].__setitem__(1, [1, 0, 0, 0, 0.5, 1, 1, 1, 1]),  # knots down
+        lambda v: _first(v[6], "dim")["v"].__setitem__(6, "100"),  # text where its DimText belongs
+        lambda v: _first(v[6], "dim")["v"].__setitem__(10, 2.5),  # a precision that is not whole
+        lambda v: _first(v[6], "tb")["v"].__setitem__(3, [["title", 3]]),  # a title field that is a number
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(
+            0, [["Q", 0, 0]]
+        ),  # a path operation no painter draws
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(0, [["L", 0, 0]]),  # a path not starting with M
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(0, [["M", 0]]),  # a move with one number
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(3, "nowhere"),  # a layer that is not one
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(5, 9),  # a line cap PDF has not
+        lambda v: _first(v[7], "text")["v"].__setitem__(6, "middle"),  # an anchor that is not one
+        lambda v: _first(v[7], "text")["v"].__setitem__(3, ["a"]),  # text that is a list
+        lambda v: _first(v[7], "stroke")["v"].__setitem__(1, 10**400),  # a width no float holds
+    ],
+)
+def test_every_field_of_a_compact_sheet_is_checked(change):
+    with pytest.raises(InvalidArgumentError):
+        D.from_compact(_compact_with(change))
+
+
+def test_an_ellipse_arc_of_two_turns_is_still_read():
+    def two_turns(v):
+        _first(v[5], "ell")["v"][3:5] = [0.0, 4.0 * math.pi]
+
+    sheet = D.from_compact(_compact_with(two_turns))
+    assert next(g for g in sheet.geometry if isinstance(g, D.EllipseArc)).t1 == pytest.approx(4.0 * math.pi)
+
+
 def test_a_deeply_nested_compact_sheet_is_refused():
     deep: list = []
     for _ in range(40):

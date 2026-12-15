@@ -24,10 +24,13 @@ from __future__ import annotations
 
 import base64
 import math
+import typing
 from dataclasses import dataclass, fields, is_dataclass
+from types import UnionType
 from typing import Any
 
 from ..errors import InvalidArgumentError
+from .standards import LINE_STYLES
 
 Point = tuple[float, float]
 
@@ -539,6 +542,124 @@ def sheets_of(sheet: Any) -> tuple[Sheet, ...]:
     return (sheet, *(s for s in sheet.continuation if isinstance(s, Sheet)))
 
 
+# --------------------------------------------------------------------------- what a read sheet may hold
+
+# A compact sheet comes from a file, so each item's fields are checked against what the
+# dataclass declares before it is built: finite numbers, points as two numbers, text as
+# text, tuples of the item class each list holds, and the values a word may take. The
+# writers and checks then never meet a string where a point belongs.
+MAX_DEGREE = 32  # as the tessellator's NURBS (tessellate.nurbs.MAX_DEGREE)
+MAX_COUNT = 1 << 31
+MAX_ELLIPSE_SPAN = 4.0 * math.pi  # two turns: past that nothing new is drawn
+ANCHORS = ("left", "centre", "right")
+PROJECTIONS = ("first", "third")
+_PATH_ARITY = {"M": 2, "L": 2, "C": 6, "Z": 0}
+# A sheet's lists of items of any class, and the classes each may hold.
+_HOLDS: dict[str, tuple[type, ...]] = {"geometry": GEOMETRY, "annotations": ANNOTATIONS, "painted": PAINTED}
+# The words a field may hold.
+_WORDS: dict[tuple[type, str], tuple[str, ...]] = {
+    **{(cls, "style"): LINE_STYLES for cls in GEOMETRY},
+    **{(cls, "layer"): LAYERS for cls in PAINTED},
+    (TextRun, "anchor"): ANCHORS,
+    (ProjectionSymbol, "angle"): PROJECTIONS,
+}
+# The range of a number field, inclusive.
+_RANGE: dict[str, tuple[float, float]] = {
+    "cap": (0, 2),
+    "join": (0, 2),
+    "grey": (0.0, 1.0),
+    "degree": (1, MAX_DEGREE),
+    "ratio": (0.0, 1.0),
+}
+_HINTS: dict[type, dict[str, Any]] = {}
+
+
+def _hints(cls: type) -> dict[str, Any]:
+    hints = _HINTS.get(cls)
+    if hints is None:
+        hints = _HINTS[cls] = typing.get_type_hints(cls)
+    return hints
+
+
+def _number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def _fits(value: Any, hint: Any) -> bool:
+    """Whether ``value``, decoded, is of the kind the type ``hint`` declares."""
+    if hint is Any:
+        return True
+    if hint is type(None):
+        return value is None
+    if hint is float:
+        return _number(value)
+    if hint is int:
+        return isinstance(value, int) and not isinstance(value, bool) and abs(value) < MAX_COUNT
+    if hint in (str, bool, bytes):
+        return type(value) is hint
+    if hint is tuple:  # a path operation, checked by _path
+        return isinstance(value, tuple)
+    if isinstance(hint, type) and is_dataclass(hint):
+        return type(value) is hint
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin in (typing.Union, UnionType):
+        return any(_fits(value, a) for a in args)
+    if origin is tuple:
+        if not isinstance(value, tuple):
+            return False
+        if len(args) == 2 and args[1] is Ellipsis:
+            return all(_fits(v, args[0]) for v in value)
+        return len(value) == len(args) and all(_fits(v, a) for v, a in zip(value, args, strict=True))
+    return False
+
+
+def _path(ops: tuple) -> bool:
+    """Whether ``ops`` are path operations the painters draw: ``M`` and ``L`` with two
+    numbers, ``C`` with six, ``Z`` with none, starting with ``M``."""
+    for i, op in enumerate(ops):
+        if not isinstance(op, tuple) or not op or op[0] not in _PATH_ARITY:
+            return False
+        if i == 0 and op[0] != "M":
+            return False
+        if len(op) != 1 + _PATH_ARITY[op[0]] or not all(_number(v) for v in op[1:]):
+            return False
+    return True
+
+
+def _check(cls: type, tag: str, kwargs: dict[str, Any]) -> None:
+    """Refuse an item whose fields are not what ``cls`` declares (see above)."""
+    hints = _hints(cls)
+    for name, value in kwargs.items():
+        holds = _HOLDS.get(name) if cls is Sheet else None
+        if holds is not None:
+            ok = isinstance(value, tuple) and all(type(v) in holds for v in value)
+        else:
+            ok = _fits(value, hints[name])
+        if ok and name == "path":
+            ok = _path(value)
+        words = _WORDS.get((cls, name))
+        if ok and words is not None:
+            ok = value in words
+        bounds = _RANGE.get(name)
+        if ok and bounds is not None:
+            ok = bounds[0] <= value <= bounds[1]
+        if not ok:
+            raise _bad(f"a {tag} item's {name} is not what a sheet holds there")
+    if cls is EllipseArc and abs(kwargs.get("t1", 2.0 * math.pi) - kwargs.get("t0", 0.0)) > MAX_ELLIPSE_SPAN:
+        raise _bad("an ell item turns more than twice")
+    if cls is Spline:
+        knots = kwargs["knots"]
+        if any(b < a for a, b in zip(knots, knots[1:], strict=False)):
+            raise _bad("a spl item's knots go down")
+        if kwargs.get("weights") is not None and not all(w > 0 for w in kwargs["weights"]):
+            raise _bad("a spl item's weights must be positive")
+
+
 # --------------------------------------------------------------------------- the compact form
 
 _TAGS: dict[type, str] = {
@@ -650,7 +771,12 @@ def _dec(value: Any, length: bool, depth: int) -> Any:
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, int):
-        return value / 1000.0 if length else value
+        if not length:
+            return value
+        try:
+            return value / 1000.0
+        except OverflowError:
+            raise _bad("a sheet length is too large") from None
     if isinstance(value, float):
         if not math.isfinite(value) or length:
             raise _bad("a sheet length must be a whole number of micrometres")
@@ -671,6 +797,7 @@ def _decode(item: dict, depth: int) -> Any:
         f.name: _dec(v, f.name not in _NOT_LENGTH and f.name not in _COUNTS, depth)
         for f, v in zip(names, values, strict=True)
     }
+    _check(cls, item["k"], kwargs)
     try:
         return cls(**kwargs)
     except (TypeError, ValueError) as exc:
@@ -678,10 +805,26 @@ def _decode(item: dict, depth: int) -> Any:
 
 
 def from_compact(data: Any) -> Sheet:
-    """A sheet from its compact member; InvalidArgumentError for anything else."""
+    """A sheet from its compact member; InvalidArgumentError for anything else. Every
+    item's fields are checked against what its class declares (:func:`_check`), so a
+    sheet read from a file holds only what the writers and checks are made for."""
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("sheet"), dict):
         raise _bad("not a compact sheet")
-    sheet = _dec(data["sheet"], True, 0)
+    try:
+        sheet = _dec(data["sheet"], True, 0)
+    except InvalidArgumentError:
+        raise
+    except (
+        TypeError,
+        ValueError,
+        AttributeError,
+        IndexError,
+        KeyError,
+        OverflowError,
+        RecursionError,
+    ) as exc:
+        # what the checks above do not foresee is still the file's fault, said as such
+        raise _bad(f"the sheet holds a value it cannot ({type(exc).__name__})") from None
     if not isinstance(sheet, Sheet):
         raise _bad("not a compact sheet")
     more = sheet.continuation

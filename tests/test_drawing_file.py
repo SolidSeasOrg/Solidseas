@@ -597,6 +597,102 @@ def test_hostile_values_anywhere_never_raise_an_unexpected_exception():
             pass
 
 
+def _sheet_paths(value, at=()):
+    """Every path into a compact sheet's JSON, its own root left out."""
+    if at:
+        yield at
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _sheet_paths(v, (*at, k))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from _sheet_paths(v, (*at, i))
+
+
+def _sheet_items(value, out):
+    if isinstance(value, dict):
+        if set(value) == {"k", "v"}:
+            out.append(value)
+        for v in value.values():
+            _sheet_items(v, out)
+    elif isinstance(value, list):
+        for v in value:
+            _sheet_items(v, out)
+    return out
+
+
+def _changed_value(rng, old, items):
+    """A value for ``old``: of the same kind but another value most of the time (which
+    passes the kind checks and tries the writers), else anything, an item of another
+    class included."""
+    if rng.random() < 0.6:
+        if isinstance(old, bool):
+            return not old
+        if isinstance(old, int):
+            return rng.choice([0, -1, 3, -old, old * 7, 10**12, -(10**12)])
+        if isinstance(old, float):
+            return rng.choice([0.0, -old, old * 1e6, 1e-9, 1e300, -1e300, 0.5])
+        if isinstance(old, str):
+            return rng.choice(["", " ", "⌀", "Ø", "x" * 300, "\x00", old * 3])
+        if isinstance(old, list):
+            return rng.choice([[], old[:1], old + old, old[::-1]]) if old else []
+    pool = [
+        "x", "", "visible", 0, -1, 7, 10**9, 10**30, 0.5, 1e300, None, True,
+        [], [0], [0, 0], [0, 0, 0], ["M", 0, 0], [[0, 0]], {}, {"b64": "AA=="},
+        {"k": "seg", "v": []}, rng.choice(items),
+    ]  # fmt: skip
+    return json.loads(json.dumps(rng.choice(pool)))
+
+
+@pytest.fixture(scope="module")
+def saved_drawings():
+    """A real drawing of a fixture part with its laid-out sheet, as saved, and the same
+    drawing holding the sample sheet (every geometry primitive, a spline and a logo)."""
+    from drawing_support import fixture
+    from solidseas.drawing.pipeline import make_drawing
+
+    made = make_drawing(fixture("o11_curved.x_b"))
+    return [json.loads(doc.dumps(made)), json.loads(doc.dumps(replace(made, sheet=sample_sheet())))]
+
+
+def test_a_changed_sheet_loads_and_writes_or_is_refused_and_nothing_else(saved_drawings):
+    from solidseas.drawing import checks, svg
+    from solidseas.drawing.dxf import dxf_bytes
+    from solidseas.drawing.pdf import to_pdf
+
+    for base in saved_drawings:
+        assert isinstance(doc.loads(as_bytes(base))[0].sheet, D.Sheet)
+    rng = random.Random(5150)
+    outcomes = {"written": 0, "sheet left out": 0, "refused": 0}
+    for _ in range(300):
+        obj = json.loads(json.dumps(rng.choice(saved_drawings)))
+        sheet = obj["sheet"]
+        items = _sheet_items(sheet, [])
+        for _k in range(rng.choice((1, 1, 2, 3))):
+            path = rng.choice(list(_sheet_paths(sheet)))
+            parent = sheet
+            for p in path[:-1]:
+                parent = parent[p]
+            parent[path[-1]] = _changed_value(rng, parent[path[-1]], items)
+        try:
+            d, _problems = doc.loads(as_bytes(obj))
+        except (InvalidArgumentError, SldLimitError):
+            outcomes["refused"] += 1
+            continue
+        if not isinstance(d.sheet, D.Sheet):
+            outcomes["sheet left out"] += 1
+            with pytest.raises(InvalidArgumentError):
+                to_pdf(d)
+            continue
+        outcomes["written"] += 1
+        for write in (to_pdf, dxf_bytes, lambda d: svg.to_svgs(d.sheet), checks.run_checks):
+            try:
+                write(d)
+            except (InvalidArgumentError, SldLimitError):
+                pass  # a writer's own refusal, said plainly: text outside WinAnsi, a bound
+    assert outcomes["written"] > 30 and outcomes["sheet left out"] > 30, outcomes
+
+
 def test_dumps_refuses_what_it_cannot_write():
     with pytest.raises(InvalidArgumentError):
         doc.dumps("not a drawing")

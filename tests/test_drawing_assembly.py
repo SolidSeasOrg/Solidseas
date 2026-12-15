@@ -274,6 +274,22 @@ def test_an_assembly_drawing_has_views_a_parts_list_and_balloons():
     assert any(c.code == "ASM.balloons" and c.item == "balloon-2" for c in d.checks)
 
 
+def test_the_title_block_names_the_assembly_not_a_part_it_holds():
+    # o16's own PartNo is ORACLE-ASM-016; o06, one of its parts, has ORACLE-PN-123, and
+    # o02 and o07 none, so a title field read from a nested part would show one of those.
+    d = drawn().drawing
+    (block,) = annotations(d, D.TitleBlock)
+    fields = dict(block.fields)
+    assert fields["part_number"] == "ORACLE-ASM-016"
+    assert fields["model"].startswith("ORACLE-ASM-016 "), fields["model"]
+    assert fields["number"] == fields["title"] == "O16_ASM_FEATURES"
+    assert d.model["part_number"] == "ORACLE-ASM-016" and d.model["name"] == O16
+    sources = {key: f.source for key, f in d.title}
+    assert [sources[k] for k in ("part_number", "number", "model")] == ["part"] * 3
+    shown = " ".join(fields[k] for k in ("part_number", "number", "title", "model"))
+    assert not any(other in shown for other in ("ORACLE-PN-123", "O02_BOXA", "O06_BOXA", "O07_BOXB"))
+
+
 def test_dwg_no_is_left_out_only_when_it_repeats_the_part_numbers():
     from solidseas.drawing.layout import partslist as PL
 

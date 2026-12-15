@@ -99,6 +99,133 @@ def test_save_checks_its_arguments(tmp_path, call):
     assert list(tmp_path.iterdir()) == []
 
 
+# --------------------------------------------------------------------------- the temporary name (12.6)
+
+
+def test_a_new_file_is_written_under_a_temporary_name_until_it_is_whole(tmp_path):
+    target = tmp_path / "1234-001 A PRELIMINARY.pdf"
+    seen = []
+
+    def write(fh):
+        fh.write(PDF[:10])
+        seen.append((target.exists(), [p.name for p in tmp_path.iterdir()]))
+        fh.write(PDF[10:])
+
+    saved = doc.write_output(target, write)
+    assert target.read_bytes() == PDF and saved.sha256 == sha(PDF)
+    ((there, names),) = seen
+    assert not there and len(names) == 1
+    assert names[0].startswith(".1234-001 A PRELIMINARY.pdf.") and names[0].endswith(".part")
+    assert [p.name for p in tmp_path.iterdir()] == [target.name]
+
+
+def test_a_write_stopped_part_way_leaves_nothing_under_the_name(tmp_path):
+    target = tmp_path / "1234-001 A.pdf"
+
+    def stopped(fh):
+        fh.write(PDF[:10])
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        doc.write_output(target, stopped)
+    assert list(tmp_path.iterdir()) == []
+    # and the released name is still free for a whole file
+    assert doc.write_output(target, lambda fh: fh.write(PDF)).size == len(PDF)
+
+
+def test_a_file_another_program_makes_meanwhile_is_never_replaced(tmp_path):
+    target = tmp_path / "1234-001 A.pdf"
+
+    def write(fh):
+        fh.write(PDF)
+        target.write_bytes(b"theirs")  # another program takes the name while the export is made
+
+    with pytest.raises(OutputRefusedError) as info:
+        doc.write_output(target, write)
+    assert info.value.detail["rule"] == "exists"
+    assert target.read_bytes() == b"theirs" and [p.name for p in tmp_path.iterdir()] == [target.name]
+
+
+def test_a_save_by_another_program_meanwhile_is_kept(tmp_path):
+    target = tmp_path / "1234-001 A PRELIMINARY.pdf"
+    target.write_bytes(PDF)
+
+    def write(fh):
+        fh.write(PDF + b"% newer\n")
+        target.write_bytes(b"saved by hand meanwhile")  # after the first hash, before the rename
+
+    with pytest.raises(OutputRefusedError) as info:
+        doc.write_output(target, write, replaces=sha(PDF))
+    assert info.value.detail["rule"] == "changed"
+    assert target.read_bytes() == b"saved by hand meanwhile"
+    assert [p.name for p in tmp_path.iterdir()] == [target.name]
+
+
+def test_a_drawing_saved_over_meanwhile_is_kept(tmp_path, monkeypatch):
+    target = tmp_path / "1234-001.ssdrw"
+    first = doc.save(hand_drawing(), target, now=NOW)
+    write = doc._Hashing.write
+
+    def slow_write(self, data):
+        target.write_bytes(b"theirs")  # another program saves while the new file is written
+        return write(self, data)
+
+    monkeypatch.setattr(doc._Hashing, "write", slow_write)
+    with pytest.raises(OutputRefusedError) as info:
+        doc.save(hand_drawing(notes=()), target, replaces=first.sha256, now=NOW)
+    assert info.value.detail["rule"] == "changed" and target.read_bytes() == b"theirs"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_a_replaced_file_keeps_its_permissions(tmp_path):
+    target = tmp_path / "1234-001.ssdrw"
+    first = doc.save(hand_drawing(), target, now=NOW)
+    os.chmod(target, 0o600)
+    doc.save(hand_drawing(notes=()), target, replaces=first.sha256, now=NOW)
+    assert target.stat().st_mode & 0o777 == 0o600 and doc.load(target).notes == ()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a path this long is past MAX_PATH there")
+def test_a_long_name_gets_a_short_enough_temporary_name(tmp_path):
+    target = tmp_path / ("x" * (252 - len(doc.EXTENSION)) + doc.EXTENSION)
+    assert len(target.name) == 252
+    first = doc.save(hand_drawing(), target, now=NOW)
+    assert first.path == str(target) and [p.name for p in tmp_path.iterdir()] == [target.name]
+    doc.save(hand_drawing(notes=()), target, replaces=first.sha256, now=NOW)
+    assert doc.load(target).notes == () and [p.name for p in tmp_path.iterdir()] == [target.name]
+
+
+def test_a_failed_write_is_the_modules_own_error(tmp_path):
+    import errno
+
+    def full(fh):
+        fh.write(PDF[:5])
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with pytest.raises(OutputRefusedError) as info:
+        doc.write_output(tmp_path / "x.pdf", full)
+    assert info.value.detail["rule"] == "write_failed" and "No space left" in str(info.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_save_and_write_output_check_the_folder_themselves(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("this system makes no symbolic links here")
+    for call in (
+        lambda: doc.save(hand_drawing(), link / "1234-001.ssdrw", now=NOW),
+        lambda: doc.write_output(link / "x.pdf", lambda fh: fh.write(PDF)),
+    ):
+        with pytest.raises(OutputRefusedError) as info:
+            call()
+        assert info.value.detail["rule"] == "output_folder" and doc.FOLDER_LINKED in str(info.value)
+    assert list(real.iterdir()) == []
+
+
 def test_read_takes_only_a_plain_file(tmp_path):
     with pytest.raises(InvalidArgumentError) as info:
         doc.read(tmp_path)

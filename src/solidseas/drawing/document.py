@@ -28,11 +28,13 @@ reads these too.
 
 **Saving (12.6).** :func:`save` writes exactly the path it is given and never picks
 a name. A path that exists is refused unless ``replaces`` is given and equals the
-file's current SHA-256; a link, a device, a stream or anything but a plain file is
-refused; the file is written through a temporary name and a rename. The decisions
-around it are helpers: :func:`save_target` and :func:`export_target` apply the
-``replace_own_files`` rule of the drawing's settings and return the path to write
-and what it may replace, :func:`export_name` and :func:`drawing_file_name` name
+file's current SHA-256, checked again just before the file is renamed into place; a
+link, a device, a stream, anything but a plain file and a folder
+:func:`folder_problem` refuses are refused; the file is written through a temporary
+name and a rename, so a stopped write never leaves a cut-off file under its name.
+The decisions around it are helpers: :func:`save_target` and :func:`export_target`
+apply the ``replace_own_files`` rule of the drawing's settings and return the path to
+write and what it may replace, :func:`export_name` and :func:`drawing_file_name` name
 files by the settings' pattern through the rules of the viewer's ``safe_stem``,
 :func:`next_free_name` gives `` (2)``, `` (3)`` and on, :func:`write_output` writes
 an export under the same rules, :func:`record_output` records it, and
@@ -1866,14 +1868,22 @@ def _write(
     limit: int,
     limits: DrawingLimits,
     bound: str,
+    opened: str | os.PathLike | None = None,
 ) -> Saved:
-    """Write ``target`` through a temporary name and a rename: created new when nothing is
-    there; over a file only when ``replaces`` equals its SHA-256. Never through a link,
-    never over a device or anything but a plain file."""
+    """Write ``target`` through a temporary name and a rename
+    (:func:`solidseas.export.write_new`): created new when nothing is there, and never
+    over a file another program made there meanwhile; over a file only when
+    ``replaces`` equals its SHA-256, checked before the content is made and again just
+    before the rename. Never through a link, never over a device or anything but a
+    plain file, never in a folder :func:`folder_problem` refuses (``opened`` as there)."""
     from ..export import write_new
 
     if replaces is not None and (not isinstance(replaces, str) or not _HEX64.fullmatch(replaces)):
         raise InvalidArgumentError("replaces must be a SHA-256", detail={"parameter": "replaces"})
+    folder = os.path.dirname(target)
+    problem = folder_problem(folder, opened)
+    if problem is not None:
+        raise OutputRefusedError(f"{problem}: {folder}", detail={"rule": "output_folder"})
     try:
         st = os.lstat(target)
     except FileNotFoundError:
@@ -1895,12 +1905,7 @@ def _write(
                 f"{os.path.basename(target)} is already there; SolidSeas replaces only a file it may replace",
                 detail={"rule": "exists"},
             )
-        current = file_sha256(target, limit)
-        if current != replaces:
-            raise OutputRefusedError(
-                f"{os.path.basename(target)} changed since SolidSeas last read or wrote it, so it stays",
-                detail={"rule": "changed"},
-            )
+        _still(target, replaces, limit)
         overwrite = True
     box: dict[str, _Hashing] = {}
 
@@ -1910,8 +1915,18 @@ def _write(
         produce(w)
         return w.size
 
-    path, size = write_new(target, write, overwrite=overwrite)
+    path, size = write_new(target, write, overwrite=overwrite, check=lambda p: _still(p, replaces, limit))
     return Saved(path, box["w"].h.hexdigest(), size)
+
+
+def _still(target: str, replaces: str | None, limit: int) -> None:
+    """Refuse (rule ``changed``) unless the plain file at ``target`` has the SHA-256
+    ``replaces``: another program may have saved over it since it was read."""
+    if replaces is None or file_sha256(target, limit) != replaces:
+        raise OutputRefusedError(
+            f"{os.path.basename(target)} changed since SolidSeas last read or wrote it, so it stays",
+            detail={"rule": "changed"},
+        )
 
 
 def save(
@@ -1921,13 +1936,19 @@ def save(
     replaces: str | None = None,
     limits: DrawingLimits = DEFAULT_LIMITS,
     now: str | None = None,
+    opened: str | os.PathLike | None = None,
 ) -> Saved:
     """Write ``drawing`` to exactly ``path`` (a ``.ssdrw``), never picking a name (12.6). A
     path that exists is refused (``OutputRefusedError``, rule ``exists``) unless
-    ``replaces`` is given and equals the SHA-256 of the file there now (else rule
-    ``changed``); a link (``link``), a device, a stream or anything but a plain file
-    (``not_a_file``) is refused either way. The file is written through a temporary
-    name and a rename. Returns what was written, with the drawing as saved."""
+    ``replaces`` is given and equals the SHA-256 of the file there now, both before the
+    file is made and just before it is renamed into place (else rule ``changed``); a
+    link (``link``), a device, a stream or anything but a plain file (``not_a_file``) is
+    refused either way, and so is a folder :func:`folder_problem` refuses
+    (``output_folder``; ``opened`` is the folder the viewer has open, as there). The file
+    is written through a temporary name and a rename, and a replaced file keeps its
+    permissions. A failed write raises ``OutputRefusedError`` (rule ``write_failed``)
+    and leaves nothing under the name. Returns what was written, with the drawing as
+    saved."""
     if not isinstance(drawing, types.Drawing):
         raise InvalidArgumentError("drawing must be a Drawing", detail={"parameter": "drawing"})
     target = os.path.abspath(os.fspath(path))
@@ -1945,6 +1966,7 @@ def save(
         limit=limits.drawing_bytes,
         limits=limits,
         bound="drawing_bytes",
+        opened=opened,
     )
     return replace(saved, drawing=doc)
 
@@ -2208,15 +2230,24 @@ def write_output(
     *,
     replaces: str | None = None,
     limits: DrawingLimits = DEFAULT_LIMITS,
+    opened: str | os.PathLike | None = None,
 ) -> Saved:
-    """Write an export with ``write(fh)`` under Save's rules: created new, or over the file
-    there only when ``replaces`` equals its hash; through a temporary name and a rename;
-    at most ``output_bytes``. Returns the path, hash and size, for :func:`record_output`."""
+    """Write an export with ``write(fh)`` under Save's rules (:func:`save`): created new,
+    or over the file there only when ``replaces`` equals its hash, before and after the
+    export is made; in a folder :func:`folder_problem` accepts; through a temporary name
+    and a rename; at most ``output_bytes``. Returns the path, hash and size, for
+    :func:`record_output`."""
     target = os.path.abspath(os.fspath(path))
     if os.path.splitext(target)[1].lower() not in EXPORT_EXTENSIONS.values():
         raise InvalidArgumentError("an export is a .pdf or .dxf file", detail={"parameter": "path"})
     return _write(
-        target, write, replaces=replaces, limit=limits.output_bytes, limits=limits, bound="output_bytes"
+        target,
+        write,
+        replaces=replaces,
+        limit=limits.output_bytes,
+        limits=limits,
+        bound="output_bytes",
+        opened=opened,
     )
 
 

@@ -390,6 +390,11 @@ RULE_MESSAGES: dict[tuple[str, str], str] = {
         "cad_bridge",
     ): "This needs the CAD Bridge, with SOLIDWORKS on Windows, and it is not available here.",
     ("busy", "open_in_solidworks"): "The file is open in SOLIDWORKS. Close it there and try again.",
+    # writing an output file (export.write_new)
+    (
+        "output_refused",
+        "write_failed",
+    ): "The output file could not be written; nothing was left under its name.",
 }
 
 

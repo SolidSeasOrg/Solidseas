@@ -334,14 +334,16 @@ def write_drawing(
         if data is None:
             continue
         target = document.export_target(drawing, folder, kind)
-        saved = document.write_output(target.path, lambda fh, d=data: fh.write(d), replaces=target.replaces)
+        saved = document.write_output(
+            target.path, lambda fh, d=data: fh.write(d), replaces=target.replaces, opened=opened
+        )
         drawing = document.record_output(drawing, kind, os.path.basename(saved.path), saved.sha256)
         files.append(saved.path)
         if target.renamed:
             words.append(target.words)
     target = document.save_target(drawing, os.path.join(folder, document.drawing_file_name(drawing)))
     drawing = locate.with_model_path(drawing, part, target.path)
-    saved = document.save(drawing, target.path, replaces=target.replaces)
+    saved = document.save(drawing, target.path, replaces=target.replaces, opened=opened)
     if target.renamed:
         words.insert(0, target.words)
     return Written(saved.path, (*files, saved.path), tuple(words), saved.drawing)
