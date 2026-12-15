@@ -158,6 +158,9 @@ def _made(s: dict) -> None:
 def read_part(fx: Fixture, s: dict) -> dict:
     """``s``, a part's design slots and the slots derived from them alone, with its identity
     and free slots read from fixture ``fx`` (step 2) and the slots derived from those (step 3)."""
+    from .design import no_import
+
+    no_import(s)  # 15.7.6: a designed part's import slots
     # 2. identity and free slots, section by section
     _merge(s, T.read_identity(fx))
     _merge(s, E.read_identity(fx))

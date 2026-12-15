@@ -22,8 +22,17 @@ RUN = 32  # bytes: the longest run the output may share with a SOLIDWORKS-made f
 # Names the generator's source must not contain: fixtures, the research code, the readers.
 FORBIDDEN_IN_GENERATOR = (
     "fixtures", "swnative", "research", "read_document", "open_container", "formats.solidworks",
-    "o01_", "o02_", ".SLDPRT", "SEED", "seed",
+    "SEED", "seed",
 )
+# A fixture's name, or a file name or glob with a SOLIDWORKS extension: a word or wildcard
+# character right before the extension.
+FIXTURE_NAME = re.compile(r"\bo\d\d_|[\w*?\]-]\.SLD(?:PRT|ASM|DRW)\b")
+EXTENSION = re.compile(r"\bSLD(?:PRT|ASM|DRW)\b")  # with its dot or without, as a word
+# The extension alone, as a string, is a constant the specification gives in these sections
+# (15.7.4: the document's file name in an import's mark record). It may appear only so, and
+# only on a line that cites one of them.
+EXTENSION_ALONE = re.compile(r"""(["'])\.SLD(?:PRT|ASM|DRW)\1""")
+EXTENSION_SECTIONS = ("15.7.4",)
 # Names no shipped nativewrite module may contain.
 FORBIDDEN_IN_PACKAGE = ("swnative", "tests/fixtures", "research/")
 
@@ -46,6 +55,27 @@ def test_the_generator_source_names_no_fixture_research_or_reader():
         code = re.sub(r"#[^\n]*", "", p.read_text(encoding="utf-8"))
         for name in FORBIDDEN_IN_GENERATOR:
             assert name not in code, f"{p.relative_to(ROOT)} names {name!r}"
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            bare = re.sub(r"#.*", "", line)
+            where = f"{p.relative_to(ROOT)}:{n}"
+            assert not FIXTURE_NAME.search(bare), f"{where} names a fixture or a SOLIDWORKS file"
+            if EXTENSION.search(bare):
+                assert len(EXTENSION.findall(bare)) == len(EXTENSION_ALONE.findall(bare)), (
+                    f"{where} has a SOLIDWORKS extension that is not a string of its own, with its dot")
+                assert any(f"# spec {s} " in line for s in EXTENSION_SECTIONS), (
+                    f"{where} has a SOLIDWORKS extension with no citation of {EXTENSION_SECTIONS}")
+
+
+def test_the_fixture_name_guard_catches_names_and_allows_the_specification_extension():
+    """The guard above: a fixture's name, a file name or a glob is caught; the extension alone
+    as a string is the constant section 15.7.4 gives."""
+    for caught in ('"o09_import_step"', "glob('*.SLDPRT')", '"part.SLDPRT"', '"o02_boxA.SLDPRT"'):
+        assert FIXTURE_NAME.search(caught), caught
+    allowed = """('put', 'cstr', (('=', '$doc.name+".SLDPRT"'),), '15.7.4 x.srl:69'),"""
+    assert not FIXTURE_NAME.search(allowed)
+    assert len(EXTENSION.findall(allowed)) == len(EXTENSION_ALONE.findall(allowed)) == 1
+    disguised = '"." + "SLDPRT"'
+    assert len(EXTENSION.findall(disguised)) == 1 and len(EXTENSION_ALONE.findall(disguised)) == 0
 
 
 @pytest.mark.skipif(not GENERATE.exists(), reason="the generator is not written yet")
@@ -242,6 +272,64 @@ def test_a_box_with_fillets_shares_no_long_run_with_a_solidworks_made_file():
     spec_constants = set(getattr(gen, "SPEC_CONSTANTS", ()))
     windows = _fixture_windows()
     for name, data in first.items():
+        assert len(other[name]) == len(data), f"{name} changed length with the values"
+        for i in range(0, max(0, len(data) - RUN + 1)):
+            w = data[i : i + RUN]
+            if w != other[name][i : i + RUN]:
+                continue
+            if w in windows and not any(w in c for c in spec_constants):
+                pytest.fail(f"{name} at {i} repeats {RUN} bytes of a SOLIDWORKS-made fixture: {w.hex()}")
+
+
+LOCALBODIES = "Config-0-FeatureBodies/LocalBodies"  # spec 15.7.3: it carries the design's transmit
+
+
+def _import_unlike_any_fixture(folder: Path, variant: int = 0):
+    """The SPEC_CONSTANTS shape of an imported body alone (README 15.0.7): a box of sizes no
+    fixture has, written as a STEP file of AP203 and read with SolidSeas' own reader, from a
+    file name, a time and five properties no fixture has, saved with the identity of
+    :func:`_unlike_any_fixture`; and the same shape with every value changed."""
+    import p21_writers
+    from solidseas.formats import open_any
+    from solidseas.nativewrite import ir
+    from solidseas.parasolid import model_parasolid
+
+    gen, _doc, ident = _unlike_any_fixture(variant)
+    size = ((37.3, 21.7, 13.9), (29.1, 44.6, 28.7))[variant]  # millimetres, as the STEP file has them
+    name = ("qx7blank.step", "rw4plate.step")[variant]
+    step = folder / name
+    f, _ids = p21_writers.part_file(
+        lambda f: [p21_writers.box_brep(f, size=size)], schema="CONFIG_CONTROL_DESIGN"  # AP203
+    )
+    step.write_bytes(f.bytes())
+    with open_any(str(step)) as d:
+        m = model_parasolid(d)
+    texts = (("QX-77-1903", "Asset", "MADE", "C7", "Q1"),
+             ("RW-48-2265", "Fixed", "BUY_", "D8", "R2"))[variant]
+    body = ir.ImportedBody(
+        id="i1", name="Imported1", file_name=name,
+        modified=("2031-02-14T08:21:43.125Z", "2033-09-27T16:58:06.875Z")[variant],
+        format="STEP", protocol="AP203", transmit=m.transmit_bytes(),
+        box_min=(0.0, 0.0, 0.0), box_max=tuple(x / 1000 for x in size), solids=1, sheets=0,
+        nomenclature=texts[0], part_number=texts[1], source=texts[2], revision=texts[3], definition=texts[4],
+    )
+    return gen, ir.Document(name="Bracket blank", features=[body]), ident
+
+
+@pytest.mark.skipif(not GENERATE.exists(), reason="the generator is not written yet")
+def test_an_imported_body_shares_no_long_run_with_a_solidworks_made_file(tmp_path):
+    """The same rule for an import's records (15.7), once the generator writes them.
+    ``LocalBodies`` carries the design's transmit and is left out (README 15.0.7)."""
+    gen, doc, ident = _import_unlike_any_fixture(tmp_path, 0)
+    _, doc2, ident2 = _import_unlike_any_fixture(tmp_path, 1)
+    first = _members(gen.write_part(doc, identity=ident))
+    other = _members(gen.write_part(doc2, identity=ident2))
+    assert LOCALBODIES in first
+    spec_constants = set(getattr(gen, "SPEC_CONSTANTS", ()))
+    windows = _fixture_windows()
+    for name, data in first.items():
+        if name == LOCALBODIES:
+            continue
         assert len(other[name]) == len(data), f"{name} changed length with the values"
         for i in range(0, max(0, len(data) - RUN + 1)):
             w = data[i : i + RUN]

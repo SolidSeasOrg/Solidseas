@@ -1,5 +1,5 @@
 # docProps/custom.xml with the property elements before the name dictionary (section
-# 15.7.6), as o09, o10 and o14 write it with five properties. Included by custom.srl as
+# 15.7.6), as o09 and o10 write an import's five properties. Included by custom.srl as
 # section 15.7.9 amends it. Every ${...} is XML-escaped by the generator (15.1.2).
 @section 15.7.6
 @text utf8 eol=crlf final=no

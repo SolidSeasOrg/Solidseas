@@ -521,6 +521,16 @@ def body_links(bodies: list[dict]) -> list[dict]:
 
 
 # ------------------------------------------------------------------ 15.6.3: the model box, sphere and planes
+def no_import(s: dict) -> dict:
+    """15.6.3 and 15.7.6: the slots section 15.7 adds, as a designed part has them: no import,
+    a body made and a box exactly when the part is solid, and no item imported."""
+    solid = s["model"]["solid"]
+    s["model"].update(imported=False, built=solid, box=solid)
+    for item in (*s["features"], *s["props"], *s["props_by_name"]):
+        item["imported"] = False
+    return s
+
+
 def _box_sphere(lo, hi):
     c = [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]
     r = math.sqrt((hi[0] - lo[0]) ** 2 + (hi[1] - lo[1]) ** 2 + (hi[2] - lo[2]) ** 2) / 2
@@ -735,6 +745,7 @@ def design_slots(doc: ir.Document, identity: dict) -> dict:
     # 15.6.9: the file custom properties
     s["props"] = props_of(doc, s["meta"]["utc_offset"])
     s["props_by_name"] = props_by_name(s["props"])
+    no_import(s)
 
     # 15.6.4: the slots derived from identity values
     d = s["doc"]

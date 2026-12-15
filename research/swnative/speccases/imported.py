@@ -24,10 +24,11 @@ import copy
 import re
 import struct
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 
 from solidseas.formats.solidworks.localbodies import iter_local_bodies
+from solidseas.nativewrite import ir
 
 from .. import listing as L
 from . import archive as A
@@ -425,3 +426,76 @@ def mass_cache(data: bytes) -> tuple[int, int]:
     end of ``moCThreadRefMgr_c``'s zero bytes to the class of ``moPrtExplViewManager_c``."""
     start = data.index(b"moCThreadRefMgr_c") + len(b"moCThreadRefMgr_c") + 23
     return start, data.index(b"moPrtExplViewManager_c") - 6
+
+
+# ------------------------------------------------------------------ the generator's case
+# What the generator writes for an imported body alone where SOLIDWORKS' values are the
+# session's: the stamps of 15.6.6 and the free counters of 15.7.6.
+STAMPS = (115, 103)  # 15.6.6: doc.stamp and doc.stamp2 of an imported body alone
+MARKS, MAP_COUNTER = 6, 5071  # 15.7.6: counter_marks and map_counter
+BODY_REGEN = 1151  # 15.6.4: the first body's regen
+
+
+def fixture_import() -> ir.Document:
+    """o09's design as the IR gives it: its body and the file it read, that file's name alone
+    (``docs/CLEANROOM.md`` section 5, 15.7.6), time, format, protocol and product data, and
+    the body's box. The document's name is o09's file stem, as 15.6.6 gives it."""
+    s = _slots("o09")
+    ticks = s["import"]["time"]
+    assert ticks % 10 == 0, "the file's time is kept to the microsecond"
+    modified = datetime(1601, 1, 1, tzinfo=UTC) + timedelta(microseconds=ticks // 10)
+    props = dict(STEP_PROPERTIES)
+    body = ir.ImportedBody(
+        id="i1",
+        name="Imported1",
+        file_name=SOURCE,
+        modified=modified.isoformat().replace("+00:00", "Z"),
+        format=s["import"]["format"],
+        protocol=s["import"]["protocol"],
+        transmit=transmit("o09"),
+        box_min=BOX[0],
+        box_max=BOX[1],
+        solids=1,
+        sheets=0,
+        nomenclature=props["Nomenclature"],
+        part_number=props["Part Number"],
+        source=props["Source"],
+        revision=props["Revision"],
+        definition=props["Definition"],
+    )
+    return ir.Document(s["meta"]["file_stem"], [body])
+
+
+def generator_slots(ident: D.Identity) -> dict:
+    """o09's slot dict with the identity and free slots the generator writes for ``ident``
+    (15.6.6, 15.7.6) in place of the session's, and ``import.path`` the file's name alone
+    (15.7.6), with the slots derived from them derived again."""
+    s = slots("o09")
+    g = D.generator_identity(ir.Document(s["meta"]["file_stem"]), ident)
+    for path in D.IDENTITY:
+        D._put(s, path, copy.deepcopy(D._get(g, path)))
+    unix, ft = g["doc"]["unix"], g["cmgr"]["created"]
+    s["doc"]["stamp"], s["doc"]["stamp2"] = STAMPS
+    s["fixed"]["id_base"] = s["doc"]["stamp"] - 11 - len(s["features"])
+    for f in s["features"]:
+        f.update(
+            created=unix,
+            modified=unix,
+            time=ft,
+            cache_memo=0.0,
+            counter_marks=MARKS,
+            map_counter=MAP_COUNTER,
+            folders={k: {"time": ft} for k in f["folders"]},
+        )
+    for k, b in enumerate(s["bodies"]):
+        b.update(regen=BODY_REGEN + 2 * k, time=ft)
+    s["live_bodies"] = [b for b in s["bodies"] if b["live"]]
+    for x in s["builds"]:
+        x["time"] = ft
+    s["import"]["path"] = SOURCE
+    doc = s["doc"]
+    doc["iso"] = datetime.fromtimestamp(unix, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    doc["filetime"] = ft
+    F._merge(s["meta"], T.date_texts(unix, s["meta"]["created_iso"], s["meta"]["utc_offset"]))
+    E.derive(s["exch"])
+    return s

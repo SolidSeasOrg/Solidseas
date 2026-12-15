@@ -26,6 +26,7 @@ from swnative import features as F
 from swnative import speccases as S
 from swnative.speccases import design as D
 from swnative.speccases import full as FULL
+from swnative.speccases import imported as IMP
 
 try:
     gen = importlib.import_module("solidseas.nativewrite.generate")
@@ -371,3 +372,47 @@ def test_a_fillet_the_specification_does_not_give_is_refused(change):
     with pytest.raises(gen.NativeWriteUnsupported) as err:
         gen.write_part(doc)
     assert err.value.items
+
+
+# ------------------------------------------------------------------ an imported body (15.7)
+# o09 is a STEP file's box imported and nothing else. The design is o09's own values but the
+# file's path, where the design gives the name alone (docs/CLEANROOM.md section 5); the
+# expected slots are o09's with the identity and free slots the generator writes (15.6.6,
+# 15.7.6). o09's path is in Header2, Contents/Config-0-ModelHeader,
+# Contents/Config-0-ResolvedFeatures and swXmlContents/Features: the first test proves those
+# members with o09's own slots, the others with the name alone.
+def test_assemble_gives_every_member_of_o09():
+    """README 15.0.7 on o09: ``assemble`` with o09's slot dict gives its 36 members (15.7.2)."""
+    fx = S.fixture("o09")
+    members = gen.assemble(IMP.slots("o09"))
+    assert len(members) == 36 and IMP.LOCALBODIES in members
+    wrong = {m: _first_difference(data, fx[m]) for m, data in members.items() if data != fx[m]}
+    assert wrong == {}
+
+
+def test_plan_gives_o09s_slots_with_the_generators_identity():
+    doc = IMP.fixture_import()
+    plan = gen.plan(doc, identity=gen.Identity(**_identity()))
+    assert plan.left_out == []
+    expected = IMP.generator_slots(D.Identity(**_identity()))
+    assert _diff(_comparable(plan.slots), _comparable(expected)) == []
+
+
+def test_a_written_o09_design_has_every_member_of_o09_with_the_generators_identity():
+    doc = IMP.fixture_import()
+    expected = {m: r.data for m, r in IMP.results(IMP.generator_slots(D.Identity(**_identity()))).items()}
+    with open_container(gen.write_part(doc, identity=gen.Identity(**_identity()))) as c:
+        written = {s.name: c.read(s.name) for s in c.streams()}
+    assert sorted(written) == sorted(expected)
+    wrong = {m: _first_difference(written[m], expected[m]) for m in written if written[m] != expected[m]}
+    assert wrong == {}
+
+
+def test_an_o09_design_with_its_full_path_is_refused():
+    """docs/CLEANROOM.md section 5: the file's name alone, never a folder."""
+    from solidseas.nativewrite import ir
+
+    doc = IMP.fixture_import()
+    doc.features[0].file_name = "C:\\parts\\" + doc.features[0].file_name
+    with pytest.raises(ir.IRError, match="file name alone"):
+        gen.write_part(doc)
