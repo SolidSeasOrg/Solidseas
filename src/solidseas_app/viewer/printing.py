@@ -879,6 +879,8 @@ def write_problem(exc: BaseException) -> str:
     """Why writing a print file in the model's folder failed, said for the user."""
     if isinstance(exc, OutputRefusedError):
         detail = exc.detail or {}
+        if detail.get("rule") == "write_failed" and isinstance(exc.__cause__, OSError):
+            return write_problem(exc.__cause__)  # read-only, denied, ... as the system said
         if detail.get("rule") == "exists":
             return FULL if detail.get("highest", 0) >= MAX_NUMBER else TAKEN
         if detail.get("rule") == NO_HARD_LINKS:

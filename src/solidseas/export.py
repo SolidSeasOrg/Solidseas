@@ -1805,7 +1805,7 @@ def write_new(path: str | os.PathLike, write, *, overwrite: bool = False, check=
         except OSError:
             pass
         if isinstance(exc, OSError) and not isinstance(exc, SolidSeasError):
-            raise _write_failed(target, exc) from None
+            raise _write_failed(target, exc) from exc  # the cause says which failure it was
         raise
     return target, size
 
@@ -1858,7 +1858,7 @@ def _create_temp(target: str):
                 last = exc  # the shorter name next
         else:
             break
-    raise _write_failed(target, last) from None
+    raise _write_failed(target, last) from last
 
 
 def _publish_new(temp: str, target: str) -> None:

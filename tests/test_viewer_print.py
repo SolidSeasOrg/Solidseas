@@ -665,13 +665,15 @@ no_links_here = pytest.mark.skipif(os.name == "nt", reason="Windows names a new 
 
 def _refuse_links_in(folder: Path, monkeypatch, code: int) -> list[str]:
     """Make every link into ``folder`` fail with ``code``, as a file system without hard
-    links fails it; the names asked for there."""
+    links fails it; the names asked for there, other than the temporary ``.part`` names
+    the export itself is first written under (``export.write_new``)."""
     real = os.link
     asked: list[str] = []
 
     def link(src, dst, *args, **kwargs):
         if os.path.dirname(os.path.abspath(dst)) == str(folder):
-            asked.append(str(dst))
+            if not str(dst).endswith(".part"):
+                asked.append(str(dst))
             raise OSError(code, os.strerror(code))
         return real(src, dst, *args, **kwargs)
 
