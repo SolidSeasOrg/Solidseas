@@ -137,6 +137,43 @@ def test_a_listed_package_must_be_attached_and_one_attached_must_be_at_hand(tmp_
     assert "its SHA-256 cannot be checked" in problem
 
 
+def test_a_package_the_workflow_built_needs_no_line_but_must_match_one(tmp_path):
+    """The release workflow builds the video and SolidCraft packages from the tagged source,
+    so the list at the tag has no line for them. A package it built is taken without one; a
+    line that does name it pins it, and a build with another SHA-256 is refused."""
+    video, solidcraft = b"MZ the video package", b"MZ the SolidCraft package"
+    folder = _folder(tmp_path, *_source(), f"ffmpeg-{FFMPEG}.tar.xz", f"ffmpeg-{FFMPEG}.tar.xz.asc")
+    (folder / f"video-{VERSION}.zip").write_bytes(video)
+    (folder / f"solidcraft-{VERSION}.zip").write_bytes(solidcraft)
+    built = {f"video-{VERSION}.zip", f"solidcraft-{VERSION}.zip"}
+    assert len(R.check(folder)) == 2, "unbuilt and unlisted, both are refused"
+    assert R.check(folder, built=built) == []
+    # an earlier run's copy attached under the same name is replaced, never refused
+    assert R.check(folder, {f"video-{VERSION}.zip"}, built=built) == []
+    _commit(_sum(video, f"video-{VERSION}.zip"))
+    assert R.check(folder, built=built) == []
+    _commit(_sum(b"MZ a package built by hand", f"video-{VERSION}.zip"))
+    (problem,) = R.check(folder, built=built)
+    assert f"video-{VERSION}.zip, built from the tagged source" in problem and "SHA-256 differs" in problem
+    # a package the workflow says it built must be there
+    _commit()
+    (problem,) = R.check(_folder(tmp_path / "b", *_source()), built={f"solidcraft-{VERSION}.zip"})
+    assert "was built, but is not in" in problem
+    # a zip attached by hand that nobody pinned is still refused beside the built ones
+    (folder / f"cad-bridge-{VERSION}.zip").write_bytes(b"MZ the bridge")
+    (problem,) = R.check(folder, built=built)
+    assert f"cad-bridge-{VERSION}.zip is not listed" in problem
+
+
+def test_the_command_line_takes_the_built_packages_from_a_file(tmp_path):
+    folder = _folder(tmp_path, *_source(), f"ffmpeg-{FFMPEG}.tar.xz", f"ffmpeg-{FFMPEG}.tar.xz.asc")
+    (folder / f"video-{VERSION}.zip").write_bytes(b"MZ")
+    built = tmp_path / "built.txt"
+    built.write_text(f"\ufeffvideo-{VERSION}.zip\r\n", encoding="utf-8")
+    assert R.main([str(folder)]) == 1
+    assert R.main([str(folder), "--built", str(built)]) == 0
+
+
 def test_a_release_without_packages_needs_no_list(tmp_path):
     folder = _folder(tmp_path, *_source())
     assert not R.PACKAGE_LIST.exists() and R.check(folder) == []

@@ -1,0 +1,124 @@
+name: FFmpeg for the video package
+
+# Builds the LGPL ffmpeg.exe the video extension package carries, with packaging/ffmpeg/build.sh
+# in a Debian container on GitHub's Linux runner, from the source tarball that script pins by
+# its SHA-256 and checks against FFmpeg's release signature. The release workflow calls it for
+# a release tag and builds the video package from what it hands over: ffmpeg.exe, the source
+# tarball and its signature, the licence texts and BUILD.txt (packaging/ffmpeg/build.sh says
+# what each one is).
+#
+# The build is kept in the Actions cache under the FFmpeg version, the tarball's pinned SHA-256,
+# the SHA-256 of build.sh and the image, so it is made again only when one of them changes. A
+# run for a tag can read only the caches of its own tag and of main, so this workflow also runs
+# for a push to main that changes the script or this file, which makes the cache main's, and
+# once a week, which keeps that cache from expiring (GitHub drops a cache nobody reads for a
+# week). Those runs build or check the cache and hand nothing over.
+#
+# It never runs for a pull request, and its token may only read the repository.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag whose packaging/ffmpeg/build.sh to build"
+        required: true
+        type: string
+    outputs:
+      version:
+        description: "The FFmpeg version built"
+        value: ${{ jobs.ffmpeg.outputs.version }}
+  push:
+    branches: [main]
+    paths:
+      - packaging/ffmpeg/build.sh
+      - .github/workflows/ffmpeg.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ffmpeg:
+    name: Build ffmpeg.exe
+    if: github.repository == 'SolidSeasOrg/Solidseas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.pins.outputs.version }}
+    env:
+      # empty for a push, a scheduled run or a run by hand: main is built then
+      TAG: ${{ inputs.tag }}
+      # Debian 13 (trixie), pinned by its digest as the actions are by their commit
+      IMAGE: debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the tag
+        if: env.TAG != ''
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $TAG" >&2; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.sha }}
+          persist-credentials: false
+
+      # The version and the tarball's SHA-256 as build.sh pins them, and its configure flags,
+      # which must ask for nothing under the GPL and nothing nonfree.
+      - name: Read what build.sh pins
+        id: pins
+        run: |
+          version=$(sed -n 's/^FFMPEG_VERSION=\([0-9.]*\)$/\1/p' packaging/ffmpeg/build.sh)
+          sha256=$(sed -n 's/^FFMPEG_SHA256=\([0-9a-f]\{64\}\)$/\1/p' packaging/ffmpeg/build.sh)
+          if [ -z "$version" ] || [ -z "$sha256" ]; then
+            echo "packaging/ffmpeg/build.sh pins no FFMPEG_VERSION and FFMPEG_SHA256" >&2; exit 1
+          fi
+          if grep -Eq -- '--enable-(gpl|nonfree)' packaging/ffmpeg/build.sh; then
+            echo "packaging/ffmpeg/build.sh configures a GPL or nonfree ffmpeg" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "FFmpeg $version, source SHA-256 $sha256"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: cache
+        with:
+          path: packaging/ffmpeg/out
+          key: ffmpeg-${{ steps.pins.outputs.version }}-${{ steps.pins.outputs.sha256 }}-${{ hashFiles('packaging/ffmpeg/build.sh') }}-${{ env.IMAGE }}
+
+      - name: Build ffmpeg.exe
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD/packaging/ffmpeg:/build" "$IMAGE" sh /build/build.sh
+
+      # Checked on every run, from the cache too: the tarball is the pinned one, the build was
+      # configured without --enable-gpl and --enable-nonfree, ffmpeg.exe is the one BUILD.txt
+      # records, and every file the video package takes is there.
+      - name: Check the build
+        working-directory: packaging/ffmpeg/out
+        env:
+          VERSION: ${{ steps.pins.outputs.version }}
+          SHA256: ${{ steps.pins.outputs.sha256 }}
+        run: |
+          echo "$SHA256  ffmpeg-$VERSION.tar.xz" | sha256sum -c -
+          configure=$(grep '^configure:' BUILD.txt || true)
+          if [ -z "$configure" ] || grep -Eq -- '--enable-(gpl|nonfree)' <<<"$configure"; then
+            echo "BUILD.txt records no LGPL configuration: $configure" >&2; exit 1
+          fi
+          grep -E '^[0-9a-f]{64}  ffmpeg\.exe$' BUILD.txt | sha256sum -c -
+          for f in ffmpeg.exe "ffmpeg-$VERSION.tar.xz.asc" COPYING.LGPLv2.1.txt LICENSE-ffmpeg.md \
+                   LICENSE-zlib.txt LICENSE-mingw-w64.txt BUILD.txt; do
+            [ -s "$f" ] || { echo "The build wrote no $f" >&2; exit 1; }
+          done
+          cat BUILD.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: env.TAG != ''
+        with:
+          name: ffmpeg
+          path: packaging/ffmpeg/out/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,6 +1,6 @@
 # Extensions
 
-Status: being built. The catalog, the on/off state, the two policy values, the package checks, the Extensions page (Tools > Extensions) and the helper runner are built (`solidseas_app.extensions`, `solidseas.helpers`, `solidseas.policy`), with Gridfinity behind its switch, the CAD Bridge taken from its package, Play and Save Animation with the video helper, and the OCCT backend: its helper, the `occt` backend of `solidseas.convert` that finds it, and its package's build step (section 9), whose first Windows build is still to be run. Extension packages are attached to a release beside the installer, by hand (Making a release in `docs/guide/building.md`), and a viewer accepts only the packages of its own release; the OCCT backend's package is not offered yet. The user asked on 2026-10-14 for "an extensions section that
+Status: being built. The catalog, the on/off state, the two policy values, the package checks, the Extensions page (Tools > Extensions) and the helper runner are built (`solidseas_app.extensions`, `solidseas.helpers`, `solidseas.policy`), with Gridfinity behind its switch, the CAD Bridge taken from its package, Play and Save Animation with the video helper, and the OCCT backend: its helper, the `occt` backend of `solidseas.convert` that finds it, and its package's build step (section 9), whose first Windows build is still to be run. The release workflow builds the video and SolidCraft packages from the tagged source and attaches them to the release beside the installer, the CAD Bridge's is built by hand on a PC with SOLIDWORKS (Making a release in `docs/guide/building.md`), and a viewer accepts only the packages of its own release; the OCCT backend's package is not offered yet. The user asked on 2026-10-14 for "an extensions section that
 will allow us to integrate new modules like the tracefinity or video export so we can
 pick/choose without making a gigantic app". They chose how a package gets onto a PC (a file
 they download, added from the Extensions page, with a link in the program to where the
@@ -187,7 +187,10 @@ mesh children are Python worker processes of another kind and keep their own run
   (`THIRD_PARTY_NOTICES.txt` section 3). The video package is refused for an ffmpeg
   configured with `--enable-gpl` or `--enable-nonfree`, and needs `-FfmpegSource`, where
   the exact source of that ffmpeg build is, which it carries with ffmpeg's configure flags.
-  `packaging/ffmpeg/build.sh` makes that ffmpeg: run it in a `debian:trixie` container as its
+  `packaging/ffmpeg/build.sh` makes that ffmpeg from the source tarball it pins by its
+  SHA-256 and checks against FFmpeg's release signature. The release workflow runs it in a
+  `debian:trixie` container on GitHub's Linux runner (`.github/workflows/ffmpeg.yml`, cached
+  until the script or the source changes) and builds with its output. By hand, run it as its
   header says, then build with `-FfmpegFolder packaging\ffmpeg\out -FfmpegSource` set to
   where the release that offers the package is published: its source tarball, signature and
   build script are attached beside the package there (`licenses/SOURCE.txt`). The package's
@@ -225,14 +228,16 @@ mesh children are Python worker processes of another kind and keep their own run
   archives `licenses/SOURCE.txt` lists; the release workflow builds nothing for a release
   that lacks them (`scripts/check-release-assets.py`). Install and Update find each package
   there under its own name, `<id>-<version>.zip`.
-- The packages a release accepts are fixed in its tagged source. The build's
-  `dist\extensions\SHA256SUMS.txt` is committed as `packaging/extensions/SHA256SUMS.txt`,
-  and the release is tagged on that commit, which keeps the version the packages were built
-  with. The release workflow takes a zip attached to the release only when that file lists
-  its SHA-256 under its name, and only when every zip it lists for the release is attached,
-  so a zip swapped on the release page, or one nobody committed, never reaches
-  `accepted.json`. A release with no packages needs no list; lines for an earlier version
-  are ignored.
+- The packages a release accepts come from its tagged source. The release workflow builds
+  the video and SolidCraft packages from the tag itself and accepts what it built. It takes
+  a zip attached to the release only when `packaging/extensions/SHA256SUMS.txt` at the tag
+  lists its SHA-256 under its name (a package built by hand, such as the CAD Bridge's, whose
+  list is committed and tagged as the build wrote it), and only when every zip that file
+  lists for the release is attached or built, so a zip swapped on the release page, or one
+  nobody committed, never reaches `accepted.json`. A package the workflow builds must match
+  the line that pins it, when there is one. After the release, the zips' lines of its
+  `SHA256SUMS.txt` are committed to that file on `main`, as the record of what it shipped.
+  A release with no packages needs no list; lines for an earlier version are ignored.
 - From a source checkout the same split is the package extras, as `[cad]` and `[swapi]` are
   today, with the helpers run from the checkout.
 

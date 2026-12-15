@@ -10,6 +10,8 @@
 #
 #   docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD/packaging/ffmpeg:/build" debian:trixie sh /build/build.sh
 #
+# The release workflow runs it the same way (.github/workflows/ffmpeg.yml), in the image that
+# workflow pins by its digest, and keeps the result until this script or the source changes.
 # It builds in the container's /tmp and hands what it writes to OWNER.
 # It writes into packaging/ffmpeg/out/ (gitignored): ffmpeg.exe, the source tarball it was
 # built from with FFmpeg's signature, the licence texts, and BUILD.txt (versions, configure
@@ -18,6 +20,8 @@
 set -eu
 
 FFMPEG_VERSION=9.1
+# The SHA-256 of ffmpeg-$FFMPEG_VERSION.tar.xz. A new version is taken by changing both together.
+FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 # FFmpeg's release signing key (ffmpeg-devel@ffmpeg.org), as published at https://ffmpeg.org/ffmpeg-devel.asc
 FFMPEG_KEY=FCF986EA15E6E293A5644F10B4322F04D67658D8
 
@@ -31,6 +35,8 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 cd /tmp
 curl -fsSLO "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
 curl -fsSLO "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz.asc"
+echo "$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c --quiet - \
+    || { echo "the source tarball is not the one this script pins" >&2; exit 1; }
 curl -fsSL https://ffmpeg.org/ffmpeg-devel.asc | gpg --batch --quiet --import
 gpg --batch --status-fd 1 --verify "ffmpeg-$FFMPEG_VERSION.tar.xz.asc" "ffmpeg-$FFMPEG_VERSION.tar.xz" 2>/dev/null \
     | grep -q "VALIDSIG $FFMPEG_KEY" || { echo "the source tarball's signature is not FFmpeg's" >&2; exit 1; }
@@ -58,7 +64,7 @@ cp /usr/share/doc/libz-mingw-w64-dev/copyright "$OUT/LICENSE-zlib.txt"
 cp /usr/share/doc/mingw-w64-x86-64-dev/copyright "$OUT/LICENSE-mingw-w64.txt"
 {
     echo "ffmpeg $FFMPEG_VERSION, built by packaging/ffmpeg/build.sh in debian:trixie"
-    echo "source: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz (signature checked: $FFMPEG_KEY)"
+    echo "source: https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz (SHA-256 pinned, signature checked: $FFMPEG_KEY)"
     echo "compiler: $(x86_64-w64-mingw32-gcc --version | head -1)"
     echo "zlib: $(dpkg-query -W -f '${Version}' libz-mingw-w64-dev), mingw-w64: $(dpkg-query -W -f '${Version}' mingw-w64-x86-64-dev)"
     echo "configure:$(echo $FLAGS | tr '\n' ' ')"

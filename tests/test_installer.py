@@ -24,6 +24,9 @@ ISS = ROOT / "packaging" / "SolidSeas.iss"
 BUILD_VIEWER = ROOT / "scripts" / "build-viewer.ps1"
 BUILD_INSTALLER = ROOT / "scripts" / "build-installer.ps1"
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
+FFMPEG_WORKFLOW = ROOT / ".github" / "workflows" / "ffmpeg.yml"
+BUILD_SH = ROOT / "packaging" / "ffmpeg" / "build.sh"
+BUILD_EXTENSIONS = ROOT / "scripts" / "build-extensions.ps1"
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 PWSH = shutil.which("pwsh") or shutil.which("pwsh", path=os.path.expanduser("~/.local/bin"))
 
@@ -466,6 +469,11 @@ def test_every_workflow_action_is_pinned_to_a_commit(workflow):
     uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)(.*)$", text, re.M)
     assert uses
     for action, rest in uses:
+        if action.startswith("./"):
+            # a reusable workflow of this repository, read from the same commit as the caller
+            assert re.fullmatch(r"\./\.github/workflows/[\w-]+\.yml", action), action
+            assert (ROOT / action).is_file(), action
+            continue
         assert re.fullmatch(r"[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40}", action), action
         assert re.search(r"#\s*v\d+\.\d+\.\d+", rest), f"{action} has no version comment"
 
@@ -475,7 +483,8 @@ def test_the_workflows_pin_each_action_to_the_same_commit():
     for workflow in WORKFLOWS:
         for action in re.findall(r"^\s*-?\s*uses:\s*(\S+)", workflow.read_text(encoding="utf-8"), re.M):
             name, _, commit = action.partition("@")
-            pins.setdefault(name, set()).add(commit)
+            if not name.startswith("./"):
+                pins.setdefault(name, set()).add(commit)
     assert {"actions/checkout", "actions/setup-python"} <= set(pins)
     for name, commits in pins.items():
         assert len(commits) == 1, f"{name} is pinned to {sorted(commits)}"
@@ -499,10 +508,12 @@ def test_the_release_workflow_runs_only_for_releases_on_a_hosted_windows_runner(
     assert "gh release upload $env:TAG $setup \"$setup.sha256\" 'dist\\SolidSeas-Setup.exe' `" in text
     assert "'dist\\SolidSeasViewer.exe.sha256' 'dist\\BUNDLED-FILES.txt' `" in text
     assert "QT_QPA_PLATFORM: offscreen" in text and "--self-test" in text
-    # The tag reaches commands only through the environment, never pasted into a script.
-    for line in text.splitlines():
-        if "${{" in line and "inputs.tag" in line:
-            assert re.match(r"\s*(TAG|group):", line), line
+    # The tag reaches commands only through the environment, never pasted into a script: the
+    # FFmpeg workflow takes it as an input and puts it in its own environment the same way.
+    for workflow in (RELEASE, FFMPEG_WORKFLOW):
+        for line in workflow.read_text(encoding="utf-8").splitlines():
+            if "${{" in line and "inputs.tag" in line:
+                assert re.match(r"\s*(TAG|tag|group):", line), line
 
 
 def test_the_release_workflow_loads_as_yaml():
@@ -512,8 +523,18 @@ def test_the_release_workflow_loads_as_yaml():
     assert set(triggers) == {"release", "workflow_dispatch"}
     assert triggers["release"] == {"types": ["published"]}
     assert data["permissions"] == {"contents": "write"}
-    [job] = data["jobs"].values()
-    assert job["runs-on"] == "windows-latest" and "permissions" not in job
+    assert set(data["jobs"]) == {"ffmpeg", "installer"}
+    ffmpeg, job = data["jobs"]["ffmpeg"], data["jobs"]["installer"]
+    # ffmpeg.exe is built on GitHub's Linux runner by a workflow of its own, which may only read
+    assert ffmpeg["uses"] == "./.github/workflows/ffmpeg.yml"
+    assert ffmpeg["permissions"] == {"contents": "read"}
+    assert "secrets" not in ffmpeg
+    assert job["runs-on"] == "windows-latest" and "permissions" not in job and job["needs"] == "ffmpeg"
+    for each in (ffmpeg, job):
+        assert "github.repository == 'SolidSeasOrg/Solidseas'" in each["if"]
+    # The packages built here; the CAD Bridge needs SOLIDWORKS' interop assemblies, so it is not one.
+    assert job["env"]["OWN_PACKAGES"].split() == ["video", "solidcraft"]
+    assert job["env"]["FFMPEG_VERSION"] == "${{ needs.ffmpeg.outputs.version }}"
     for step in job["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
@@ -538,37 +559,49 @@ def _step(name: str) -> str:
 
 def test_the_release_accepts_its_own_extension_packages_before_it_builds_the_viewer():
     names = [n for n, _ in _release_steps()]
-    fetch, check, accept = (
+    venv, fetch, ffmpeg, packages_built, check, accept = (
+        "Make the build environment",
         "Fetch the release's extension packages",
+        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2",
+        "Build the extension packages",
         "Check the release's files",
         "Accept the extension packages",
     )
     build = "Build the installer"
-    assert names.index(fetch) < names.index(check) < names.index(accept) < names.index(build)
+    order = [venv, fetch, ffmpeg, packages_built, check, accept, build]
+    assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
     assert names.index(build) < names.index("Build the single-file viewer and run its self-test")
     # Only this version's packages: a list attached beside them is the same hand's, so it
     # decides nothing, and the Qt for Python source every release carries
-    # (pyside-setup-everywhere-src-<Qt>.zip) is a zip but no package.
+    # (pyside-setup-everywhere-src-<Qt>.zip) is a zip but no package. Of the packages this
+    # workflow builds, an attached copy is fetched only when the committed list pins it.
     packages = '"*-$env:VERSION.zip"'
-    download = f"gh release download $env:TAG --pattern {packages} --dir dist\\extensions"
-    assert download in _step(fetch)
+    assert "gh release download $env:TAG --pattern $name --dir dist\\extensions" in _step(fetch)
     assert f"Where-Object {{ $_ -like {packages} }}" in _step(fetch)
-    assert "'*.zip'" not in _step(fetch) and "SHA256SUMS" not in without_comments(_step(fetch))
+    assert "Where-Object { $_ -notin $own -or $_ -in $pinned }" in _step(fetch)
+    assert "'*.zip'" not in _step(fetch)
+    assert without_comments(_step(fetch)).count("SHA256SUMS") == 1
+    assert "$list = 'packaging\\extensions\\SHA256SUMS.txt'" in _step(fetch)
+    # the FFmpeg job's ffmpeg.exe, only when that job built one
+    assert "if: needs.ffmpeg.result == 'success'" in _step(ffmpeg) and "name: ffmpeg" in _step(ffmpeg)
     # a release with no packages still builds, and says so in the job summary
-    assert "GITHUB_STEP_SUMMARY" in _step(fetch) and "EXTENSIONS=false" in _step(fetch)
+    assert "GITHUB_STEP_SUMMARY" in _step(packages_built) and "EXTENSIONS=false" in _step(packages_built)
     # every release is checked, with packages or without: the zips against the tagged
-    # source's packaging/extensions/SHA256SUMS.txt (tests/test_release_assets.py)
+    # source's packaging/extensions/SHA256SUMS.txt (tests/test_release_assets.py), and what
+    # this run built as built
     assert "if:" not in _step(check) and "if: env.EXTENSIONS == 'true'" in _step(accept)
     assert "python scripts\\check-release-assets.py dist\\extensions --attached" in _step(check)
+    assert "$options = @('--built', $built)" in _step(check)
     assert "-m solidseas_app.extensions.package accept @zips --out $accepted" in _step(accept)
     assert "$accepted = 'src\\solidseas_app\\extensions\\accepted.json'" in _step(accept)
     assert "PYTHONPATH: src" in _step(accept)
     assert "$options.ExtensionsFolder = 'dist\\extensions'" in _step(build)
-    # the hand-attached packages are never uploaded over, and their list is replaced by the
-    # release's own, never sent back as it was downloaded
+    # only the packages this run built are uploaded, with FFmpeg's source beside the video
+    # package; the hand-attached ones are never uploaded over, and the list is the release's own
     upload = without_comments(_step("Attach the installers and the single-file viewer to the release"))
-    assert ".zip" not in upload and "extensions" not in upload
-    assert "'dist\\SHA256SUMS.txt' 'licenses\\SOURCE.txt' --clobber" in upload
+    assert "@built 'dist\\SHA256SUMS.txt' 'licenses\\SOURCE.txt' --clobber" in upload
+    assert "Join-Path $env:RUNNER_TEMP 'built.txt'" in upload and "-Filter '*.zip'" not in upload
+    assert '"dist\\extensions\\ffmpeg-$env:FFMPEG_VERSION.tar.xz"' in upload
 
 
 def test_the_release_s_package_check_runs_against_a_real_package(tmp_path):
@@ -661,6 +694,258 @@ def test_the_release_writes_one_sha256sums_for_everything_it_attaches(tmp_path, 
     want = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in listed.items())
     assert (dist / "SHA256SUMS.txt").read_bytes() == want.encode("ascii")
     assert (dist / "SolidSeas-Setup.exe").read_bytes() == built["SolidSeas-Setup-1.2.3.exe"]
+
+
+# -- the extension packages the release builds ----------------------------------------------
+
+
+def test_the_ffmpeg_build_pins_its_source_and_stays_lgpl():
+    """packaging/ffmpeg/build.sh checks the tarball against the SHA-256 it pins before it
+    checks FFmpeg's signature or unpacks anything, and configures an LGPL ffmpeg with no
+    external library."""
+    text = BUILD_SH.read_text(encoding="utf-8")
+    assert re.search(r"^FFMPEG_VERSION=\d+\.\d+(\.\d+)?$", text, re.M)
+    assert re.search(r"^FFMPEG_SHA256=[0-9a-f]{64}$", text, re.M)
+    pinned = text.index('echo "$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c')
+    assert text.index("curl -fsSLO") < pinned < text.index("gpg --batch --status-fd 1 --verify")
+    assert pinned < text.index('tar xJf "ffmpeg-$FFMPEG_VERSION.tar.xz"')
+    assert re.search(r"^FFMPEG_KEY=[0-9A-F]{40}$", text, re.M) and 'grep -q "VALIDSIG $FFMPEG_KEY"' in text
+    flags = text.split('FLAGS="', 1)[1].split('"', 1)[0].split()
+    assert "--disable-autodetect" in flags and "--disable-everything" in flags
+    for flag in flags:
+        assert not re.match(r"--enable-(gpl|nonfree|version3|lib)", flag), flag
+
+
+def test_the_ffmpeg_workflow_caches_on_the_source_and_the_script():
+    text = FFMPEG_WORKFLOW.read_text(encoding="utf-8")
+    code = without_comments(text)
+    assert "pull_request" not in code and "self-hosted" not in code and "contents: write" not in code
+    assert re.search(r"^permissions:\n  contents: read\n", text, re.M)
+    assert re.search(r"^\s*runs-on: ubuntu-latest$", text, re.M)
+    # the image is pinned by its digest, as the actions are by their commit
+    assert re.search(r"^\s*IMAGE: debian:trixie@sha256:[0-9a-f]{64}$", text, re.M)
+    [key] = re.findall(r"^\s*key: (.+)$", text, re.M)
+    for part in (
+        "${{ steps.pins.outputs.version }}",
+        "${{ steps.pins.outputs.sha256 }}",
+        "${{ hashFiles('packaging/ffmpeg/build.sh') }}",
+        "${{ env.IMAGE }}",
+    ):
+        assert part in key, part
+    assert "path: packaging/ffmpeg/out" in text
+    # built only on a cache miss, the same way build.sh's header says to run it
+    assert "if: steps.cache.outputs.cache-hit != 'true'" in text
+    docker = 'docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD/packaging/ffmpeg:/build"'
+    assert f'{docker} "$IMAGE" sh /build/build.sh' in text
+    # what build.sh pins is read from it, and refused when it asks for GPL or nonfree code
+    assert "s/^FFMPEG_SHA256=\\([0-9a-f]\\{64\\}\\)$/\\1/p" in text
+    assert text.count("grep -Eq -- '--enable-(gpl|nonfree)'") == 2
+    # checked on every run, a cached build too: the tarball, the configuration and ffmpeg.exe
+    check = text.split("- name: Check the build\n", 1)[1].split("\n      - ", 1)[0]
+    assert "if:" not in check
+    assert 'echo "$SHA256  ffmpeg-$VERSION.tar.xz" | sha256sum -c -' in check
+    assert "grep -E '^[0-9a-f]{64}  ffmpeg\\.exe$' BUILD.txt | sha256sum -c -" in check
+    # handed over to the release only for a tag
+    upload = text.split("actions/upload-artifact@", 1)[1]
+    assert "if: env.TAG != ''" in upload and "name: ffmpeg" in upload
+
+
+def test_the_ffmpeg_workflow_loads_as_yaml():
+    yaml = pytest.importorskip("yaml")
+    data = yaml.safe_load(FFMPEG_WORKFLOW.read_text(encoding="utf-8"))
+    triggers = data.get("on", data.get(True))
+    assert set(triggers) == {"workflow_call", "push", "schedule", "workflow_dispatch"}
+    assert triggers["push"]["branches"] == ["main"]
+    assert "packaging/ffmpeg/build.sh" in triggers["push"]["paths"]
+    assert triggers["workflow_call"]["inputs"]["tag"]["required"] is True
+    assert data["permissions"] == {"contents": "read"}
+    [job] = data["jobs"].values()
+    assert job["runs-on"] == "ubuntu-latest" and "permissions" not in job
+
+
+def test_the_release_builds_the_video_and_solidcraft_packages_from_pinned_inputs():
+    step = _step("Build the extension packages")
+    code = without_comments(step)
+    assert "scripts\\build-extensions.ps1 @options" in code
+    assert '$options = @{ Venv = "$env:RUNNER_TEMP\\venv"; Only = $only }' in code
+    # ffmpeg.exe from the FFmpeg job, its source checked again against the tagged build.sh
+    assert "$options.FfmpegFolder = $ffmpeg" in code
+    assert "'(?m)^FFMPEG_SHA256=([0-9a-f]{64})\\b'" in code and "$hash -ne $pin" in code
+    # SolidCraft's zip is never handed in: the script downloads it and checks its pinned SHA-256
+    assert "SolidCraftZip" not in code
+    build = BUILD_EXTENSIONS.read_text(encoding="utf-8")
+    assert re.search(r"^\$solidCraftSha256 = '[0-9a-f]{64}'$", build, re.M)
+    upstream = r"https://github\.com/tangency-labs/solidcraft/releases/download/v\$solidCraftVersion/"
+    assert re.search(rf"^\$solidCraftUrl = \"{upstream}", build, re.M)
+    assert "if ($hash -ne $solidCraftSha256) { throw" in build
+
+
+FAKE_GH = """#!/bin/sh
+# gh for the release steps: lists $FAKE_GH_ASSETS, and downloads a file as a stand-in
+if [ "$1 $2" = "release view" ]; then cat "$FAKE_GH_ASSETS"; exit 0; fi
+if [ "$1 $2" = "release download" ]; then
+    while [ $# -gt 0 ]; do
+        case "$1" in --pattern) name=$2; shift ;; --dir) dir=$(printf %s "$2" | tr '\\\\' /); shift ;; esac
+        shift
+    done
+    mkdir -p "$dir" && printf 'PK %s' "$name" > "$dir/$name"; exit 0
+fi
+exit 1
+"""
+
+
+@pytest.mark.skipif(
+    PWSH is None or os.name == "nt", reason="needs pwsh, and a stand-in gh started through its #! line"
+)
+def test_the_release_fetches_a_package_it_builds_only_when_the_list_pins_it(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(FAKE_GH, encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    assets = [
+        "video-1.2.3.zip",
+        "solidcraft-1.2.3.zip",
+        "cad-bridge-1.2.3.zip",
+        "video-1.2.2.zip",
+        "pyside-setup-everywhere-src-6.12.1.zip",
+        "SolidSeas-Setup-1.2.3.exe",
+    ]
+    (tmp_path / "assets.txt").write_text("\n".join(assets) + "\n", encoding="utf-8")
+    listed = tmp_path / "packaging" / "extensions" / "SHA256SUMS.txt"
+    listed.parent.mkdir(parents=True)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "TAG": "v1.2.3",
+        "VERSION": "1.2.3",
+        "OWN_PACKAGES": "video solidcraft",
+        "GITHUB_REPOSITORY": "owner/repo",
+        "RUNNER_TEMP": str(tmp_path),
+        "FAKE_GH_ASSETS": str(tmp_path / "assets.txt"),
+    }
+    fetched = tmp_path / "dist" / "extensions"
+
+    # a video package built by hand and pinned is taken; the bridge, built by hand, always is
+    listed.write_bytes(
+        b"a" * 64
+        + b"  video-1.2.3.zip\r\n"
+        + b"b" * 64
+        + b" *extensions/cad-bridge-1.2.3.zip\n"
+        + b"c" * 64
+        + b"  solidcraft-1.2.2.zip\n"
+    )
+    done = _run_step(tmp_path, "Fetch the release's extension packages", **env)
+    assert done.returncode == 0, done.stderr
+    assert sorted(p.name for p in fetched.iterdir()) == ["cad-bridge-1.2.3.zip", "video-1.2.3.zip"]
+    assert (tmp_path / "attached.txt").read_text(encoding="utf-8-sig").split() == assets
+
+    # nothing pinned: a copy an earlier run attached is left for this run's build to replace
+    listed.unlink()
+    shutil.rmtree(fetched)
+    done = _run_step(tmp_path, "Fetch the release's extension packages", **env)
+    assert done.returncode == 0, done.stderr
+    assert sorted(p.name for p in fetched.iterdir()) == ["cad-bridge-1.2.3.zip"]
+
+
+STUB_BUILD_EXTENSIONS = r"""param(
+    [string]$Venv, [string[]]$Only, [string]$FfmpegFolder = '', [string]$FfmpegSource = '')
+@{ Venv = $Venv; Only = @($Only); FfmpegFolder = $FfmpegFolder; FfmpegSource = $FfmpegSource } |
+    ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'called.json')
+foreach ($id in $Only) { Set-Content -LiteralPath "dist/extensions/$id-$env:VERSION.zip" -Value 'PK' }
+"""
+
+
+@pytest.mark.skipif(PWSH is None, reason="no pwsh (PowerShell 7) here")
+def test_the_release_builds_each_of_its_packages_not_taken_from_the_release(tmp_path):
+    import json
+
+    name = "Build the extension packages"
+    call = "scripts\\build-extensions.ps1 @options"
+    script = _run_block(_step(name))
+    assert call in script
+    # PowerShell on Linux reads scripts\x.ps1 as a command of a module named scripts
+    script = script.replace(call, "& ./scripts/build-extensions.ps1 @options")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "build-extensions.ps1").write_text(STUB_BUILD_EXTENSIONS, encoding="utf-8")
+    source = b"the FFmpeg source"
+    (tmp_path / "packaging" / "ffmpeg").mkdir(parents=True)
+    (tmp_path / "packaging" / "ffmpeg" / "build.sh").write_text(
+        f"FFMPEG_VERSION=9.1\nFFMPEG_SHA256={hashlib.sha256(source).hexdigest()}\n", encoding="utf-8"
+    )
+    ffmpeg = tmp_path / "ffmpeg"
+    dist = tmp_path / "dist" / "extensions"
+    called, built = tmp_path / "called.json", tmp_path / "built.txt"
+    github_env, summary = tmp_path / "github-env.txt", tmp_path / "summary.md"
+
+    def run(own="video solidcraft", present=(), tarball=source):
+        for path in (called, github_env, summary):
+            path.unlink(missing_ok=True)
+        shutil.rmtree(tmp_path / "dist", ignore_errors=True)
+        shutil.rmtree(ffmpeg, ignore_errors=True)
+        dist.mkdir(parents=True)
+        for n in present:
+            (dist / n).write_bytes(b"PK pinned")
+        if tarball is not None:
+            ffmpeg.mkdir()
+            (ffmpeg / "ffmpeg.exe").write_bytes(b"MZ")
+            (ffmpeg / "ffmpeg-9.1.tar.xz").write_bytes(tarball)
+            (ffmpeg / "ffmpeg-9.1.tar.xz.asc").write_bytes(b"sig")
+        (tmp_path / "step.ps1").write_text("$ErrorActionPreference = 'Stop'\n" + script, encoding="utf-8")
+        env = {
+            "VERSION": "1.2.3",
+            "OWN_PACKAGES": own,
+            "FFMPEG_VERSION": "9.1",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_ENV": str(github_env),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        }
+        return subprocess.run(
+            [PWSH, "-NoProfile", "-NonInteractive", "-File", str(tmp_path / "step.ps1")],
+            cwd=tmp_path,
+            env={**os.environ, **env},
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def built_names():
+        return built.read_text(encoding="utf-8-sig").split()
+
+    # both built, the video package with the FFmpeg job's ffmpeg.exe and its source beside it
+    done = run()
+    assert done.returncode == 0, done.stderr
+    args = json.loads(called.read_text(encoding="utf-8-sig"))
+    assert args["Only"] == ["video", "solidcraft"] and args["FfmpegFolder"] == str(ffmpeg)
+    assert "ffmpeg-9.1.tar.xz and its signature ffmpeg-9.1.tar.xz.asc" in args["FfmpegSource"]
+    assert "SolidSeas 1.2.3" in args["FfmpegSource"]
+    assert {"ffmpeg-9.1.tar.xz", "ffmpeg-9.1.tar.xz.asc"} <= {p.name for p in dist.iterdir()}
+    assert built_names() == ["video-1.2.3.zip", "solidcraft-1.2.3.zip"]
+    assert "EXTENSIONS=true" in github_env.read_text(encoding="utf-8-sig")
+
+    # a pinned video package taken from the release: only SolidCraft is built, with no ffmpeg
+    done = run(present=["video-1.2.3.zip"], tarball=None)
+    assert done.returncode == 0, done.stderr
+    args = json.loads(called.read_text(encoding="utf-8-sig"))
+    assert args["Only"] == ["solidcraft"] and args["FfmpegFolder"] == ""
+    assert built_names() == ["solidcraft-1.2.3.zip"]
+
+    # both taken from the release: nothing is built, and built.txt is empty
+    done = run(present=["video-1.2.3.zip", "solidcraft-1.2.3.zip"], tarball=None)
+    assert done.returncode == 0, done.stderr
+    assert not called.exists() and built_names() == []
+    assert "EXTENSIONS=true" in github_env.read_text(encoding="utf-8-sig")
+
+    # the video package is not built from another tarball, nor without the FFmpeg job's build
+    done = run(tarball=b"another source")
+    assert done.returncode != 0 and "is not the source packaging" in done.stderr
+    done = run(tarball=None)
+    assert done.returncode != 0 and "handed over no ffmpeg.exe" in done.stderr
+    assert not called.exists()
+
+    # no packages at all: the viewer is built without any, and the summary says so
+    done = run(own="", tarball=None)
+    assert done.returncode == 0, done.stderr
+    assert "EXTENSIONS=false" in github_env.read_text(encoding="utf-8-sig")
+    assert "no extension packages" in summary.read_text(encoding="utf-8-sig")
 
 
 def test_ci_tests_the_viewer_on_the_hosted_windows_runner_only():

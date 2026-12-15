@@ -64,7 +64,14 @@ prehashed Ed25519 signature. The public key, built into SolidSeas
 RWR1Ur6NPuYZuINMPMkC7yvJ4inX2oRGKVUF+neRziUXtMt6eQyDYpYG
 ```
 
-Its key id is `B819E63E8DBE5275`. To check a release you downloaded, put
+Its key id is `B819E63E8DBE5275`. The private key is never stored on GitHub,
+and the list is signed by hand once the release workflow has built and attached
+everything ([Making a release](guide/building.md#making-a-release)). The
+signature is the one check of a release that does not rest on GitHub, so taking
+over the repository or a workflow is not enough to make a viewer install a
+release.
+
+To check a release you downloaded, put
 `SHA256SUMS.txt` and `SHA256SUMS.txt.minisig` in one folder and run:
 
 ```text

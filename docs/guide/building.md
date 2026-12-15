@@ -149,24 +149,40 @@ packages in that folder, which the viewer adds, switched off, the first time it
 starts (see [EXTENSIONS.md](../EXTENSIONS.md)).
 
 `.github/workflows/release.yml` runs the same script on GitHub's Windows runner
-when a release is published. It first downloads the extension packages attached
-to the release, checks each against `packaging/extensions/SHA256SUMS.txt` in the
-tagged source, checks that the source archives `licenses/SOURCE.txt` promises are
+when a release is published. It first builds the video and SolidCraft extension
+packages from the tagged source with `scripts\build-extensions.ps1`: the video
+package with the ffmpeg.exe that `.github/workflows/ffmpeg.yml` builds on
+GitHub's Linux runner with `packaging/ffmpeg/build.sh`, and the SolidCraft
+package from the upstream zip that script pins by its SHA-256. A package that
+`packaging/extensions/SHA256SUMS.txt` in the tagged source pins for the
+release's version is taken from the release instead and checked against that
+line, which is how a package built by hand, such as the CAD Bridge, joins a
+release. It checks that the source archives `licenses/SOURCE.txt` promises are
 attached, and builds the viewer and the installer to accept exactly those
 packages. It then installs the result, runs the self-test below on the installed
 viewer and uninstalls it. It builds the Lite installer from the same
 environment, installs it, checks its edition marker and that it carries no TLS
 library and no extension package, runs the same self-test on the installed Lite
 viewer, checks that it refuses `--cli`, `--mcp` and `--assistant`, and
-uninstalls it. Last it attaches both installers, the single-file viewer and
-`BUNDLED-FILES.txt` to the release, with one `SHA256SUMS.txt` for the whole
-release: it names both installers under both their names
-(`SolidSeas-Setup-<version>.exe` and `SolidSeas-Setup.exe`,
-`SolidSeas-Lite-Setup-<version>.exe` and `SolidSeas-Lite-Setup.exe`), the
-single-file viewer and the packages. It builds no extension packages: those are
-built on a Windows PC and attached by hand, as the checklist below says. A
-release with none attached gives a viewer that accepts none. The OCCT backend's
-package is not offered yet.
+uninstalls it. Last it attaches both installers, the single-file viewer,
+`BUNDLED-FILES.txt`, the packages it built and FFmpeg's source beside the video
+package to the release, with one `SHA256SUMS.txt` for the whole release: it
+names both installers under both their names (`SolidSeas-Setup-<version>.exe`
+and `SolidSeas-Setup.exe`, `SolidSeas-Lite-Setup-<version>.exe` and
+`SolidSeas-Lite-Setup.exe`), the single-file viewer and the packages. The CAD
+Bridge package is not built there: it is compiled against SOLIDWORKS' interop
+assemblies, which only a PC with SOLIDWORKS has. The OCCT backend's package is
+not offered yet.
+
+The FFmpeg build is kept in the Actions cache under the FFmpeg version, the
+source's pinned SHA-256, the SHA-256 of `build.sh` and the Debian image's
+digest, so a release builds ffmpeg.exe again only when one of them changes.
+Every run checks the tarball against the pinned SHA-256, that the recorded
+configuration has no `--enable-gpl` or `--enable-nonfree`, and that ffmpeg.exe
+is the one `BUILD.txt` records. A run for a tag can read only the caches of its
+own tag and of `main`, so `ffmpeg.yml` also runs for a push to `main` that
+changes `build.sh` or the workflow, and once a week to keep that cache from
+expiring.
 
 ## Building SolidSeas Viewer Lite
 
@@ -210,48 +226,48 @@ stops when the tag and the version differ.
    changes only `CHANGELOG.md` and the hook would move the version on, so make
    it with `git commit --no-verify`. Run the checks, build the Python package and run
    `scripts/smoke-wheel.sh` on it as above.
-2. Build the extension packages from that commit:
-   `scripts\build-extensions.ps1 -Venv .venv` (with `-FfmpegFolder`, `-FfmpegSource` and,
-   if you have it, `-SolidCraftZip`). It writes the zips and their
-   `SHA256SUMS.txt` to `dist\extensions`. A release without packages skips this.
-3. Commit the packages' list: copy `dist\extensions\SHA256SUMS.txt` to
-   `packaging\extensions\SHA256SUMS.txt` and commit that file alone. The
-   pre-commit hook leaves the version alone in a commit that changes only that
-   file, so the commit keeps the version the packages were built with. The
-   release workflow accepts only the zips this file lists, with these SHA-256s,
-   so a zip swapped on the release page is refused. Then tag this commit
-   `vX.Y.Z` (the release's commit, when there are no packages) and push the
-   commits and the tag. Every later commit moves the version on, so tag this
-   commit and no other. Lines the file keeps from an earlier release name
-   another version and are ignored.
-4. Gather in one folder every file you will attach: the zips and the source
-   archives that `licenses/SOURCE.txt` lists. Those are the Qt source
-   (`qt-everywhere-src-<Qt>.tar.xz`, or `qtbase-everywhere-src-<Qt>.tar.xz`) and
-   the Qt for Python source (`pyside-setup-everywhere-src-<Qt>.zip`) for every
-   release, and, with the video package, `ffmpeg-<FFmpeg>.tar.xz` and its `.asc`
-   from `packaging\ffmpeg\out`. The LGPL asks for the source in the same place as
-   the program, so every release carries them, wherever it is published. Then,
-   in the tagged checkout, run `python scripts\check-release-assets.py <folder>`:
-   it names any archive that is missing, for the Qt and FFmpeg versions this
-   checkout builds, any zip that is not the one `packaging\extensions\SHA256SUMS.txt`
-   lists, and any listed zip that is not in the folder. The whole repository at
+2. Tag that commit `vX.Y.Z` and push the commit and the tag. Every later commit
+   moves the version on, so tag this commit and no other. The release workflow
+   builds the video and SolidCraft packages from the tag, so nothing is built
+   by hand and `packaging/extensions/SHA256SUMS.txt` stays as it is: its lines
+   name an earlier version and are ignored.
+3. Gather in one folder the source archives that `licenses/SOURCE.txt` lists
+   for every release: the Qt source (`qt-everywhere-src-<Qt>.tar.xz`, or
+   `qtbase-everywhere-src-<Qt>.tar.xz`) and the Qt for Python source
+   (`pyside-setup-everywhere-src-<Qt>.zip`). The LGPL asks for the source in
+   the same place as the program, so every release carries them, wherever it is
+   published. FFmpeg's source and signature are attached by the workflow beside
+   the video package it builds. Then, in the tagged checkout, run
+   `python scripts\check-release-assets.py <folder>`: it names any archive that
+   is missing for the Qt version this checkout builds. The whole repository at
    the tag is the rest of the source: GitHub adds it to every release as its
    "Source code" archives; elsewhere attach
    `git archive --format=tar.gz --prefix=SolidSeas-<version>/ -o
    SolidSeas-<version>-source.tar.gz v<version>` too (the sdist leaves out the
    build scripts and the spec, so it is not enough).
-5. Draft the release on GitHub for the tag, and attach the files of that
+4. Draft the release on GitHub for the tag, and attach the files of that
    folder. No `SHA256SUMS.txt` is needed: the workflow writes the release's.
-6. Publish the release. The release workflow first checks the release's files
-   with the same script, against the list at the tag, and stops, building
-   nothing, when a file is missing or a zip is not the one listed: attach the
-   right file and run the workflow again by hand (Actions > Release installer >
-   Run workflow). It then builds the viewer and the installer to accept the
-   zips, builds the Lite installer, tests both installed viewers and attaches
-   both installers, `SolidSeasViewer.exe`, `BUNDLED-FILES.txt`, `SOURCE.txt`
-   and one `SHA256SUMS.txt` for the whole release: each installer under both
-   its names, `SolidSeasViewer.exe` and the zips. Check that the release's
-   `SHA256SUMS.txt` names both installers once the workflow has finished.
+5. Publish the release. The release workflow builds ffmpeg.exe (or takes it
+   from the cache), builds the video and SolidCraft packages, checks the
+   release's files with the same script, and stops, building no viewer, when a
+   file is missing or a package is not the one the list at the tag pins:
+   attach the right file and run the workflow again by hand (Actions > Release
+   installer > Run workflow). It then builds the viewer and the installer to
+   accept the packages, builds the Lite installer, tests both installed viewers
+   and attaches both installers, `SolidSeasViewer.exe`, `BUNDLED-FILES.txt`,
+   `SOURCE.txt`, the packages, `ffmpeg-<FFmpeg>.tar.xz` with its `.asc`, and one
+   `SHA256SUMS.txt` for the whole release: each installer under both its names,
+   `SolidSeasViewer.exe` and the zips.
+6. Record the packages. The run's summary lists the zips' lines of the
+   release's `SHA256SUMS.txt`; put them in `packaging/extensions/SHA256SUMS.txt`
+   on `main`, replacing the earlier version's, commit that file alone with the
+   subject "Pin the extension packages of X.Y.Z" and push it. The pre-commit
+   hook leaves the version alone in a commit that changes only that file. The
+   list is the reviewable record of the packages each release shipped, which
+   anyone can check a download against. It is written after the tag because the
+   packages' SHA-256s are known only once the workflow has built them: the
+   builds are not reproducible byte for byte (ffmpeg.exe, for one, carries the
+   time it was linked).
 7. Sign the list. Download the release's `SHA256SUMS.txt` once the workflow
    has finished, check that it names both installers
    (`SolidSeas-Setup-X.Y.Z.exe` and `SolidSeas-Lite-Setup-X.Y.Z.exe`, each also
@@ -273,16 +289,41 @@ stops when the tag and the version differ.
    (key id `B819E63E8DBE5275`; [UPDATES.md](../UPDATES.md) has more). The
    viewer's updater installs no release without it, and the Extensions page
    then relies on the core's own list alone.
-8. The list at the tag fixes the release's packages. A package it names can be
-   attached after publishing (with FFmpeg's source, for the video package), and
-   the workflow run again by hand for the tag, so the viewer accepts it and the
-   release's `SHA256SUMS.txt` covers it (each run replaces that list, so sign it
-   again as in step 7 and replace `SHA256SUMS.txt.minisig`); until then the workflow stops at its
-   check. A package the list does not name, or one rebuilt since, cannot join
-   the release: it goes out with the next one.
+
+   This step stays by hand on purpose, and the key is never stored on GitHub,
+   not even as an Actions secret. The signature is the one check of a release
+   that does not rest on GitHub: anyone who could change a workflow, or who
+   took over the repository or a maintainer's GitHub account, could replace
+   the files of a release, but without the key could not make a viewer install
+   them. A key that a workflow can read would give them that too.
+8. Running the workflow again for a tag, by hand, builds the packages again
+   and replaces the ones attached, with the installers that accept them. Their
+   SHA-256s may differ from the first run's, so update the record on `main` as
+   in step 6, and sign the new `SHA256SUMS.txt` as in step 7, replacing
+   `SHA256SUMS.txt.minisig`. A package built by hand joins a release only when
+   the list at the tag pins it (below); one it does not pin goes out with the
+   next release.
+
+The manual path is the fallback, for a package the workflow cannot build: the
+CAD Bridge, which needs SOLIDWORKS, or any package while the workflow's build
+of it is broken. Between steps 1 and 2, build the packages on a Windows PC from
+the release's commit with `scripts\build-extensions.ps1 -Venv .venv` (with
+`-Only`, and for the video package `-FfmpegFolder packaging\ffmpeg\out`, made
+by `packaging/ffmpeg/build.sh` as its header says, and `-FfmpegSource`), copy
+`dist\extensions\SHA256SUMS.txt` to `packaging\extensions\SHA256SUMS.txt`,
+commit that file alone and tag that commit instead. Attach those zips, and
+FFmpeg's source and `.asc` from `packaging\ffmpeg\out` with a video package, to
+the draft in step 4, and pass the folder holding them to
+`check-release-assets.py` in step 3. The workflow takes each package the list
+at the tag pins from the release, checked against its line, and builds only
+the others. A package built this way was not built by the workflow from the
+tagged source, so a code-signing service that signs only such builds will not
+sign it.
 
 When the bundled Qt or FFmpeg version changes, update `SOURCE.txt` and the
-notices to match. The workflow, run by hand for a tag made before
+notices to match. A new FFmpeg is taken by changing `FFMPEG_VERSION` and
+`FFMPEG_SHA256` in `packaging/ffmpeg/build.sh` together; the script checks the
+tarball against that SHA-256 and against FFmpeg's release signature. The workflow, run by hand for a tag made before
 `scripts/check-release-assets.py` existed, stops at that check.
 
 ## The viewer's self-test

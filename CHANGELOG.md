@@ -22,6 +22,10 @@ while the project takes shape.
 - With `solidseas serve --pdm`, `/v1/pdm/check` now looks at nothing outside the service's roots. The search still climbs past the project, but a folder, stored path or library folder outside every root is not looked in, so a reference whose file lies only there is reported as `missing`. `pdm check` on the command line still searches up to the drive root.
 - `solidseas serve` now lets one address hold at most a quarter of the open connections (16 of the default 64), and an answer given before a token is accepted, such as `/v1/health` or a 401, closes the connection; after `/v1/identity`, one more request may follow on the same connection to send the token. Before, one client keeping connections alive with `/v1/health` could hold every slot and make other clients get 503 `busy`. Behind a proxy or a published container port all connections come from one address, so raise `max_connections` there.
 
+### Changed
+
+- The video and SolidCraft extension packages are now built by the release workflow on GitHub's runners from the release's own source, instead of by hand on a Windows PC. The video package's ffmpeg is built from FFmpeg's source with the same LGPL-only settings as before, and that source is published beside it in every release that offers the package.
+
 ## [0.2.653] - 2026-12-15
 
 ### Changed
