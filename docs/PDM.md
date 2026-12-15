@@ -17,7 +17,8 @@ not from the folder catalog. The viewer's part (step 4) is built too: the Histor
 tab, the PDM menu, the Library of Common Parts window and Check Project's Make
 Copies (`solidseas_app/viewer/pdmaction.py` and `pdmlibrary.py`). So is step 5:
 `serve --pdm` and `mcp --pdm` answer status, logs, versions, check-ins, the
-self-contained check and the deleted files, read-only (`docs/API.md` 8.6). Automatic
+self-contained check and the deleted files, read-only, writing not even the vault's
+indexes, and looking at nothing outside the service's roots (`docs/API.md` 8.6). Automatic
 snapshots, with their retention rule and `pdm prune`, are built too (section 3.1).
 Re-pathing a stored reference, renaming a file with every reference to it and
 reading back garbled names (section 10) are built on the command line too; the
@@ -184,7 +185,9 @@ opened:
 There is no step for the old position relative to the document: a file there is
 found only when the climb reaches the folder the two share. The climb continues
 past the project folder to the drive root, because that is where a reference leaks
-into a neighbouring project. Nothing of this has been tried in SOLIDWORKS itself
+into a neighbouring project. Through `serve --pdm` it continues only inside the
+service's roots: a folder or stored path outside them is not looked at, so a file
+that lies only there leaves the reference missing (`docs/API.md` 8.6). Nothing of this has been tried in SOLIDWORKS itself
 yet (bead SolidSeas-bx4q): the order is the help topic's worked example. A
 reference that only the bare name in a folder above the document finds is reported
 on its own, for the user to confirm in SOLIDWORKS.

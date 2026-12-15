@@ -365,8 +365,9 @@ _OPERATIONS: dict[str, tuple[str, str, str, str, tuple[str, ...], bool, str]] = 
         "Check that a project holds every file it uses",
         "Reads every SOLIDWORKS document of the project that holds the folder, read-only, and resolves "
         "each reference the way SOLIDWORKS searches, from the document's folder up past the project "
-        "(docs/PDM.md section 5). A file found in another of the service's roots is named by its root "
-        "and path; one found outside every root only says so (`outside_roots`).",
+        "(docs/PDM.md section 5), but only inside the service's roots: a folder or stored path outside "
+        "every root is not looked at, so a file that lies only there leaves the reference `missing`. A "
+        "file found in another of the service's roots is named by its root and path.",
         (*_PDM, "locked"),
         True,
         "5.21",

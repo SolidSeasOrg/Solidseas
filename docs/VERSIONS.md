@@ -88,6 +88,14 @@ network location on another drive or share than the work tree's is refused befor
 anything there is touched: on Windows, opening a path on a server hands that server
 this account's credentials.
 
+Kept to a folder (`timeline(..., within=FOLDER)`, `gitrepo.find_repository(path,
+within=FOLDER)`), as the REST service keeps it to its root (`docs/API.md` 8.6), the
+search for the repository stops at that folder, and a `.git` file, `commondir`,
+`alternates` or `lfs.storage` naming a folder outside it, or reached through a link
+below it, is refused (`path_refused`, rule `outside_roots`). Without it, on the
+command line and in the viewer, a linked worktree or a submodule whose git folder
+lies elsewhere is read as Git reads it.
+
 ### 3.3 Which commits are versions
 
 The versions of a file are the commits reachable from `HEAD` that changed it, as

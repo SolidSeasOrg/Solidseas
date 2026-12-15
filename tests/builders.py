@@ -7,14 +7,17 @@
 * :func:`build_propset` writes an MS-OLEPS property set stream.
 * :func:`wrap_zlb` and :func:`zlb_chain` write the SOLIDWORKS ZLB framing.
 * :func:`build_modern` writes a 2015+ style container without decoys.
+* :func:`hand_git` writes a Git repository's folder with one commit, without git.
 
 None of this is used by the library; it exists so that the legacy and modern
 readers can be tested without real customer files.
 """
 
+import hashlib
 import struct
 import uuid
 import zlib
+from pathlib import Path
 
 from solidseas.formats.solidworks.modern import encode_name
 from solidseas.formats.solidworks.zlb import ZLB_MAGIC
@@ -606,9 +609,57 @@ def drawing_keywords(sheets: dict[str, list[tuple[str, str, str]]]) -> bytes:
     body = []
     for sheet, views in sheets.items():
         vs = "".join(
-            f"<View id=\"0\" Name={quoteattr(v)} Description={quoteattr(c)}>{escape(f)}</View>"
+            f'<View id="0" Name={quoteattr(v)} Description={quoteattr(c)}>{escape(f)}</View>'
             for v, c, f in views
         )
         body.append(f'<Sheet id="4" Name={quoteattr(sheet)} Type="Sheet">{vs}</Sheet>')
     xml = f'<Keywords id="1" Name="Draw1">{"".join(body)}</Keywords>'
     return b"\x86" + xml.encode("utf-8")
+
+
+def _git_object(objects: Path, kind: str, body: bytes) -> str:
+    raw = f"{kind} {len(body)}".encode() + b"\0" + body
+    oid = hashlib.sha1(raw).hexdigest()
+    folder = objects / oid[:2]
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / oid[2:]).write_bytes(zlib.compress(raw))
+    return oid
+
+
+def _git_tree(objects: Path, files: dict[str, bytes]) -> str:
+    here: dict[str, bytes] = {}
+    below: dict[str, dict[str, bytes]] = {}
+    for path, data in files.items():
+        head, sep, rest = path.partition("/")
+        if sep:
+            below.setdefault(head, {})[rest] = data
+        else:
+            here[head] = data
+    entries = [(name, "100644", _git_object(objects, "blob", data)) for name, data in here.items()]
+    entries += [(name, "40000", _git_tree(objects, sub)) for name, sub in below.items()]
+    entries.sort(key=lambda e: e[0] + ("/" if e[1] == "40000" else ""))  # git's order
+    body = b"".join(m.encode() + b" " + n.encode() + b"\0" + bytes.fromhex(o) for n, m, o in entries)
+    return _git_object(objects, "tree", body)
+
+
+def hand_git(
+    git_dir: Path,
+    files: dict[str, bytes],
+    *,
+    message: str = "one",
+    when: int = 1_790_000_000,
+    objects: Path | None = None,
+) -> str:
+    """A Git repository's folder written by hand, so no git is needed: ``HEAD`` on
+    ``main`` and one commit by "Hand Made" holding ``files`` (``/``-separated paths
+    below the work tree). The objects go to ``objects`` when it is given (the folder an
+    ``alternates`` file names), else to the repository's own. Returns the commit's id."""
+    store = objects or git_dir / "objects"
+    (git_dir / "refs" / "heads").mkdir(parents=True, exist_ok=True)
+    (git_dir / "objects").mkdir(exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    person = f"Hand Made <hand@example.invalid> {when} +0000"
+    body = f"tree {_git_tree(store, files)}\nauthor {person}\ncommitter {person}\n\n{message}\n"
+    commit = _git_object(store, "commit", body.encode())
+    (git_dir / "refs" / "heads" / "main").write_text(commit + "\n", encoding="utf-8")
+    return commit

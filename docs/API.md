@@ -5258,7 +5258,7 @@ with versions.open_version("D:/Jobs/Example/bracket.SLDPRT", "v2") as doc:
 
 ```python
 versions.history(path, *, source="auto", project=None, store=None, max_commits=20_000,
-                 hashes=False) -> dict                                     # file_history
+                 hashes=False, within=None) -> dict                        # file_history
 versions.snapshot(path, *, project=None, store=None, note=None, max_file_bytes=None) -> dict
                                                                            # snapshot_taken
 versions.compare(path, older=None, newer=None, *, source="auto", project=None, store=None,
@@ -5289,7 +5289,11 @@ versions.data_dir() -> str                                  # where the user's s
   `format_not_supported` (rules `reftable`, `repository_extension`,
   `pack_index_version`); objects that do not decode are `damaged_file` (rule
   `git_object`). The walk stops after `max_commits` commits (`truncated`). `hashes`
-  reads every version that is not an LFS pointer to give its `sha256`.
+  reads every version that is not an LFS pointer to give its `sha256`. `within`
+  keeps the reading inside that folder, as the REST service keeps it to its root:
+  the repository is looked for only up to that folder, and a `.git` file,
+  `commondir`, `alternates` or `lfs.storage` that names a folder outside it, or one
+  reached through a link below it, is `path_refused`, rule `outside_roots`.
 - **Snapshots.** `snapshot` copies the file, read-only, into the user's store
   (`data_dir()/history`: `%LOCALAPPDATA%\SolidSeas\history` on Windows,
   `$XDG_DATA_HOME/solidseas/history` elsewhere, `SOLIDSEAS_DATA_DIR` replacing the
@@ -5448,6 +5452,7 @@ from solidseas import pdm
 
 vault = pdm.init("D:/CAD")                        # Vault; vault.created is False for a library already made
 vault = pdm.open("D:/CAD/Jobs/1042")              # the nearest library at or above the path
+vault = pdm.open("D:/CAD", read_only=True)        # one that writes nothing, its indexes included
 vault.settings                                    # Settings: vault.json, format 1
 vault.sections(), vault.projects()                # SectionInfo and Project lists
 vault.project_of(path), vault.tracked(path)
@@ -5457,8 +5462,8 @@ r = vault.scan(path=None)                         # CheckinResult; r.checkin is 
 vault.checkins()                                  # every Checkin record, oldest first
 vault.damaged_checkins()                          # the records that do not hold up: path, reason
 vault.deleted(path=None)                          # DeletedFile list: files gone from disk that have versions
-vault.log(file)                                   # the log part of pdm_result
-vault.show(file, version, source="vault")         # the show part
+vault.log(file, within=None)                      # the log part of pdm_result
+vault.show(file, version, source="vault", within=None)  # the show part
 vault.diff(file, older=None, newer=None, source="vault", measure=True, max_seconds=60.0)  # version_diff data
 vault.restore(file, version, as_name=None)        # the restore part
 vault.check(path=None, plan=False, fix=False, copy_toolbox=False)  # the check part
@@ -5524,7 +5529,13 @@ names.write_plan(target, rows), names.read_plan(source)  # the CSV plan pdm rena
   `.solidseas/vault/checkin-index.json`, so `log`, `show` and a status read only the
   records written since; an entry is used while its record keeps its size and is
   checked field by field each time, and the index is made again when it is missing or
-  does not parse, so it may be deleted at any time. A record
+  does not parse, so it may be deleted at any time. A vault opened with
+  `read_only=True`, as the REST service opens one, reads both indexes but never
+  writes them: when one is missing or out of date it is made from the records in
+  memory, for as long as the `Vault` object lives, and storing a version or a
+  check-in in it is `output_refused`, rule `read_only`. `within` on `log` and
+  `show` keeps the Git reading inside that folder, as `versions.timeline` does
+  (3.26). A record
   names the files the check-in stored (`new`) and the ones it recorded as `removed`;
   only with a revision or state does it also name the unchanged files under its paths,
   with the version they have. `checkin` writes nothing when nothing changed and no label
@@ -6897,7 +6908,8 @@ Each finding of `pdm_check` is one reference of one document (`docs/PDM.md` 5):
 only by a search SOLIDWORKS may not make, so confirm by opening the assembly in
 SOLIDWORKS), `problem` (it keeps the project from being
 self-contained), `found` and `found_in` (`{"root", "path"}` in one of the service's
-roots, or null), `outside_roots` (found, but outside every root, so not named),
+roots, or null), `outside_roots` (found, but outside every root, so not named;
+the service looks up nothing outside its roots, 8.6, so it answers false there),
 `place` (`project`, `library`, `other_project` or `elsewhere`), `status`, `rule`,
 `identity`, `searched` (one of SOLIDWORKS' own search rules found it), `toolbox`,
 `warnings` (codes) and `candidates` (for a reference not found, the files of that name
@@ -7743,13 +7755,23 @@ as HTTP/1.1 with every header of 8.11, and the connection is closed.
   earlier versions of a file, including files deleted since. Each reads the vault of
   the PDM library (3.29) that holds the requested path, which may be the root, a
   folder above it (the root is a project of a larger library) or a folder inside it,
-  in a worker with the route's deadline. Nothing is written except the vault's
-  own index of newest versions (`newest.json`, 3.29), which a status may bring up to
-  date; a vault where it cannot be written is only read. A path in no library
+  in a worker with the route's deadline. Nothing is written: the vault is opened
+  read-only, so its indexes of newest versions and of check-ins (`newest.json` and
+  `checkin-index.json`, 3.29) are read when they are there, made from the records
+  in memory when they are not, and never written, on a vault that has neither yet
+  too. A path in no library
   answers 404 `not_a_library`, and a root served without its subfolders 400
   `invalid_argument` (rule `flat_root`). Every path in an answer is relative to the
   root: the vault's files outside the root are left out, and so is a check-in that
-  names no file below the folder asked for. A file name is checked as text and its
+  names no file below the folder asked for. A file's Git history (`/v1/pdm/log`,
+  and `/v1/pdm/version` with `source=git`) is read only from a repository whose work
+  tree lies inside the root: the search for it stops at the root, so a repository
+  above the root is not looked for (`source=git` then answers 400
+  `invalid_argument`), and a `.git` file, `commondir`, `alternates` or `lfs.storage`
+  that names a folder outside the root, or one reached through a link, is not
+  followed: the log lists the vault's versions with the warning `git_unreadable`,
+  and `source=git` answers 403 `path_refused`, rule `outside_roots`. The command
+  line reads such a repository as Git does. A file name is checked as text and its
   folder found as for any route (8.5), so a file that is gone still has its log and
   versions; the vault decides which files it tracks (400 `invalid_argument`, rule
   `not_tracked`, for another), and a link is refused. `/v1/pdm/checkins` leaves the
@@ -7760,9 +7782,11 @@ as HTTP/1.1 with every header of 8.11, and the connection is closed.
   folder in none; 403 `path_refused`, rule `project_outside_root`, when the root lies
   inside the project). It reads every document of the project read-only and resolves
   each reference the way SOLIDWORKS searches, from the document's folder up past the
-  project (`docs/PDM.md` 5), so it looks at folders above the root; a file it finds
-  is named by root and path only when it lies in one of the service's roots, and
-  otherwise only `outside_roots` says it was found. `plan` lists the copies that
+  project (`docs/PDM.md` 5), but only inside the service's roots: a folder above the
+  project, a stored path or the library folder outside every root is not looked at,
+  so a reference whose file lies only there is `missing`, where `pdm check` on the
+  command line, which climbs to the drive root, may find it. A file it finds is
+  named by root and path. `plan` lists the copies that
   would make the project self-contained, as `pdm check --plan` does; the route never
   makes them. `/v1/pdm/deleted` lists the tracked files below the folder, or the one
   file, that are gone from disk and have versions, as `pdm deleted` does; a folder
@@ -7869,8 +7893,9 @@ Each route accepts exactly the parameters in its row of 8.6
 | Time for the first byte of a request | 5 s (`idle_timeout`), on a new connection and between requests on a kept-alive one | the connection is closed; a new connection that sent nothing is logged |
 | URL | 4 KiB | 414 `uri_too_long` |
 | Headers | 16 KiB in all, at most 100. Reading stops at the limit, so no request makes the service hold more | 431 `headers_too_large` |
-| Requests per connection | 100 | the connection is closed after the answer |
-| Open connections | 64 | 503 `busy`, then closed after at most 0.1 s of reading what the client sent |
+| Requests per connection | 100, on a connection whose requests carry a token. An answer given before a token was accepted (`/v1/health`, a refusal such as 401) closes the connection, so only a client with a token can keep one open between requests. After a `/v1/identity` answer the connection stays open for one more request, the one that sends the token on the connection just checked (8.16); that request closes it unless its token is accepted | the connection is closed after the answer |
+| Open connections | 64 (`ServeConfig.max_connections`) | 503 `busy`, then closed after at most 0.1 s of reading what the client sent |
+| Open connections from one address | a quarter of the open connections, at least 1: 16 of the default 64. Behind a proxy or a published container port every connection comes from the proxy's address, so raise `max_connections` to give it more | 503 `busy`, as above; the log line says `reason=peer_connections` |
 | Requests reading documents at once | 16 | 503 `busy`, `Retry-After: 2` |
 | `/v1/mesh` answers read at once, within those | 2 | 503 `busy`, rule `mesh_in_flight` |
 | Worker processes | one per CPU, at most 4 (`--workers`) | requests wait for a free one, within their deadline |
@@ -7962,7 +7987,9 @@ its peer and the rule (`head_deadline` when part of a head arrived,
 `idle_connection` when a new connection sent nothing), so a flood of idle or
 trickling connections shows. The worker pool logs each worker started, killed,
 replaced or failing to start, with the number running. A connection refused
-over the cap logs `code=busy reason=connections`.
+over the cap logs `code=busy reason=connections`, and one refused because its
+address already holds its share of the connections (8.8) logs `code=busy
+reason=peer_connections`.
 
 Never logged: the query or any path, the token or the `Authorization` header,
 and anything read from a file (property values, stored paths, warnings, the
@@ -7982,7 +8009,8 @@ reach the path report.
   copy its helper reads in a temporary folder, removed after the file (a
   worker killed at its deadline leaves its copy behind until a process of the
   same account next uses the backend a day or more later,
-  `docs/SECURITY_REVIEW.md` finding 59).
+  `docs/SECURITY_REVIEW.md` finding 59). The PDM routes write nothing either, not
+  even the vault's indexes (8.6).
 - Follow a link, junction, mount point or hard link out of a root, or go
   through one: every component of a path is checked before the next is used.
   Nor does it read a cloud placeholder. With `--formats`, this holds for the
@@ -7995,7 +8023,10 @@ reach the path report.
   joined to the document's own folder only after it is refused if it climbs
   out (`..`, a drive, a UNC path, a scheme, a stream, a device), and an Alibre
   assembly's components are found by walking its own folder below the root,
-  never by opening the path the file stores.
+  never by opening the path the file stores. The PDM routes keep to the roots too:
+  a file's Git history is read only from a repository inside the root whose every
+  folder lies there (8.6), and the self-contained check looks up no folder or
+  stored path outside the roots.
 - Make an outbound connection. Its tests refuse every connection and name lookup
   to anything but loopback in the process that runs the service.
 - Return an absolute path, a token or the reader's exception text. A model

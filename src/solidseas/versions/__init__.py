@@ -498,6 +498,7 @@ def timeline(
     max_commits: int = DEFAULT_MAX_COMMITS,
     hashes: bool = False,
     max_file_bytes: int | None = DEFAULT_MAX_VERSION_BYTES,
+    within: str | os.PathLike | None = None,
 ) -> Timeline:
     """The history of the file at ``path`` as a :class:`Timeline` (close it when done).
 
@@ -505,7 +506,9 @@ def timeline(
     repository's work tree and Git has a version of it, else the snapshots. ``project``
     or ``store`` names the snapshot store to read (default: the user's own). Git's walk
     stops after ``max_commits`` commits (``truncated``). ``hashes`` also reads every Git
-    version that is not an LFS pointer to give its SHA-256."""
+    version that is not an LFS pointer to give its SHA-256. ``within`` keeps the Git
+    reading inside that folder (:func:`.gitrepo.find_repository`): a repository above it
+    is not looked for, and one that names a folder outside it is refused."""
     _check_source(source)
     if isinstance(max_commits, bool) or not isinstance(max_commits, int) or max_commits < 1:
         raise InvalidArgumentError(
@@ -517,7 +520,7 @@ def timeline(
     limit = max_file_bytes if max_file_bytes is not None else DEFAULT_MAX_VERSION_BYTES
     t: Timeline | None = None
     if source in ("auto", "git"):
-        repo = gitrepo.find_repository(full)
+        repo = gitrepo.find_repository(full, within=within)
         if repo is None:
             if source == "git":
                 raise InvalidArgumentError(

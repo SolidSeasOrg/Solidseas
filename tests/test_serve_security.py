@@ -59,6 +59,7 @@ from solidseas.serve import (
     load_tokens,
 )
 from solidseas.serve import tokens as token_mod
+from solidseas.serve.server import peer_connection_limit
 from solidseas.workers import WorkerPool
 from support import NATIVE, PARTS, fixture_path
 from test_hardening import LEGACY_LIES, _eocd_flood, _legacy_crafted, _local_bodies, _runaway_strings
@@ -1079,6 +1080,95 @@ def test_connections_past_the_cap_answer_503(tmp_path):
         running.close()
 
 
+def _connect_from(source: str, port: int) -> socket.socket:
+    """A connection to the service from the loopback address ``source``; skips where this
+    system has only 127.0.0.1 (Linux answers on all of 127.0.0.0/8)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(10)
+    try:
+        s.bind((source, 0))
+        s.connect(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        pytest.skip(f"no connection from {source} here")
+    return s
+
+
+def _read_until_closed(s: socket.socket) -> bytes:
+    out = []
+    while True:
+        try:
+            chunk = s.recv(65536)
+        except (ConnectionResetError, ConnectionAbortedError):
+            break
+        if not chunk:
+            break
+        out.append(chunk)
+    return b"".join(out)
+
+
+def test_one_address_cannot_hold_every_connection(tmp_path):
+    """One peer holds at most a quarter of the connections (``docs/API.md`` 8.8): past
+    that its own connections answer 503, while another address is still served."""
+    assert peer_connection_limit(64) == 16 and peer_connection_limit(8) == 2 and peer_connection_limit(3) == 1
+    running = Running({"a": tmp_path}, workers=1, max_connections=8, read_timeout=10.0, idle_timeout=10.0)
+    held: list[socket.socket] = []
+    try:
+        held = [socket.create_connection(("127.0.0.1", running.port), timeout=10) for _ in range(2)]
+        time.sleep(0.3)
+        raw = _raw(running.port, ["GET /v1/health HTTP/1.1", f"Host: 127.0.0.1:{running.port}"])
+        assert status_of(raw) == 503 and body_of(raw)["error"]["code"] == "busy"
+        assert any("reason=peer_connections" in line for line in running.log.lines)
+        other = _connect_from("127.0.0.2", running.port)
+        with other:
+            other.sendall(f"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1:{running.port}\r\n\r\n".encode())
+            assert status_of(_read_until_closed(other)) == 200
+        for s in held:
+            s.close()
+        assert wait_for(lambda: running.request("/v1/health", token=None).status == 200, 10)
+    finally:
+        for s in held:
+            s.close()
+        running.close()
+
+
+def test_an_answer_before_a_token_closes_the_connection(srv):
+    """A connection is kept alive only by requests that carry a token: /v1/health and a
+    refusal answer and close, so a client without one cannot hold a connection open
+    between requests. /v1/identity leaves room for one more request, the one that sends
+    the token on the connection just checked (8.16)."""
+    import http.client
+
+    def get(conn, path, token=None):
+        conn.request("GET", path, headers={"Authorization": f"Bearer {token}"} if token else {})
+        r = conn.getresponse()
+        r.read()
+        return r
+
+    for path, token in (("/v1/health", None), ("/v1/health", TOKEN), ("/v1/version", None)):
+        conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=30)
+        try:
+            r = get(conn, path, token)
+            assert r.getheader("Connection") == "close" and r.will_close, path
+        finally:
+            conn.close()
+    identity = "/v1/identity?client=tests&nonce=" + "n" * 32
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=30)
+    try:
+        assert not get(conn, identity).will_close  # checked: the token comes next
+        for _ in range(3):  # with a token, one connection serves request after request
+            r = get(conn, "/v1/version", TOKEN)
+            assert r.status == 200 and r.getheader("Connection") is None and not r.will_close
+        assert not get(conn, identity).will_close
+        assert get(conn, identity).will_close  # a second request without a token
+    finally:
+        conn.close()
+    with socket.create_connection(("127.0.0.1", srv.port), timeout=20) as s:  # a second request goes unread
+        head = f"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1:{srv.port}\r\n\r\n"
+        s.sendall((head + head).encode())
+        assert _read_until_closed(s).count(b"HTTP/1.1 200") == 1
+
+
 # --------------------------------------------------------------------------- the query allowlist
 BAD_QUERIES = [
     ("document", "root=jobs&path=o02_boxA.SLDPRT&bogus=1", "unknown_parameter", "bogus"),
@@ -1606,7 +1696,6 @@ def test_a_file_is_read_only_as_a_format_the_service_reads(tmp_path):
     ).limits == SERVE_LIMITS.replace(triangles=5)
 
 
-
 def test_a_root_served_without_subfolders_reads_no_file_below_a_documents_folder(tmp_path):
     """A model file in a root served without its subfolders reads the files it names from
     its own folder only, and the service's Alibre component search has bounds of its own."""
@@ -1634,6 +1723,7 @@ def test_a_root_served_without_subfolders_reads_no_file_below_a_documents_folder
         500,
         5.0,
     )
+
 
 def test_a_slow_crashing_or_greedy_file_is_contained(tmp_path):
     for name in ("slow.SLDPRT", "crash.SLDPRT", "bomb.SLDPRT", "fine.SLDPRT"):

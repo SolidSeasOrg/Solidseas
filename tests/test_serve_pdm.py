@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from builders import TreeXml, part_with_creation_time, resolving_assembly
+from builders import TreeXml, hand_git, part_with_creation_time, resolving_assembly
 from jsonschema_subset import validate
 from serve_support import Running
 from solidseas import Root, Roots, model, pdm
@@ -366,10 +366,160 @@ def test_nothing_is_written(lib, srv):
 
     before = snapshot()
     ok(srv.get("pdm/status", root="cad"))
+    ok(srv.get("pdm/log", root="cad", path="Jobs/1042/bracket.sldprt"))
+    ok(srv.get("pdm/version", root="cad", path="Jobs/1042/model.x_b", version="v1"))
     ok(srv.get("pdm/check", root="cad", path="Jobs/2001"))
     ok(srv.get("pdm/checkins", root="cad"))
     ok(srv.get("pdm/deleted", root="cad"))
     assert snapshot() == before
+
+
+def _files(folder: Path) -> dict[str, tuple[int, int]]:
+    return {
+        str(p): (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in folder.rglob("*")
+        if p.is_file() and not p.is_symlink()
+    }
+
+
+def test_nothing_is_written_on_a_fresh_vault(tmp_path):
+    """A vault with neither index yet (``newest.json``, ``checkin-index.json``): every
+    route answers from the records, keeps the indexes in memory and writes neither."""
+    from solidseas.pdm.vault import CHECKIN_INDEX_NAME, NEWEST_NAME
+
+    cad = tmp_path / "CAD"
+    write(cad / "Jobs" / "2001" / "p.SLDPRT", part_with_creation_time(CT))
+    write(cad / "Jobs" / "2001" / "plate.step", "plate one")
+    write(cad / "Jobs" / "2001" / "asm.SLDASM", assembly(["Q:\\Old\\2001\\p.SLDPRT"]))
+    vault = pdm.init(cad)
+    vault.checkin([cad], "first")
+    write(cad / "Jobs" / "2001" / "plate.step", "plate two")
+    bump(cad / "Jobs" / "2001" / "plate.step")
+    write(cad / "Jobs" / "2001" / "gone.step", "soon gone")
+    vault.checkin([cad], "second")
+    (cad / "Jobs" / "2001" / "gone.step").unlink()
+    indexes = [vault.folder + "/" + CHECKIN_INDEX_NAME, vault.folder + "/" + NEWEST_NAME]
+    for path in indexes:
+        if os.path.exists(path):
+            os.remove(path)
+    before = _files(tmp_path)
+    running = Running({"cad": cad}, pdm=True, workers=1)
+    try:
+        status = ok(running.get("pdm/status", root="cad", unchanged="1"))["data"]
+        assert {f["path"]: f["state"] for f in status["files"]}["Jobs/2001/gone.step"] == "gone"
+        log = ok(running.get("pdm/log", root="cad", path="Jobs/2001/plate.step"))["data"]
+        assert [c["note"] for v in log["versions"] for c in v.get("checkins") or ()] == ["second", "first"]
+        ok(running.get("pdm/version", root="cad", path="Jobs/2001/p.SLDPRT", version="v1"))
+        checkins = ok(running.get("pdm/checkins", root="cad"))["data"]["checkins"]
+        assert [c["note"] for c in checkins] == ["second", "first"]
+        ok(running.get("pdm/check", root="cad", path="Jobs/2001", plan="1"))
+        deleted = ok(running.get("pdm/deleted", root="cad"))["data"]["files"]
+        assert [f["path"] for f in deleted] == ["Jobs/2001/gone.step"]
+    finally:
+        running.close()
+    assert _files(tmp_path) == before
+    assert not any(os.path.exists(path) for path in indexes)
+
+
+def test_a_read_only_vault_stores_nothing(tmp_path):
+    from solidseas.errors import OutputRefusedError
+
+    cad = tmp_path / "CAD"
+    write(cad / "Jobs" / "1" / "plate.step", "plate")
+    pdm.init(cad)
+    before = _files(tmp_path)
+    vault = pdm.open_vault(cad, read_only=True)
+    assert vault.status(cad).counts["new"] == 1 and vault.checkins() == []
+    with pytest.raises(OutputRefusedError) as err:
+        vault.checkin([cad], "not stored")
+    assert err.value.detail["rule"] == "read_only"
+    assert _files(tmp_path) == before
+
+
+def _git_cases(base: Path) -> dict[str, Path]:
+    """Four libraries, each with one file whose Git history lies outside the library's
+    root or above it: a ``.git`` file naming a folder elsewhere, a ``commondir``
+    elsewhere, ``alternates`` naming an objects folder elsewhere, and a repository
+    above the root. Each commit's subject and author would show if it were read."""
+    roots = {}
+    for case in ("gitfile", "commondir", "alternates", "above"):
+        top = base / case
+        cad = top / "CAD"
+        rel = "Jobs/1/p.step"
+        write(cad / rel, "the part")
+        elsewhere = top / "elsewhere"
+        if case == "gitfile":
+            hand_git(elsewhere / "repo.git", {rel: b"the part"}, message="SECRET-SUBJECT")
+            write(cad / ".git", f"gitdir: {elsewhere / 'repo.git'}\n")
+        elif case == "commondir":
+            hand_git(elsewhere / "common", {rel: b"the part"}, message="SECRET-SUBJECT")
+            write(cad / ".git" / "HEAD", "ref: refs/heads/main\n")
+            write(cad / ".git" / "commondir", f"{elsewhere / 'common'}\n")
+        elif case == "alternates":
+            hand_git(
+                cad / ".git", {rel: b"the part"}, message="SECRET-SUBJECT", objects=elsewhere / "objects"
+            )
+            write(cad / ".git" / "objects" / "info" / "alternates", f"{elsewhere / 'objects'}\n")
+        else:
+            hand_git(top / ".git", {f"CAD/{rel}": b"the part"}, message="SECRET-SUBJECT")
+        pdm.init(cad).checkin([cad], "first")
+        roots[case] = cad
+    return roots
+
+
+def test_the_git_history_is_read_only_inside_the_root(tmp_path):
+    """``/v1/pdm/log`` and ``/v1/pdm/version?source=git`` read a repository only when it
+    lies inside the root with every folder it names (``docs/API.md`` 8.13); the CLI
+    reads each of them, since worktrees, submodules and shared objects are real."""
+    roots = _git_cases(tmp_path)
+    for case, cad in roots.items():  # the CLI reads every one of them
+        log = pdm.open_vault(cad).log(cad / "Jobs" / "1" / "p.step")
+        assert log["git"] is not None and log["warnings"] == [], case
+        assert "SECRET-SUBJECT" in json.dumps(log["versions"]), case
+    running = Running(roots, pdm=True, workers=1)
+    try:
+        for case in roots:
+            r = running.get("pdm/log", root=case, path="Jobs/1/p.step")
+            data = ok(r)["data"]
+            assert data["git"] is None and [v["source"] for v in data["versions"]] == ["vault"], case
+            assert b"SECRET-SUBJECT" not in r.body and b"Hand Made" not in r.body, case
+            codes = [w["code"] for w in data["warnings"]]
+            assert codes == ([] if case == "above" else ["git_unreadable"]), case
+            no_host_paths(running, r.body, tmp_path / case / "CAD")
+            r = running.get("pdm/version", root=case, path="Jobs/1/p.step", version="v1", source="git")
+            if case == "above":  # the repository above the root is not looked for
+                assert error(r, 400, "invalid_argument")["detail"]["parameter"] == "source"
+            else:
+                assert error(r, 403, "path_refused")["detail"]["rule"] == "outside_roots", case
+            assert b"SECRET-SUBJECT" not in r.body
+    finally:
+        running.close()
+
+
+def test_the_check_looks_up_nothing_outside_the_roots(tmp_path):
+    """The CLI's check climbs past the project to the file system's root as SOLIDWORKS
+    does; the service's climbs only inside its roots, so a file found only outside them
+    is missing there, and nothing about it is sent."""
+    outer = tmp_path / "outer"
+    cad = outer / "CAD"
+    write(cad / "Jobs" / "2001" / "asm.SLDASM", assembly(["Q:\\Old\\2001\\far.SLDPRT"]))
+    write(outer / "2001" / "far.SLDPRT", part_with_creation_time(CT))  # above the root, by its folder
+    pdm.init(cad)
+    cli = check_project(cad / "Jobs" / "2001")
+    far = next(f for f in cli.findings if f.file_name == "far.SLDPRT")
+    assert far.result == "outside" and far.found == outer / "2001" / "far.SLDPRT"
+    running = Running({"cad": cad}, pdm=True, workers=1)
+    try:
+        r = running.get("pdm/check", root="cad", path="Jobs/2001", plan="1")
+        data = ok(r)["data"]
+        (row,) = [f for f in data["findings"] if f["file_name"] == "far.SLDPRT"]
+        assert row["result"] == "missing" and row["found"] is None
+        assert data["plan"]["copies"] == []
+        no_host_paths(running, r.body, cad)
+    finally:
+        running.close()
+    kept = check_project(cad / "Jobs" / "2001", within=[(cad, True)])
+    assert [f.result for f in kept.findings if f.file_name == "far.SLDPRT"] == ["missing"]
 
 
 # --------------------------------------------------------------------------- the MCP tools

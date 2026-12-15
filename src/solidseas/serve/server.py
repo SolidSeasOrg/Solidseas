@@ -15,8 +15,14 @@ meets them:
    closed. A URL may be 4 KiB and the headers 16 KiB: the headers stop being
    read, and the request answers 431, as soon as they pass that, so no client
    makes the service hold more. A request may carry no body, and must name
-   HTTP/1.0 or 1.1. At most ``max_connections`` connections are open at once;
-   one closed because its head did not arrive in time is logged.
+   HTTP/1.0 or 1.1. At most ``max_connections`` connections are open at once, and
+   at most a quarter of them (:func:`peer_connection_limit`) from one address, so one
+   client cannot hold every slot; one closed because its head did not arrive in time
+   is logged. An answer given before a token was accepted (``/v1/health``, a
+   refusal) closes its connection, so a connection is kept alive only by a client
+   that holds a token. ``/v1/identity`` is the one exception: the client sends its
+   token next on the same connection (item 5), so it may make one more request, and
+   that one closes the connection unless its token is accepted.
 3. **Host, Origin and Fetch Metadata** (``loopback-browser-dashboard``),
    before routing: the ``Host`` header must name the bound address or an
    allowed host, with the bound port, or an ``identity_addresses`` entry,
@@ -1894,6 +1900,12 @@ class _Refuser:
                     request.close()
 
 
+def peer_connection_limit(max_connections: int) -> int:
+    """How many connections one peer address may have open at once: a quarter of
+    ``max_connections``, at least 1 (``docs/API.md`` 8.8)."""
+    return max(1, max_connections // 4)
+
+
 class _HTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = sys.platform != "win32"  # on Windows it would let another program take the port
@@ -1902,8 +1914,27 @@ class _HTTPServer(ThreadingHTTPServer):
         self.app = app
         self.address_family = socket.AF_INET6 if ":" in address[0] else socket.AF_INET
         self._connections = threading.BoundedSemaphore(app.config.max_connections)
+        self._peer_limit = peer_connection_limit(app.config.max_connections)
+        self._peers: dict[str, int] = {}  # open connections by peer address
+        self._peers_lock = threading.Lock()
         self._refuser = _Refuser()
         super().__init__(address, _Handler)
+
+    def _take_peer(self, peer: str) -> bool:
+        with self._peers_lock:
+            n = self._peers.get(peer, 0)
+            if n >= self._peer_limit:
+                return False
+            self._peers[peer] = n + 1
+            return True
+
+    def _release_peer(self, peer: str) -> None:
+        with self._peers_lock:
+            n = self._peers.get(peer, 0) - 1
+            if n > 0:
+                self._peers[peer] = n
+            else:
+                self._peers.pop(peer, None)
 
     def server_bind(self) -> None:
         # HTTPServer.server_bind asks DNS for the bound name (socket.getfqdn): an outbound
@@ -1916,7 +1947,17 @@ class _HTTPServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[0], self.server_address[1]
 
     def process_request(self, request, client_address) -> None:
+        # One peer's share first, so a client that opens connections without end holds at
+        # most its quarter of the slots and every other address still gets one.
+        peer = _peer_key(client_address)
+        if not self._take_peer(peer):
+            self._refuser.refuse(request)
+            LOG.info(
+                "rid=- client=- peer=%s status=503 code=busy reason=peer_connections", _peer(client_address)
+            )
+            return
         if not self._connections.acquire(blocking=False):
+            self._release_peer(peer)
             self._refuser.refuse(request)
             LOG.info("rid=- client=- peer=%s status=503 code=busy reason=connections", _peer(client_address))
             return
@@ -1924,6 +1965,7 @@ class _HTTPServer(ThreadingHTTPServer):
             super().process_request(request, client_address)
         except BaseException:
             self._connections.release()
+            self._release_peer(peer)
             raise
 
     def process_request_thread(self, request, client_address) -> None:
@@ -1931,6 +1973,7 @@ class _HTTPServer(ThreadingHTTPServer):
             super().process_request_thread(request, client_address)
         finally:
             self._connections.release()
+            self._release_peer(_peer_key(client_address))
 
     def handle_error(self, request, client_address) -> None:
         exc = sys.exc_info()[1]
@@ -1950,6 +1993,14 @@ def _peer(client_address) -> str:
     return host if re.fullmatch(r"[0-9A-Fa-f.:%a-zA-Z]{1,64}", host) else "-"
 
 
+def _peer_key(client_address) -> str:
+    """The address connections are counted under: the peer's address without its port."""
+    try:
+        return str(client_address[0])
+    except (IndexError, TypeError):
+        return "-"
+
+
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "solidseas"
@@ -1962,6 +2013,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.rfile.close()  # the head is read through _HeadReader; bodies are never read
         self.rfile = _HeadReader(self.connection)
         self._served = 0
+        self._tokenless = 0  # 1 after a /v1/identity answer, until a request with a token
 
     def version_string(self) -> str:
         return "solidseas"
@@ -2061,6 +2113,16 @@ class _Handler(BaseHTTPRequestHandler):
         if getattr(self, "request_version", None) == "HTTP/0.9":
             # an HTTP/0.9 response is a bare body: answer as 1.1, with every header, and close
             self.request_version = "HTTP/1.1"
+            answer.close = True
+        if getattr(self, "_client", "-") != "-":
+            self._tokenless = 0
+        elif self._route == "/v1/identity" and answer.status == 200 and not getattr(self, "_tokenless", 0):
+            # a client checks the service and then sends its token on this same connection
+            # (8.16): it may make one more request, which must carry the token
+            self._tokenless = 1
+        else:
+            # no token accepted: answer, then close, so a connection kept alive without a
+            # token does not hold a slot (docs/API.md 8.8)
             answer.close = True
         if answer.close:
             self.close_connection = True

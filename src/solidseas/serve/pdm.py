@@ -16,10 +16,18 @@ above it or a folder inside it, and answers with every path relative to the root
 * a file the self-contained check finds is given as a root id and a path when it lies
   in one of the service's roots, and as null (``outside_roots``) when it does not.
 
-Nothing here writes: the vault is only read, :func:`solidseas.pdm.check.check_project`
-opens every document read-only, and the check's ``plan`` only lists copies
-(:func:`solidseas.pdm.check.plan_copies`), never makes them. The check's answer is built by
-:func:`solidseas.pdm.library.check_report`, as ``pdm check --json`` is.
+Nothing here writes: the vault is opened read-only (``open_vault(..., read_only=True)``),
+so even its indexes of newest versions and check-ins are kept in memory and never
+written, :func:`solidseas.pdm.check.check_project` opens every document read-only, and
+the check's ``plan`` only lists copies (:func:`solidseas.pdm.check.plan_copies`), never
+makes them. The check's answer is built by :func:`solidseas.pdm.library.check_report`,
+as ``pdm check --json`` is.
+
+Nothing here reads outside the service's roots: a file's Git history is read only from
+a repository inside the root, whose every folder lies there too
+(:func:`solidseas.versions.gitrepo.find_repository` with ``within``), and the
+self-contained check looks up no file outside the roots (``check_project`` with
+``within``).
 """
 
 from __future__ import annotations
@@ -127,7 +135,7 @@ def _open(params: dict[str, Any]):
         raise PathRefusedError("the path is not inside the root", detail={"rule": "outside_roots"})
     if pdm.find_library(host) is None:
         raise not_a_library()
-    vault = pdm.open_vault(host)
+    vault = pdm.open_vault(host, read_only=True)
     return vault, _Scope(vault, within), host
 
 
@@ -157,7 +165,7 @@ def status(params: dict[str, Any]) -> dict[str, Any]:
 
 def log(params: dict[str, Any]) -> dict[str, Any]:
     vault, scope, host = _open(params)
-    data = vault.log(host)
+    data = vault.log(host, within=scope.within)
     git = data["git"]
     return {
         "library": scope.library,
@@ -172,7 +180,7 @@ def log(params: dict[str, Any]) -> dict[str, Any]:
 
 def version(params: dict[str, Any]) -> dict[str, Any]:
     vault, scope, host = _open(params)
-    data = vault.show(host, params["version"], source=params.get("source") or "vault")
+    data = vault.show(host, params["version"], source=params.get("source") or "vault", within=scope.within)
     out = {
         "library": scope.library,
         "path": scope.path_in_root(host) or "",
@@ -279,10 +287,13 @@ def check(params: dict[str, Any]) -> dict[str, Any]:
             detail={"rule": "project_outside_root"},
         )
     copy_toolbox = bool(params.get("copy_toolbox"))
-    result = check_project(
-        Path(vault.absolute(project.path)), library=library_folder(vault), copy_toolbox=copy_toolbox
-    )
     roots = [r for r in params.get("roots") or () if isinstance(r, dict)]
+    result = check_project(
+        Path(vault.absolute(project.path)),
+        library=library_folder(vault),
+        copy_toolbox=copy_toolbox,
+        within=[(r["path"], bool(r.get("recursive", True))) for r in roots] or [(scope.within, True)],
+    )
 
     def place(path) -> dict[str, str] | None:
         for r in roots:

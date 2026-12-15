@@ -21,6 +21,14 @@ cloud placeholder is never recalled. A ``.git`` file, ``commondir``, ``alternate
 than the work tree's is refused before anything there is touched (on Windows the open
 alone would hand the share this account's credentials).
 
+**Kept inside a folder.** :func:`find_repository` with ``within`` (the REST service
+passes the root, ``docs/API.md`` 8.13) looks for the repository only from the file's
+folder up to that folder, and refuses with :class:`~solidseas.errors.PathRefusedError`,
+rule ``outside_roots``, a file outside it and a ``.git`` file, ``commondir``,
+``alternates`` or ``lfs.storage`` that names a folder outside it or reached through a
+link below it. Without ``within`` (the CLI and the viewer) a linked worktree or a
+submodule whose shared folder lies elsewhere is read as git reads it.
+
 Refused, with ``format_not_supported``: references kept in the reftable format (rule
 ``reftable``), an extension of repository format 1 SolidSeas does not know
 (``repository_extension``) and a pack index of version 1 (``pack_index_version``). An
@@ -54,7 +62,7 @@ from ..errors import (
     SolidSeasError,
     VersionUnavailableError,
 )
-from ..formats.solidworks._io import open_readonly
+from ..formats.solidworks._io import check_folder_within, open_readonly, relative_parts
 from ..resolve.names import fold
 
 GIT_FOLDER = ".git"
@@ -228,11 +236,44 @@ def _anchor(path: str) -> str:
     return os.path.normcase(ntpath.splitdrive(path)[0]) if os.name == "nt" else ""
 
 
-def _check_target(target: str, base: str, what: str) -> str:
+def _outside(what: str) -> PathRefusedError:
+    return PathRefusedError(
+        f"{what} names a folder outside the folder the reading is kept to, which is never read",
+        detail={"rule": "outside_roots"},
+    )
+
+
+def _inside(path: str, within: str) -> bool:
+    """Whether ``path`` is ``within`` or lies below it, from the text alone."""
+    full, folder = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(within))
+    if full == folder:
+        return True
+    try:
+        relative_parts(full, folder)
+    except PathRefusedError:
+        return False
+    return True
+
+
+def _confine(target: str, within: str | None, what: str) -> None:
+    """With ``within``, refuse ``target`` unless it is that folder or lies below it with
+    no link on the way (rule ``outside_roots``, or ``link_in_path`` for a link). A
+    folder that is not there passes: nothing is read from it."""
+    if within is None:
+        return
+    if not _inside(target, within):
+        raise _outside(what)
+    try:
+        check_folder_within(target, within)  # a link on the way raises LinkRefusedError
+    except (FileNotFoundError, NotADirectoryError):
+        return
+
+
+def _check_target(target: str, base: str, what: str, within: str | None = None) -> str:
     """``target`` (absolute) when the repository may read there: never a device or
     long-path prefix, and on Windows never a network location on another drive or share
     than ``base``, decided from the text and the drive's type before anything there is
-    opened."""
+    opened. With ``within``, also never outside that folder (:func:`_confine`)."""
     full = os.path.abspath(target)
     # judged on the text as written too: Windows reads \??\UNC\host\share as a share
     if any(t.replace("/", "\\").startswith(("\\\\?\\", "\\\\.\\", "\\??\\")) for t in (target, full)):
@@ -247,6 +288,7 @@ def _check_target(target: str, base: str, what: str) -> str:
                 f"{what} names a network location outside the repository's own drive, which is never read",
                 detail={"rule": "network_location"},
             )
+    _confine(full, within, what)
     return full
 
 
@@ -535,15 +577,16 @@ def _ofs_delta_base(data: bytes, pos: int) -> tuple[int, int]:
 class _ObjectStore:
     """The objects of one ``objects`` folder and those of its alternates."""
 
-    def __init__(self, folder: str, hash_len: int, depth: int = 0) -> None:
+    def __init__(self, folder: str, hash_len: int, depth: int = 0, within: str | None = None) -> None:
         self.folder = folder
         self.hash_len = hash_len
+        self.within = within
         self._packs: list[_Pack] | None = None
         self.alternates: list[_ObjectStore] = []
         if depth < MAX_ALTERNATE_DEPTH:
             for alt in self._alternate_folders():
                 try:
-                    self.alternates.append(_ObjectStore(alt, hash_len, depth + 1))
+                    self.alternates.append(_ObjectStore(alt, hash_len, depth + 1, within))
                 except OSError:
                     continue  # an alternate that is gone: its objects are missing, which is reported
 
@@ -561,7 +604,7 @@ class _ObjectStore:
             if line.startswith('"') and line.endswith('"') and len(line) > 1:
                 line = line[1:-1]
             target = line if os.path.isabs(line) else os.path.join(self.folder, line)
-            target = _check_target(target, self.folder, "the repository's alternates")
+            target = _check_target(target, self.folder, "the repository's alternates", self.within)
             if not os.path.isdir(target) or _is_link(target):
                 continue
             out.append(target)
@@ -614,12 +657,14 @@ class _ObjectStore:
 # --------------------------------------------------------------------------- the repository
 class Repository:
     """A repository found from a file (:func:`find_repository`), read-only. Close it
-    (or use it as a context manager) to release the pack files it holds open."""
+    (or use it as a context manager) to release the pack files it holds open. With
+    ``within``, its object folders and Git LFS folder must lie inside that folder."""
 
-    def __init__(self, work_tree: str, git_dir: str, common_dir: str) -> None:
+    def __init__(self, work_tree: str, git_dir: str, common_dir: str, within: str | None = None) -> None:
         self.work_tree = work_tree
         self.git_dir = git_dir
         self.common_dir = common_dir
+        self.within = within
         try:
             config = parse_config(
                 _read(os.path.join(common_dir, "config"), common_dir, MAX_SMALL_FILE).decode(
@@ -653,7 +698,7 @@ class Repository:
                 "the repository's objects folder is a link, which is never followed",
                 detail={"rule": "link_in_path"},
             )
-        self.store = _ObjectStore(objects, self.hash_len)
+        self.store = _ObjectStore(objects, self.hash_len, within=within)
         self.shallow = self._read_shallow()
         # a partial clone: older git names its remote in extensions.partialClone, newer marks
         # the remote itself as a promisor
@@ -693,7 +738,7 @@ class Repository:
         custom = self.config.get("lfs.storage")
         if custom:
             target = custom if os.path.isabs(custom) else os.path.join(self.common_dir, custom)
-            return _check_target(target, self.common_dir, "lfs.storage")
+            return _check_target(target, self.common_dir, "lfs.storage", self.within)
         return os.path.join(self.common_dir, "lfs")
 
     # ------------------------------------------------------------------ references
@@ -1194,22 +1239,22 @@ def _person(value: bytes | None, encoding: str) -> tuple[str | None, int | None,
 
 
 # --------------------------------------------------------------------------- discovery
-def _git_dir_from_file(path: str, folder: str) -> str:
+def _git_dir_from_file(path: str, folder: str, within: str | None = None) -> str:
     text = _text_line(_read(path, folder, MAX_SMALL_FILE))
     if not text.startswith("gitdir:"):
         raise GitObjectError("a .git file does not name a repository folder")
     target = text[7:].strip()
     full = target if os.path.isabs(target) else os.path.join(folder, target)
-    return _check_target(os.path.normpath(full), folder, "the .git file")
+    return _check_target(os.path.normpath(full), folder, "the .git file", within)
 
 
-def _common_dir(git_dir: str) -> str:
+def _common_dir(git_dir: str, within: str | None = None) -> str:
     try:
         text = _text_line(_read(os.path.join(git_dir, "commondir"), git_dir, MAX_SMALL_FILE))
     except FileNotFoundError:
         return git_dir
     full = text if os.path.isabs(text) else os.path.join(git_dir, text)
-    return _check_target(os.path.normpath(full), git_dir, "the repository's commondir")
+    return _check_target(os.path.normpath(full), git_dir, "the repository's commondir", within)
 
 
 def _looks_like_git_dir(git_dir: str, common_dir: str) -> bool:
@@ -1218,11 +1263,24 @@ def _looks_like_git_dir(git_dir: str, common_dir: str) -> bool:
     )
 
 
-def find_work_tree(path: str) -> tuple[str, str, str] | None:
+def find_work_tree(path: str, *, within: str | os.PathLike | None = None) -> tuple[str, str, str] | None:
     """``(work tree, git folder, shared git folder)`` of the repository holding
     ``path``, looked for from its folder upwards on the same file system, or None. A
-    ``.git`` that is a link raises :class:`LinkRefusedError`: it is never followed."""
+    ``.git`` that is a link raises :class:`LinkRefusedError`: it is never followed.
+
+    With ``within``, the search stops at that folder (it is looked in, the folders above
+    it are not), ``path`` must lie below it, and the git folder and shared git folder a
+    ``.git`` file and ``commondir`` name must lie inside it, with no link on the way:
+    :class:`PathRefusedError`, rule ``outside_roots``, otherwise."""
     folder = os.path.dirname(os.path.abspath(path))
+    top = None if within is None else os.path.abspath(os.fspath(within))
+    if top is not None:
+        if not _inside(folder, top):
+            raise PathRefusedError("the file is not inside the folder", detail={"rule": "outside_roots"})
+        try:
+            check_folder_within(folder, top)  # no link between the folder and the file
+        except (FileNotFoundError, NotADirectoryError):
+            return None
     try:
         dev = os.stat(folder).st_dev if os.name != "nt" else None
     except OSError:
@@ -1242,13 +1300,15 @@ def find_work_tree(path: str) -> tuple[str, str, str] | None:
             if stat.S_ISDIR(st.st_mode):
                 git_dir = dotgit
             elif stat.S_ISREG(st.st_mode):
-                git_dir = _git_dir_from_file(dotgit, folder)
+                git_dir = _git_dir_from_file(dotgit, folder, top)
             else:
                 git_dir = None
             if git_dir is not None:
-                common = _common_dir(git_dir)
+                common = _common_dir(git_dir, top)
                 if _looks_like_git_dir(git_dir, common):
                     return folder, git_dir, common
+        if top is not None and os.path.normcase(folder) == os.path.normcase(top):
+            return None  # never above the folder it was kept to
         parent = os.path.dirname(folder)
         if parent == folder:
             return None
@@ -1262,12 +1322,15 @@ def find_work_tree(path: str) -> tuple[str, str, str] | None:
     return None
 
 
-def find_repository(path: str) -> Repository | None:
-    """The repository whose work tree holds ``path``, opened read-only, or None."""
-    found = find_work_tree(path)
+def find_repository(path: str, *, within: str | os.PathLike | None = None) -> Repository | None:
+    """The repository whose work tree holds ``path``, opened read-only, or None. With
+    ``within``, only a repository inside that folder, whose every folder it reads lies
+    there too (:func:`find_work_tree`)."""
+    top = None if within is None else os.path.abspath(os.fspath(within))
+    found = find_work_tree(path, within=top)
     if found is None:
         return None
-    return Repository(*found)
+    return Repository(*found, within=top)
 
 
 def blob_hasher(size: int, object_format: str) -> Any:

@@ -15,9 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from builders import hand_git
 from solidseas import model, versions
 from solidseas.errors import (
     FormatNotSupportedError,
+    InvalidArgumentError,
     LinkRefusedError,
     PathRefusedError,
     VersionNotFoundError,
@@ -830,3 +832,111 @@ def test_a_long_chain_that_copies_its_base_again_and_again_stops_near_its_budget
             repo.read_blob(objects[-1][0], limit=8 << 20)
         assert time.monotonic() - started < 0.01 + within(1.0)
     assert model.error_code(err.value) == "limit_exceeded" and err.value.detail == {"limit": "seconds"}
+
+
+# --------------------------------------------------------------------------- kept inside a folder
+# The REST service reads a file's Git history only from a repository inside the root
+# (``docs/API.md`` 8.13): ``within`` stops the search at the root and refuses every pointer
+# (a .git file, commondir, alternates, lfs.storage) that leads out of it. Without it, as
+# for the CLI and the viewer, a worktree or a submodule whose folders lie elsewhere is read.
+def _refused(exc_info) -> None:
+    assert exc_info.value.detail["rule"] == "outside_roots"
+    assert model.error_code(exc_info.value) == "path_refused"
+
+
+def test_a_git_file_naming_a_folder_outside_is_refused_within_the_root(tmp_path):
+    outside = tmp_path / "elsewhere" / "repo.git"
+    hand_git(outside, {"p.bin": content(1)}, message="kept elsewhere")
+    root = tmp_path / "root"
+    (root / "wt").mkdir(parents=True)
+    (root / "wt" / "p.bin").write_bytes(content(1))
+    for gitdir in (str(outside), os.path.relpath(outside, root / "wt")):  # absolute, and relative
+        (root / "wt" / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+        assert versions.history(root / "wt" / "p.bin")["versions"][0]["subject"] == "kept elsewhere"
+        with pytest.raises(PathRefusedError) as err:
+            gitrepo.find_repository(str(root / "wt" / "p.bin"), within=str(root))
+        _refused(err)
+        with pytest.raises(PathRefusedError) as err:
+            versions.history(root / "wt" / "p.bin", source="git", within=root)
+        _refused(err)
+    inside = root / "repos" / "wt.git"  # a separate git folder inside the root is read
+    hand_git(inside, {"p.bin": content(1)}, message="kept inside")
+    (root / "wt" / ".git").write_text("gitdir: ../repos/wt.git\n", encoding="utf-8")
+    data = versions.history(root / "wt" / "p.bin", source="git", within=root)
+    assert data["versions"][0]["subject"] == "kept inside"
+
+
+def test_a_commondir_outside_the_root_is_refused(tmp_path):
+    common = tmp_path / "elsewhere" / "common"
+    hand_git(common, {"p.bin": content(1)})
+    root = tmp_path / "root"
+    git_dir = root / ".git"
+    git_dir.mkdir(parents=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (git_dir / "commondir").write_text(os.path.relpath(common, git_dir) + "\n", encoding="utf-8")
+    (root / "p.bin").write_bytes(content(1))
+    assert gitrepo.find_repository(str(root / "p.bin")) is not None  # a linked worktree, for the CLI
+    with pytest.raises(PathRefusedError) as err:
+        gitrepo.find_repository(str(root / "p.bin"), within=str(root))
+    _refused(err)
+
+
+def test_alternates_outside_the_root_are_refused(tmp_path):
+    shared = tmp_path / "elsewhere" / "objects"
+    root = tmp_path / "root"
+    hand_git(root / ".git", {"p.bin": content(1)}, objects=shared)  # every object is elsewhere
+    info = root / ".git" / "objects" / "info"
+    info.mkdir(parents=True)
+    (info / "alternates").write_text(str(shared) + "\n", encoding="utf-8")
+    (root / "p.bin").write_bytes(content(1))
+    assert versions.read_version(root / "p.bin", "v1") == content(1)  # read through them, for the CLI
+    with pytest.raises(PathRefusedError) as err:
+        versions.history(root / "p.bin", source="git", within=root)
+    _refused(err)
+
+
+def test_an_lfs_storage_outside_the_root_is_refused(tmp_path):
+    root = tmp_path / "root"
+    hand_git(root / ".git", {"p.bin": content(1)})
+    (root / ".git" / "config").write_text(
+        f"[lfs]\n\tstorage = {tmp_path / 'elsewhere' / 'lfs'}\n", encoding="utf-8"
+    )
+    (root / "p.bin").write_bytes(content(1))
+    with gitrepo.find_repository(str(root / "p.bin")) as repo:
+        assert repo.lfs_folder() == str(tmp_path / "elsewhere" / "lfs")
+    with gitrepo.find_repository(str(root / "p.bin"), within=str(root)) as repo:
+        with pytest.raises(PathRefusedError) as err:
+            repo.lfs_folder()
+    _refused(err)
+    (root / ".git" / "config").write_text("[lfs]\n\tstorage = big-files\n", encoding="utf-8")
+    with gitrepo.find_repository(str(root / "p.bin"), within=str(root)) as repo:
+        assert repo.lfs_folder() == str(root / ".git" / "big-files")
+
+
+def test_the_search_stops_at_the_root_and_a_file_outside_it_is_refused(tmp_path):
+    top = tmp_path / "top"
+    hand_git(top / ".git", {"root/sub/p.bin": content(1)})
+    path = top / "root" / "sub" / "p.bin"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(content(1))
+    assert gitrepo.find_repository(str(path)) is not None  # the repository above, for the CLI
+    assert gitrepo.find_work_tree(str(path), within=str(top / "root")) is None
+    assert gitrepo.find_work_tree(str(path), within=str(top))[0] == str(top)  # the root itself
+    with pytest.raises(InvalidArgumentError):  # Git is asked for and there is none in the root
+        versions.history(path, source="git", within=top / "root")
+    with pytest.raises(PathRefusedError) as err:
+        gitrepo.find_repository(str(path), within=str(tmp_path / "other"))
+    _refused(err)
+
+
+@pytest.mark.skipif(not POSIX, reason="symbolic links")
+def test_a_git_file_reaching_its_folder_through_a_link_in_the_root_is_refused(tmp_path):
+    outside = tmp_path / "elsewhere" / "repo.git"
+    hand_git(outside, {"p.bin": content(1)})
+    root = tmp_path / "root"
+    root.mkdir()
+    os.symlink(outside.parent, root / "link")
+    (root / "p.bin").write_bytes(content(1))
+    (root / ".git").write_text("gitdir: link/repo.git\n", encoding="utf-8")
+    with pytest.raises(LinkRefusedError):
+        gitrepo.find_repository(str(root / "p.bin"), within=str(root))

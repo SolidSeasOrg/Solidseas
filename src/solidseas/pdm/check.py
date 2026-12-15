@@ -47,6 +47,13 @@ file.
 
 Nothing here has been tried in SOLIDWORKS itself: the order is the help topic's.
 
+**Kept to folders.** With ``within`` (the REST service's roots, ``docs/API.md`` 8.6),
+nothing outside those folders is looked at: the climb still goes past the project,
+but a folder above it, or a stored path, outside every one of them is not looked in
+(the resolver's ``outside_roots``), and a library folder outside them is not
+searched. A reference whose file lies only there is ``missing``. The CLI and the
+viewer pass none.
+
 A sub-assembly's own components are checked when that sub-assembly is: a
 reference the top document stores only for a file inside a sub-assembly is left
 out. The check does not follow a sub-assembly outside the project; the copy plan
@@ -55,6 +62,7 @@ does, from where its copy will be.
 
 import filecmp
 import os
+import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -62,7 +70,12 @@ from pathlib import Path
 from ..errors import SolidSeasError
 from ..formats.solidworks import open_document
 from ..resolve import IndexCache, ResolutionInput, resolve_references
-from ..resolve.core import DEFAULT_MAX_EXAMINED, POSITIONAL_RULES
+from ..resolve.core import (
+    DEFAULT_MAX_EXAMINED,
+    DEFAULT_MAX_IDENTITY_READS,
+    DEFAULT_MAX_SECONDS,
+    POSITIONAL_RULES,
+)
 from ..resolve.gateway import Gateway
 from ..resolve.identity import Identity, own_identity
 from ..resolve.index import FolderIndex
@@ -130,7 +143,9 @@ class Finding:
 @dataclass(frozen=True)
 class CheckResult:
     """Every reference of every document in ``project``. ``unreadable`` lists the
-    documents that could not be read, with the error's class name."""
+    documents that could not be read, with the error's class name. ``within`` is the
+    folders the check was kept to, as ``(folder, recursive)`` pairs, or None (see the
+    module notes); :func:`plan_copies` keeps to them too."""
 
     project: Path
     library: Path | None
@@ -138,6 +153,7 @@ class CheckResult:
     documents: int
     findings: tuple[Finding, ...]
     unreadable: tuple[tuple[Path, str], ...] = ()
+    within: tuple[tuple[str, bool], ...] | None = None
 
     def counts(self) -> dict[str, int]:
         """How many findings have each of :data:`RESULTS`, and ``toolbox_not_found``: how
@@ -234,6 +250,24 @@ def _inside(path: Path | str, folder: Path | str) -> bool:
     return p == f or p.startswith(f.rstrip(os.sep) + os.sep)
 
 
+def _allowed(path: Path | str, within: Sequence[tuple[str, bool]] | None) -> bool:
+    """Whether the file at ``path`` lies in one of the folders ``within`` (each with
+    whether its subfolders count), or there is no such limit."""
+    if within is None:
+        return True
+    for folder, recursive in within:
+        if _inside(path, folder) and _key(path) != _key(folder):
+            if recursive or _key(os.path.dirname(_key(path))) == _key(folder):
+                return True
+    return False
+
+
+def _within(within: Sequence[tuple[str | os.PathLike, bool]] | None) -> tuple[tuple[str, bool], ...] | None:
+    if within is None:
+        return None
+    return tuple((os.path.abspath(os.fspath(folder)), bool(recursive)) for folder, recursive in within)
+
+
 def is_toolbox_path(path: str | None) -> bool:
     """Whether a stored or found path lies in a Toolbox folder: a folder named
     ``SOLIDWORKS Data`` (also ``SOLIDWORKS Data (2)`` and the like, as the installer
@@ -321,11 +355,32 @@ def _finding(document: Path, f, r, project: Path, library: Path | None) -> Findi
     )
 
 
-def _roots(project: Path, lib: Path | None) -> list[Root]:
+def _roots(project: Path, lib: Path | None, within: Sequence[tuple[str, bool]] | None = None) -> list[Root]:
     roots = [Root("project", str(project))]
-    if lib is not None and not _inside(lib, project):
+    if lib is not None and not _inside(lib, project) and _folder_allowed(lib, within):
         roots.append(Root("library", str(lib), role="library"))
     return roots
+
+
+def _folder_allowed(folder: Path, within: Sequence[tuple[str, bool]] | None) -> bool:
+    """Whether the whole of ``folder`` lies in one of the recursive folders ``within``."""
+    return within is None or any(recursive and _inside(folder, f) for f, recursive in within)
+
+
+class _KeptGateway(Gateway):
+    """The resolver's gateway, kept to ``within`` (``(folder, recursive)`` pairs) when it
+    is given: a file in none of them is not looked up, as if lookups outside the roots
+    were off (``outside_roots``)."""
+
+    def __init__(self, within: Sequence[tuple[str, bool]] | None = None, **options) -> None:
+        super().__init__(**options)
+        self.kept_to = within
+
+    def point_lookup(self, host, *, configured=None, trusted: int = 0):
+        if not _allowed(host.join(), self.kept_to):
+            self.calls.append(("point", host.join(), "refused:outside_roots"))
+            return "outside_roots"
+        return super().point_lookup(host, configured=configured, trusted=trusted)
 
 
 def _check_document(
@@ -336,9 +391,11 @@ def _check_document(
     roots: list[Root],
     cache: IndexCache,
     gateway: Gateway | None = None,
+    kept: Sequence[tuple[str, bool]] | None = None,
 ) -> list[Finding]:
     """The findings of the document read from ``read``, its references searched for as
-    if it were at ``at`` (the same path, except for a planned copy). Raises
+    if it were at ``at`` (the same path, except for a planned copy), and with no
+    ``gateway`` given, nothing looked up outside the folders ``kept`` names. Raises
     ``OSError`` or a :class:`SolidSeasError` when it cannot be read."""
     within = project if _inside(read, project) else read.parent
     with open_document(read, hold_open=True, within=within) as doc:
@@ -348,6 +405,12 @@ def _check_document(
         return []
     if at != read:
         inp = replace(inp, path=str(at))
+    if gateway is None and kept is not None:  # the resolver's own gateway, kept to those folders
+        gateway = _KeptGateway(
+            kept,
+            max_identity_reads=DEFAULT_MAX_IDENTITY_READS,
+            deadline=time.monotonic() + DEFAULT_MAX_SECONDS,
+        )
     resolution = resolve_references(
         inp,
         Roots(roots),
@@ -369,19 +432,28 @@ def _check_document(
     return out
 
 
-def check_project(project: Path, *, library: Path | None = None, copy_toolbox: bool = False) -> CheckResult:
+def check_project(
+    project: Path,
+    *,
+    library: Path | None = None,
+    copy_toolbox: bool = False,
+    within: Sequence[tuple[str | os.PathLike, bool]] | None = None,
+) -> CheckResult:
     """Check that every reference of every SOLIDWORKS document in ``project`` resolves
     inside it (see the module notes). ``library`` is the common-parts library folder:
     a file found there is reported as ``outside`` with place ``library``.
     ``copy_toolbox`` True means Toolbox parts must be copied into the project like
     any other file; False means SOLIDWORKS loads them from the installation's own
     Toolbox folder, so a ``toolbox`` finding is no problem and needs no copy.
+    ``within``, ``(folder, recursive)`` pairs, keeps every lookup to those folders
+    (see the module notes); None, the default, looks wherever SOLIDWORKS would.
 
     Opens every document read-only and writes nothing. Raises ``FileNotFoundError``
     or ``NotADirectoryError`` for the project folder itself only; a document that
     cannot be read is listed in ``unreadable``."""
     project = Path(os.path.abspath(project))
     lib = Path(os.path.abspath(library)) if library is not None else None
+    kept = _within(within)
     cache = IndexCache()
     findings: list[Finding] = []
     unreadable: list[tuple[Path, str]] = []
@@ -389,10 +461,12 @@ def check_project(project: Path, *, library: Path | None = None, copy_toolbox: b
     for path in _documents(project):
         count += 1
         try:
-            findings += _check_document(path, path, project, lib, _roots(project, lib), cache)
+            findings += _check_document(
+                path, path, project, lib, _roots(project, lib, kept), cache, kept=kept
+            )
         except (OSError, SolidSeasError) as exc:
             unreadable.append((path, type(exc).__name__))
-    return CheckResult(project, lib, copy_toolbox, count, tuple(findings), tuple(unreadable))
+    return CheckResult(project, lib, copy_toolbox, count, tuple(findings), tuple(unreadable), kept)
 
 
 # --------------------------------------------------------------------------- the plan
@@ -411,12 +485,12 @@ def _same_content(a: Path, b: Path) -> bool:
         return False
 
 
-class _CopyGateway(Gateway):
+class _CopyGateway(_KeptGateway):
     """The resolver's gateway, with planned copies that do not exist yet: the identity of
-    one is its source's, read from the source."""
+    one is its source's, read from the source. Kept to ``within`` as the check was."""
 
-    def __init__(self, planned: dict[str, Path]) -> None:
-        super().__init__()
+    def __init__(self, planned: dict[str, Path], within: Sequence[tuple[str, bool]] | None = None) -> None:
+        super().__init__(within)
         self.planned = planned  # _key(destination) -> source
         self._sources: dict[str, Identity] = {}
 
@@ -474,7 +548,7 @@ class _Planner:
         self.conflicts: list[CopyConflict] = []
         self.present: list[PlannedCopy] = []
         self.unplaced: list[Unplaced] = []
-        self.roots = _roots(result.project, result.library)
+        self.roots = _roots(result.project, result.library, result.within)
         self._cache = IndexCache()
         self._index: FolderIndex | None = None
         # The project's own documents, with the names they refer to on disk, and the
@@ -546,7 +620,7 @@ class _Planner:
         A reference that no copy can place is listed in ``unplaced``, with ``round_``."""
         res = self.result
         cache, key = self._overlay()
-        gateway = _CopyGateway({k: c.source for k, c in self.copies.items()})
+        gateway = _CopyGateway({k: c.source for k, c in self.copies.items()}, res.within)
         out: list[_Need] = []
         for c in copies:
             if not c.destination.name.lower().endswith(DOCUMENT_EXTENSIONS):

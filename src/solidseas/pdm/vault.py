@@ -21,6 +21,12 @@ status reads the records only of files whose versions changed since. In the same
 check-in index, ``checkin-index.json`` (:class:`_CheckinIndex`), keeps a copy of every
 check-in record, so a log or a status reads only the records written since.
 
+**Read only.** A vault opened with ``read_only`` (``open_vault(path, read_only=True)``,
+as the REST service opens one) writes nothing at all: both indexes are read when they
+are there and otherwise made from the records, and kept in memory for as long as the
+vault object lives, never written. Storing a version or a check-in in it is refused
+(``output_refused``, rule ``read_only``).
+
 **What is tracked.** CAD files below the library, in no tool's folder
 (:data:`~solidseas.pdm.settings.TOOL_FOLDERS`). A name that starts with a dot is the
 user's like any other, unless the settings' ``skip_hidden`` says otherwise.
@@ -161,8 +167,24 @@ class VaultStore(snapstore.SnapshotStore):
     """The vault's snapshot store, ``<library>/.solidseas/vault/store``. Its records keep
     the path below the library, as a project's store does, so the library can move."""
 
-    def __init__(self, library: str) -> None:
+    def __init__(self, library: str, *, read_only: bool = False) -> None:
         super().__init__(os.path.join(library, *VAULT_PARTS, "store"), "vault", library)
+        self.read_only = read_only
+        self._kept_newest: _NewestCache | None = None  # the read-only store's cache, in memory
+
+    def _load_newest(self) -> _NewestCache | None:
+        """The newest-version cache: the one kept in memory by a read-only store, else
+        the file's when it holds up."""
+        if self.read_only and self._kept_newest is not None:
+            return self._kept_newest
+        return _NewestCache.load(self)
+
+    def _save_newest(self, cache: _NewestCache) -> None:
+        """Write the cache, or keep it in memory in a read-only store."""
+        if self.read_only:
+            self._kept_newest = cache
+        else:
+            cache.save(self)
 
     def recorded_path(self, path: str) -> str:
         full = os.path.abspath(os.fspath(path))
@@ -180,11 +202,24 @@ class VaultStore(snapstore.SnapshotStore):
             cur = os.path.join(cur, name)
             _refuse_link(cur, "a folder of the vault")
 
+    def _refuse_read_only(self) -> None:
+        if self.read_only:
+            raise OutputRefusedError(
+                "the library was opened to be read only, so nothing is stored in it",
+                detail={"rule": "read_only"},
+            )
+
     def _make_root(self) -> None:
+        self._refuse_read_only()
         self._check_root()
         cur = self.project
         for name in (*VAULT_PARTS, "store"):
             cur = self._folder(cur, name, create=True)
+
+    def _folders(self, *names: str, create: bool) -> str:
+        if create:
+            self._refuse_read_only()
+        return super()._folders(*names, create=create)
 
     def key_of(self, rel: str) -> str:
         """The record folder of the file at ``rel`` below the library."""
@@ -250,11 +285,11 @@ class VaultStore(snapstore.SnapshotStore):
         folders = self._key_folders()
         if folders is None:
             folders = {}  # no version stored yet
-        cache = _NewestCache.load(self)
+        cache = self._load_newest()
         if cache is None:
             entries = {key: self._newest_in(folder, key) for key, folder in folders.items()}
             cache = _NewestCache(entries, {m for m, done, old in marks if done or old})
-            cache.save(self)
+            self._save_newest(cache)
             return cache.index()
         stale: set[str] = set(folders) - set(cache.entries)  # written without a mark
         gone = set(cache.entries) - set(folders)
@@ -276,7 +311,7 @@ class VaultStore(snapstore.SnapshotStore):
             cache.entries[key] = self._newest_in(folders[key], key)
         if gone or stale or absorbed:
             cache.marks |= absorbed
-            cache.save(self)
+            self._save_newest(cache)
         return cache.index()
 
     # ------------------------------------------------------------------ marks
@@ -371,7 +406,7 @@ class VaultStore(snapstore.SnapshotStore):
         version is stored and no record written. Only an existing cache that holds up is
         changed, and a note is kept only while its version is still the file's newest."""
         try:
-            cache = _NewestCache.load(self)
+            cache = self._load_newest()
             if cache is None:
                 return
             noted = False
@@ -385,7 +420,7 @@ class VaultStore(snapstore.SnapshotStore):
                 cache.seen[key] = (snap.record, mtime_ns)
                 noted = True
             if noted:
-                cache.save(self)
+                self._save_newest(cache)
         except (OSError, SolidSeasError):
             pass  # a note not kept costs one more reading of the file
 
@@ -393,7 +428,7 @@ class VaultStore(snapstore.SnapshotStore):
         """Bring the cache up to date with the records just written, so the next status
         need not read them. Only an existing cache that holds up is updated."""
         try:
-            cache = _NewestCache.load(self)
+            cache = self._load_newest()
             if cache is None:
                 self.newest_all()  # made from the records, these among them
                 return
@@ -406,7 +441,7 @@ class VaultStore(snapstore.SnapshotStore):
                     cache.entries[key] = snap
             done = {name for name, finished, _old in self._list_marks() if finished}
             cache.marks |= {m for m in marks if m in done}
-            cache.save(self)
+            self._save_newest(cache)
         except (OSError, SolidSeasError):
             pass  # a cache not updated is read again from the records
 
@@ -738,9 +773,14 @@ class _CheckinRecords:
         return out
 
     def save(self) -> None:
-        """Write the index when this reading changed it."""
+        """Write the index when this reading changed it; a read-only vault keeps it in
+        memory instead."""
         if self._changed:
-            _CheckinIndex(self._kept).save(self.vault)
+            index = _CheckinIndex(self._kept)
+            if self.vault.read_only:
+                self.vault._kept_checkins = index
+            else:
+                index.save(self.vault)
             self._changed = False
 
 
@@ -934,15 +974,19 @@ class CheckinResult:
 
 # --------------------------------------------------------------------------- the vault
 class Vault:
-    """An opened library (:func:`init`, :func:`open_vault`)."""
+    """An opened library (:func:`init`, :func:`open_vault`). A ``read_only`` vault
+    writes nothing, not even its indexes, which it keeps in memory (see the module
+    notes)."""
 
     created = False  # True on the vault init has just made
 
-    def __init__(self, root: str, settings: Settings) -> None:
+    def __init__(self, root: str, settings: Settings, *, read_only: bool = False) -> None:
         self.root = root
         self.folder = os.path.join(root, *VAULT_PARTS)
         self.settings = settings
-        self.store = VaultStore(root)
+        self.read_only = read_only
+        self._kept_checkins: _CheckinIndex | None = None  # the read-only vault's index, in memory
+        self.store = VaultStore(root, read_only=read_only)
         self._extensions = frozenset(registry.extensions("all")) | frozenset(DRAWING_EXPORTS)
         self._extensions |= frozenset(settings.tracked)
         self._ignore = [re.compile(fnmatch.translate(p.lower())) for p in settings.ignore]
@@ -1486,7 +1530,9 @@ class Vault:
             years = sorted(n for n in os.listdir(base) if YEAR_NAME.match(n))
         except (FileNotFoundError, NotADirectoryError):
             years = []
-        index = _CheckinIndex.load(self)
+        index = self._kept_checkins if self.read_only and self._kept_checkins is not None else None
+        if index is None:
+            index = _CheckinIndex.load(self)
         cached = {} if index is None else index.records
         kept: dict[str, Any] = {}
         entries: list[tuple[str, str, Any, bool]] = []
@@ -1745,13 +1791,13 @@ class Vault:
         _refuse_link(full, "the file")
         return full, rel
 
-    def _timeline(self, full: str, source: str):
+    def _timeline(self, full: str, source: str, within: str | os.PathLike | None = None):
         from .. import versions
 
         if source not in ("vault", "git"):
             raise InvalidArgumentError("source is vault or git", detail={"parameter": "source"})
         if source == "git":
-            return versions.timeline(full, source="git")
+            return versions.timeline(full, source="git", within=within)
         return versions.timeline(full, source="snapshots", store=self.history_store())
 
     def _version_checkins(self, rel: str) -> dict[str, tuple[Checkin | None, list[Checkin]]]:
@@ -1772,12 +1818,17 @@ class Vault:
                     labelled.setdefault(f.snapshot, []).insert(0, c)
         return {s: (stored.get(s), labelled.get(s, [])) for s in set(stored) | set(labelled)}
 
-    def log(self, path: str | os.PathLike) -> dict[str, Any]:
+    def log(self, path: str | os.PathLike, *, within: str | os.PathLike | None = None) -> dict[str, Any]:
         """The file's versions, newest first: the vault's, each with its note (that of the
         check-in that stored it, else the version's own), the revision and state labels
         check-ins gave it, and those check-ins; and the Git commits that changed it when the
         file sits in a Git repository. The working copy is on top when it differs from the
-        newest version in the vault."""
+        newest version in the vault.
+
+        ``within`` keeps the Git reading inside that folder (the REST service passes its
+        root): a repository above it is not looked for, and one whose ``.git`` file,
+        shared folder, alternates or LFS folder lies outside it is not read, which the
+        warning ``git_unreadable`` says."""
         from .. import versions
         from ..versions import gitrepo
 
@@ -1794,25 +1845,27 @@ class Vault:
                     row["automatic"] = v.snapshot.auto if v.snapshot is not None else None
                 entries.append(row)
         git = None
-        repo = gitrepo.find_repository(full)
-        if repo is not None:
-            repo.close()
-            try:
-                with versions.timeline(full, source="git") as g:
+        try:
+            repo = gitrepo.find_repository(full, within=within)
+            if repo is not None:
+                repo.close()
+                with versions.timeline(full, source="git", within=within) as g:
                     git = {k: g.git[k] for k in ("work_tree", "path", "branch", "head")}
                     warnings.extend(g.warnings)
                     for v in g.stored:
                         entries.append(_log_row(v.data(), "git"))
-            except (OSError, SolidSeasError) as exc:
-                from ..model import error_code
+        except (OSError, SolidSeasError) as exc:
+            from ..model import error_code
 
-                warnings.append(
-                    {
-                        "code": "git_unreadable",
-                        "stream": None,
-                        "message": f"the Git history could not be read ({error_code(exc)}): {exc}",
-                    }
-                )
+            git = None
+            entries = [e for e in entries if e["source"] != "git"]
+            warnings.append(
+                {
+                    "code": "git_unreadable",
+                    "stream": None,
+                    "message": f"the Git history could not be read ({error_code(exc)}): {exc}",
+                }
+            )
         top = [e for e in entries if e["source"] == "working"]
         rest = sorted(
             (e for e in entries if e["source"] != "working"),
@@ -1828,15 +1881,23 @@ class Vault:
             "warnings": warnings,
         }
 
-    def show(self, path: str | os.PathLike, version: str, *, source: str = "vault") -> dict[str, Any]:
+    def show(
+        self,
+        path: str | os.PathLike,
+        version: str,
+        *,
+        source: str = "vault",
+        within: str | os.PathLike | None = None,
+    ) -> dict[str, Any]:
         """One version's facts: the version, its document (format, type, release that
         saved it), its properties and configurations, and its geometry's counts and
-        fingerprint per configuration (``docs/VERSIONS.md`` 5)."""
+        fingerprint per configuration (``docs/VERSIONS.md`` 5). ``within`` keeps the Git
+        reading (``source="git"``) inside that folder, as :meth:`log` does."""
         from ..versions import DEFAULT_MAX_VERSION_BYTES
         from ..versions.versiondiff import Side, _document_brief
 
         full, rel = self._file(path)
-        with self._timeline(full, source) as t:
+        with self._timeline(full, source, within) as t:
             v = t.find(version)
             data = t.read(v, limit=DEFAULT_MAX_VERSION_BYTES)
             v.sha256 = v.sha256 or hashlib.sha256(data).hexdigest()
@@ -2178,10 +2239,11 @@ def find_library(path: str | os.PathLike) -> str | None:
         cur = parent
 
 
-def open_vault(path: str | os.PathLike = ".") -> Vault:
+def open_vault(path: str | os.PathLike = ".", *, read_only: bool = False) -> Vault:
     """The library that holds ``path`` (a file or folder in it), found by walking up to
     the nearest ``.solidseas/vault/vault.json``. ``invalid_argument`` (rule
-    ``not_a_library``) when there is none."""
+    ``not_a_library``) when there is none. ``read_only`` opens it to be read only: it
+    then writes nothing, its indexes included (see the module notes)."""
     root = find_library(path)
     if root is None:
         raise InvalidArgumentError(
@@ -2189,7 +2251,7 @@ def open_vault(path: str | os.PathLike = ".") -> Vault:
             "solidseas pdm init FOLDER",
             detail={"rule": "not_a_library"},
         )
-    return Vault(root, _read_settings(root))
+    return Vault(root, _read_settings(root), read_only=read_only)
 
 
 def init(folder: str | os.PathLike, *, settings: Settings | None = None) -> Vault:
