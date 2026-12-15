@@ -769,6 +769,7 @@ def test_the_example_of_15_6_9():
             "text": "BR-100 & <A>",
             "xml_text": "BR-100 &amp; &lt;A&gt;",
             "xml_value": "BR-100 &amp; &lt;A&gt;",
+            "imported": False,
         },
         {
             "name": "Qty",
@@ -779,6 +780,7 @@ def test_the_example_of_15_6_9():
             "text": "12",
             "xml_text": "12",
             "xml_value": "12",
+            "imported": False,
         },
         {
             "name": "Mass",
@@ -789,6 +791,7 @@ def test_the_example_of_15_6_9():
             "text": "0.25",
             "xml_text": "0.25",
             "xml_value": "0.250000",
+            "imported": False,
         },
         {
             "name": "Due",
@@ -799,6 +802,7 @@ def test_the_example_of_15_6_9():
             "text": "1/7/2025",
             "xml_text": "1/7/2025",
             "xml_value": "2025-01-07T12:00:00Z",
+            "imported": False,
         },
         {
             "name": "Released",
@@ -809,6 +813,7 @@ def test_the_example_of_15_6_9():
             "text": "No",
             "xml_text": "No",
             "xml_value": "No",
+            "imported": False,
         },
     ]
     assert [p["name"] for p in s["props_by_name"]] == ["Due", "Mass", "PartNo", "Qty", "Released"]
@@ -1039,7 +1044,8 @@ def test_a_written_part_carries_its_properties():
     for m in part.members:
         assert m.data == members[m.name]
 
-    # docProps/custom.xml (15.1.4): the dictionary by name, then the elements in the design's order.
+    # docProps/custom.xml (15.1.4): the elements in the design's order, then the dictionary by
+    # name; with more than four properties the elements come first (15.7.9).
     import xml.etree.ElementTree as ET
 
     raw = part.data("docProps/custom.xml")
@@ -1076,7 +1082,7 @@ def test_a_written_part_carries_its_properties():
     text = raw.decode()
     assert 'name="Note &quot;x&quot;"' in text and '<vt:lpstr>say "a" &amp; b</vt:lpstr>' in text
     children = list(user)
-    assert children.index(user.findall("propertyNameDictionaryElement")[-1]) < children.index(elements[0])
+    assert children.index(elements[-1]) < children.index(user.findall("propertyNameDictionaryElement")[0])
 
     # Contents/CusProps (15.2.4): the head, the list, one record per property, then the rest.
     def cls(name):
@@ -1110,10 +1116,15 @@ def test_the_property_shape_of_spec_constants():
         assert len(pa.name) == len(pb.name) and pa.name[0] != pb.name[0] and pa.name[0].isascii()
     a = gen.assemble(gen.plan(doc_a, identity=id_a).slots)
     consts = gen.SPEC_CONSTANTS
-    # The property elements' fixed text lines up in the two variants and is kept as constant runs.
+    # The property elements' fixed text lines up in the two variants and is kept as constant runs:
+    # from the last value to the dictionary's first name (the elements come first with five
+    # properties, 15.7.9), and from the dictionary's last name to the end.
     xml = a["docProps/custom.xml"]
-    tail = xml[xml.rindex(b"</vt:bool>") :]
-    assert any(tail in c for c in consts)
+    first, last = sorted(p.name for p in doc_a.properties)[0], sorted(p.name for p in doc_a.properties)[-1]
+    to_first = xml[xml.rindex(b"</vt:bool>") : xml.rindex(f'name="{first}" pid'.encode()) + len(b'name="')]
+    from_last = xml[xml.rindex(f'name="{last}"'.encode()) + len(f'name="{last}'.encode()) :]
+    assert len(to_first) >= 32 and len(from_last) >= 32
+    assert any(to_first in c for c in consts) and any(from_last in c for c in consts)
 
 
 # ------------------------------------------------------------------ a box with a hole (15.6.2, 15.5.13)
@@ -1162,6 +1173,7 @@ def test_the_box_with_a_hole_of_15_6_8():
     assert circle == {
         "name": "Sketch2",
         "sketch": True,
+        "imported": False,
         "circle": True,
         "log_modified": False,
         "id": 33,
@@ -1179,6 +1191,7 @@ def test_the_box_with_a_hole_of_15_6_8():
     assert cut == {
         "name": "Cut-Extrude1",
         "sketch": False,
+        "imported": False,
         "cut": True,
         "fillet": False,
         "log_modified": False,
@@ -1544,6 +1557,7 @@ def test_o11_as_a_design_of_15_6_8():
     assert feats[2] == {
         "name": "Fillet1",
         "sketch": False,
+        "imported": False,
         "cut": False,
         "fillet": True,
         "hole": False,
@@ -1573,6 +1587,7 @@ def test_o11_as_a_design_of_15_6_8():
     assert feats[5] == {
         "name": "Fillet2",
         "sketch": False,
+        "imported": False,
         "cut": False,
         "fillet": True,
         "hole": True,

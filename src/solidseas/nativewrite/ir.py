@@ -3,9 +3,11 @@
 A source adapter (:mod:`.solidcraft` is the first) fills it; a writer reads it.
 It keeps design intent, not geometry: sketches with their points, curves,
 geometric constraints and driving dimensions, and features with their
-parameters, in timeline order. It is plain data: :func:`to_json` and
-:func:`from_json` round-trip it, and :func:`validate` checks it with no CAD
-system present.
+parameters, in timeline order. The one exception is an :class:`ImportedBody`,
+a body read from another file that has no history to keep, carried as the
+Parasolid transmit of its geometry. It is plain data: :func:`to_json` and
+:func:`from_json` round-trip it (a transmit as base64 text), and
+:func:`validate` checks it with no CAD system present.
 
 Units are SI everywhere: lengths in metres, angles in radians. A sketch's
 coordinates are in its plane's frame (``origin`` plus ``x_dir`` and ``y_dir``
@@ -19,6 +21,8 @@ caller asked for a partial document and says so to the user.
 ``docs/NATIVE_SLDPRT_WRITER.md`` section 8 is the schema in prose.
 """
 
+import base64
+import binascii
 import datetime
 import json
 import math
@@ -287,6 +291,50 @@ class Mirror:
 
 
 @dataclass
+class ImportedBody:
+    """A body read from another file as it is, with no history: a STEP file's solid, for one.
+
+    ``transmit`` is the body as a Parasolid transmit, neutral binary with no text header, in
+    metres: what ``solidseas.parasolid.ModelParasolid.transmit_bytes()`` gives. ``solids``
+    and ``sheets`` count the bodies it holds, as ``ModelParasolid.counts`` does; one solid
+    and no sheet is a transmit whose root is that body. ``box_min`` and ``box_max`` are the
+    corners of the body's axis-aligned bounding box, model metres.
+
+    ``file_name`` is the name of the file the body was read from, alone, with no folder
+    (``bracket.step``). ``modified`` is that file's last write time, ISO 8601 with its offset
+    from UTC (``2026-12-14T10:30:00Z``; fractions of a second are kept to the microsecond).
+    ``format`` and ``protocol`` say what the file is, as SOLIDWORKS names them (``STEP``,
+    ``AP203``).
+
+    ``nomenclature``, ``part_number``, ``source``, ``revision`` and ``definition`` are the
+    file's product data, the five text properties a part keeps for the import
+    (``docs/sldprt-spec`` 15.7.6). For a STEP file they are, in that order, the product's
+    name, the product's id, the source of its definition formation (make or buy), that
+    formation's id and the product definition's id; which field gives which is that
+    section's working assumption, from one file.
+    """
+
+    id: str
+    name: str
+    file_name: str
+    modified: str
+    format: str
+    protocol: str
+    transmit: bytes
+    box_min: tuple[float, float, float]
+    box_max: tuple[float, float, float]
+    solids: int = 1
+    sheets: int = 0
+    nomenclature: str = ""
+    part_number: str = ""
+    source: str = ""
+    revision: str = ""
+    definition: str = ""
+    suppressed: bool = False
+    type: str = "imported_body"
+
+
+@dataclass
 class Unsupported:
     id: str
     name: str
@@ -295,7 +343,8 @@ class Unsupported:
     type: str = "unsupported"
 
 
-Feature = Sketch | Extrude | Revolve | Fillet | Chamfer | Hole | Pattern | Mirror | Unsupported
+Feature = Sketch | Extrude | Revolve | Fillet | Chamfer | Hole | Pattern | Mirror | ImportedBody | Unsupported
+IMPORT_TEXTS = ("format", "protocol", "nomenclature", "part_number", "source", "revision", "definition")
 AXES = ("sketch_line", "sketch_x", "sketch_y", "model")
 HOLES = ("simple", "counterbore", "countersink")
 PATTERNS = ("linear", "circular")
@@ -404,6 +453,44 @@ def _validate_properties(props: list[Property]) -> None:
                 raise IRError(f"property {p.name!r}: a date needs YYYY-MM-DD") from None
 
 
+def file_time(text: str) -> datetime.datetime:
+    """An :class:`ImportedBody`'s ``modified`` as an aware UTC ``datetime``; :class:`IRError`
+    unless it is ISO 8601 with an offset from UTC."""
+    try:
+        t = datetime.datetime.fromisoformat(text) if isinstance(text, str) else None
+    except ValueError:
+        t = None
+    if t is None or t.tzinfo is None:
+        raise IRError(f"file time {text!r}: needs ISO 8601 with an offset from UTC, as 2026-12-14T10:30:00Z")
+    return t.astimezone(datetime.UTC)
+
+
+def _validate_import(f: ImportedBody) -> None:
+    name = f.file_name
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or name in (".", "..")
+        or any(sep in name for sep in ("/", "\\", ":"))
+    ):
+        raise IRError(f"{f.id}.file_name: {name!r} is not a file name alone, with no folder or drive")
+    file_time(f.modified)
+    for k in IMPORT_TEXTS:
+        if not isinstance(getattr(f, k), str):
+            raise IRError(f"{f.id}.{k}: needs text")
+    if not isinstance(f.transmit, (bytes, bytearray)) or not f.transmit:
+        raise IRError(f"{f.id}.transmit: needs the body's transmit as bytes")
+    for k in ("solids", "sheets"):
+        v = getattr(f, k)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise IRError(f"{f.id}.{k}: needs a count")
+    if len(f.box_min) != 3 or len(f.box_max) != 3:
+        raise IRError(f"{f.id}: the body's box needs two corners of three components")
+    for a, b in zip(f.box_min, f.box_max, strict=True):
+        if _finite(a, f.id) > _finite(b, f.id):
+            raise IRError(f"{f.id}: the body's box has its minimum above its maximum")
+
+
 def validate(doc: Document) -> Document:
     """Raise :class:`IRError` unless ``doc`` is well formed; return it."""
     if doc.format != FORMAT:
@@ -478,6 +565,8 @@ def validate(doc: Document) -> Document:
                     _unit_vector(f.direction1 or (), f"{f.id}.direction1")
                 else:
                     _unit_vector(f.axis or (), f"{f.id}.axis")
+        elif isinstance(f, ImportedBody):
+            _validate_import(f)
         elif not isinstance(f, Unsupported):
             raise IRError(f"{f.id}: not a feature type of this IR")
         ids[f.id] = f
@@ -485,8 +574,15 @@ def validate(doc: Document) -> Document:
 
 
 # ------------------------------------------------------------------ JSON
+def _json_value(v: Any) -> Any:
+    """Bytes (an :class:`ImportedBody`'s ``transmit``) as base64 text, RFC 4648."""
+    if isinstance(v, (bytes, bytearray)):
+        return base64.b64encode(bytes(v)).decode("ascii")
+    raise TypeError(f"{type(v).__name__} is not JSON")
+
+
 def to_json(doc: Document) -> str:
-    return json.dumps(asdict(validate(doc)), indent=2, sort_keys=False)
+    return json.dumps(asdict(validate(doc)), indent=2, sort_keys=False, default=_json_value)
 
 
 def _plane(d: dict) -> Plane:
@@ -545,6 +641,19 @@ def _feature(d: dict) -> Feature:
         return Pattern(**rest)
     if t == "mirror":
         return Mirror(**{**rest, "plane": _plane(rest["plane"])})
+    if t == "imported_body":
+        try:
+            transmit = base64.b64decode(rest["transmit"], validate=True)
+        except (TypeError, ValueError, binascii.Error):
+            raise IRError(f"{rest.get('id')!r}.transmit: not base64") from None
+        return ImportedBody(
+            **{
+                **rest,
+                "transmit": transmit,
+                "box_min": tuple(rest["box_min"]),
+                "box_max": tuple(rest["box_max"]),
+            }
+        )
     raise IRError(f"feature type {t!r}")
 
 

@@ -35,7 +35,16 @@ of a list by its position from 0 (``$f.corners.0``, ``$f.ring.4.face``). Inside
 when the list holds numbers or texts (``@for i in $b.from`` ... ``u32 $i``), and
 ``$x_index`` its position in the iteration. A ``@use`` argument is text put in
 place of its parameter, so an argument that names an item, ``E=f.ring.0``, gives
-``$f.ring.0.end`` where the block says ``$%E.end``.
+``$f.ring.0.end`` where the block says ``$%E.end``. A parameter's name ends where the
+longest name of the block's parameters that matches ends, so ``%KEY_end`` with the
+parameter ``KEY`` set to ``axes`` gives ``axes_end``
+(``listings/imported/import-feature.srl``).
+
+An **amendment** (section 15.7.9) replaces one line of a listing, named by its file and
+line number and checked against its text, with other lines. :func:`parse` takes the
+amendments and splices them in as it reads each file, wherever the file is included;
+the lines an amendment brings cite the amendment's section, the file it amends and the
+number of the line it replaces.
 """
 
 import ast
@@ -84,7 +93,6 @@ _PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
 _SLOT_IN_EXPR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)")
 _TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\S+')
 _ARG = re.compile(r'\s*([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|\S*)')
-_PARAM = re.compile(r"%([A-Za-z_][A-Za-z0-9_]*)")
 _INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
 _HEX_INT = re.compile(r"[+-]?0[xX][0-9A-Fa-f]+")
 
@@ -274,36 +282,88 @@ def _split(line: str) -> tuple[str, str]:
 
 
 def _substitute(text: str, params: Mapping[str, str]) -> str:
-    return _PARAM.sub(lambda m: params.get(m.group(1), m.group(0)), text)
+    """``%NAME`` replaced by its argument's text, trying the longest parameter name first.
+
+    spec question: 15.0.3 says ``%P1`` is replaced by the argument's text but not where a
+    parameter's name ends. ``imported/import-feature.srl`` writes ``%KEY_end`` for the
+    parameter ``KEY`` followed by ``_end``, so a name ends where the longest parameter of
+    the block that matches ends; a ``%`` that names no parameter stays as it is.
+    """
+    if not params:
+        return text
+    names = "|".join(re.escape(p) for p in sorted(params, key=len, reverse=True))
+    return re.sub(f"%({names})", lambda m: params[m.group(1)], text)
+
+
+@dataclass(frozen=True)
+class Amendment:
+    """One amendment of section 15.7.9: line ``line`` of listing ``file``, whose text without
+    its comment is ``old``, becomes ``lines``; the new lines cite ``section``."""
+
+    file: str
+    line: int
+    old: str
+    lines: tuple[str, ...]
+    section: str
 
 
 @dataclass
 class _Macro:
     params: tuple[str, ...]
-    body: list[tuple[str, str, int]]
+    body: list[tuple[str, str, int, str | None]]
     section: str | None
 
 
 class _Expander:
-    """Reads lines, following ``@include``, ``@define`` and ``@use``; leaves the rest in order."""
+    """Reads lines, following ``@include``, ``@define`` and ``@use``; leaves the rest in order.
 
-    def __init__(self, loader: Callable[[str], str]):
+    A line is ``(text, file, number, section)``; ``section`` is ``None`` for a listing's own
+    line, which takes the section its ``@section`` lines give, and the amendment's section
+    for a line an amendment brought (15.7.9).
+    """
+
+    def __init__(self, loader: Callable[[str], str], amendments: Sequence[Amendment] = ()):
         self.loader = loader
         self.macros: dict[str, _Macro] = {}
         self.items: list[tuple[str, str, str, int, str | None]] = []
+        self.amendments: dict[str, dict[int, Amendment]] = {}
+        for a in amendments:
+            here = self.amendments.setdefault(a.file, {})
+            if a.line in here:
+                raise ListingError(f"{a.file}:{a.line}: amended twice")
+            here[a.line] = a
+
+    def file_lines(self, name: str) -> list[tuple[str, str, int, str | None]]:
+        """The lines of listing ``name`` with its amendments in place of the lines they replace."""
+        text = self.loader(name)
+        amended = self.amendments.get(name, {})
+        raw_lines = text.splitlines()
+        out: list[tuple[str, str, int, str | None]] = []
+        for n, raw in enumerate(raw_lines, 1):
+            a = amended.get(n)
+            if a is None:
+                out.append((raw, name, n, None))
+                continue
+            if strip_comment(raw).strip() != a.old.strip():
+                raise ListingError(f"{name}:{n}: the amendment of {a.old!r} finds {raw.strip()!r}")
+            out.extend((new, name, n, a.section) for new in a.lines)
+        missing = sorted(set(amended) - set(range(1, len(raw_lines) + 1)))
+        if missing:
+            raise ListingError(f"{name}: no line {missing[0]} to amend")
+        return out
 
     def include(self, name: str, section: str | None, depth: int) -> None:
         if depth > MAX_DEPTH:
             raise ListingError(f"{name}: includes nested too deep")
-        text = self.loader(name)
-        self.expand([(raw, name, n) for n, raw in enumerate(text.splitlines(), 1)], section, None, depth)
+        self.expand(self.file_lines(name), section, None, depth)
 
     def expand(self, lines, section: str | None, params: Mapping[str, str] | None, depth: int) -> None:
         i = 0
         while i < len(lines):
-            raw, f, n = lines[i]
+            raw, f, n, own = lines[i]
             i += 1
             where = f"{f}:{n}"
+            here = own or section  # the section this line cites
             line = strip_comment(raw).strip()
             if params:
                 line = _substitute(line, params)
@@ -325,7 +385,7 @@ class _Expander:
                         break
                     body.append(lines[i])
                     i += 1
-                self.macros[names[0]] = _Macro(tuple(names[1:]), body, section)
+                self.macros[names[0]] = _Macro(tuple(names[1:]), body, here)
             elif word == "@use":
                 name, argtext = _split(rest)
                 macro = self.macros.get(name)
@@ -338,22 +398,22 @@ class _Expander:
                     raise ListingError(f"{where}: @use nested too deep")
                 self.expand(macro.body, macro.section, args, depth + 1)
             elif word == "@include":
-                self.include(rest, section, depth + 1)
+                self.include(rest, here, depth + 1)
             elif word == "@text":
-                self.items.append(("line", line, f, n, section))
+                self.items.append(("line", line, f, n, here))
                 while True:
                     if i >= len(lines):
                         raise ListingError(f"{where}: @text has no @endtext")
-                    raw2, f2, n2 = lines[i]
+                    raw2, f2, n2, own2 = lines[i]
                     i += 1
                     if strip_comment(raw2).strip() == "@endtext":
-                        self.items.append(("line", "@endtext", f2, n2, section))
+                        self.items.append(("line", "@endtext", f2, n2, own2 or section))
                         break
                     self.items.append(
-                        ("text", _substitute(raw2, params) if params else raw2, f2, n2, section)
+                        ("text", _substitute(raw2, params) if params else raw2, f2, n2, own2 or section)
                     )
             else:
-                self.items.append(("line", line, f, n, section))
+                self.items.append(("line", line, f, n, here))
 
 
 def _use_arguments(text: str, where: str) -> dict[str, str]:
@@ -547,19 +607,32 @@ class Parsed:
     ops: tuple
 
 
-def parse(name: str, loader: Callable[[str], str], *, section: str | None = None) -> Parsed:
+def parse(
+    name: str,
+    loader: Callable[[str], str],
+    *,
+    section: str | None = None,
+    amendments: Sequence[Amendment] = (),
+) -> Parsed:
     """Read listing ``name``; ``loader`` gives the text of it and of every file it includes.
 
     ``section`` is cited for lines that come before the listing's first ``@section``.
+    ``amendments`` (15.7.9) are put in place of the lines they name in every file read.
     """
-    ex = _Expander(loader)
+    ex = _Expander(loader, amendments)
     ex.include(name, section, 0)
     b = _Builder(ex.items, section)
     ops, _ = b.block(())
     return Parsed(b.member, ops)
 
 
-def parse_text(text: str, *, files: Mapping[str, str] | None = None, section: str | None = None) -> Parsed:
+def parse_text(
+    text: str,
+    *,
+    files: Mapping[str, str] | None = None,
+    section: str | None = None,
+    amendments: Sequence[Amendment] = (),
+) -> Parsed:
     """Read a listing given as text; ``files`` holds the texts it may ``@include``."""
     files = dict(files or {})
 
@@ -570,7 +643,7 @@ def parse_text(text: str, *, files: Mapping[str, str] | None = None, section: st
             raise ListingError(f"@include {name}: not given")
         return files[name]
 
-    return parse("<text>", loader, section=section)
+    return parse("<text>", loader, section=section, amendments=amendments)
 
 
 # ------------------------------------------------------------------ running operations

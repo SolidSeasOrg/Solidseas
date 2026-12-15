@@ -4,9 +4,11 @@ Written from the generation specification alone (``docs/sldprt-spec/``,
 section 15 of ``docs/NATIVE_SLDPRT_WRITER.md``) under the rules of
 ``docs/CLEANROOM.md``. The interface is section 15.0.7:
 
-- :func:`plan` turns a design into the slot dict (15.6), or refuses it;
-- :func:`assemble` turns a slot dict into the 35 members of 15.0.1 by running
-  the specification's listings, compiled into :mod:`._listings`;
+- :func:`plan` turns a design into the slot dict (15.6), or refuses it; a part
+  whose one feature is a body imported from STEP follows 15.7;
+- :func:`assemble` turns a slot dict into the 35 members of 15.0.1, and the
+  members an imported body adds (15.7.2), by running the specification's
+  listings with the amendments of 15.7.9, compiled into :mod:`._listings`;
 - :func:`write_part` is ``plan``, then ``assemble``, then the container
   (15.1.1);
 - ``SPEC_CONSTANTS`` is every constant run longer than 31 bytes the listings
@@ -33,11 +35,13 @@ __all__ = [
     "assemble",
     "container_key",
     "internal_attr",
+    "members_of",
     "plan",
     "write_part",
 ]
 
 MEMBERS = tuple(m for m, _section, _file in _listings.MEMBERS)  # spec 15.0.1
+IMPORT_MEMBERS = tuple(m for m, _section, _file in _listings.IMPORT_MEMBERS)  # spec 15.7.2, 15.7.3
 # The feature stream goes on with the archive Config-0 leaves (15.0.4, 15.6.1).
 CONTINUES = {"Contents/Config-0-ResolvedFeatures": "Contents/Config-0"}  # spec 15.6.1
 DOS_TIME = 0xB719  # spec 15.1.1.2: every member but Header2
@@ -56,11 +60,24 @@ def is_xml(member: str) -> bool:
     return member.endswith((".xml", ".rels")) or member.startswith("swXmlContents/")
 
 
+def members_of(slots: Mapping) -> tuple[str, ...]:
+    """The members a part holds: the 35 of section 15.0.1, and with an imported body
+    (``model.imported``) the members 15.7.2 adds, all sorted by their names' UTF-8 bytes as
+    15.1.1.2 orders them."""
+    try:
+        imported = bool(listing.lookup(slots, "model.imported"))
+    except KeyError:
+        imported = False  # a slot dict without it: the listings that read it say so
+    names = MEMBERS + (IMPORT_MEMBERS if imported else ())
+    return tuple(sorted(names, key=lambda n: n.encode("utf-8")))  # spec 15.1.1.2
+
+
 def assemble(slots: Mapping) -> dict[str, bytes]:
-    """Every member of section 15.0.1, by name and in table order, from a complete slot dict."""
+    """Every member of the part, by name and in the order of 15.1.1.2, from a complete slot
+    dict: the 35 of section 15.0.1, and for a part with an imported body those of 15.7.2."""
     out: dict[str, bytes] = {}
     archives: dict[str, listing.Archive | None] = {}
-    for name in MEMBERS:
+    for name in members_of(slots):
         prev = archives.get(CONTINUES.get(name, ""))
         result = listing.run(_listings.LISTINGS[name], slots, archive=prev, xml=is_xml(name))
         out[name] = result.data

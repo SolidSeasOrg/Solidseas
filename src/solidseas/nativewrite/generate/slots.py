@@ -145,6 +145,41 @@ PROPERTY_CODES = {"text": 0, "date": 1, "number": 2, "yesno": 3}  # spec 15.6.9 
 PROPERTY_TYPE_IDS = {"text": 30, "date": 64, "number": 3, "yesno": 11}  # spec 15.6.9 type_id
 PROPERTY_VTS = {"text": "lpstr", "date": "filetime", "yesno": "bool"}  # spec 15.6.9 vt
 _LINK = re.compile(r"\$prp", re.IGNORECASE | re.ASCII)  # spec 15.6.9: $PRP in any case
+# An imported body (15.7).
+IMPORT_ID_GAP = 12  # spec 15.7.4, 15.7.6 id: its twelve folders take the creation numbers below its own
+IMPORT_SUFFIX = "<1>"  # spec 15.7.6 name: the file's name with <1>
+IMPORT_MARKS = 6  # spec 15.7.6 counter_marks: free, 6 in o09, the import alone
+# spec question: 15.7.6 says map_counter is read from the part and gives no value for the
+# generator; it writes 0, as 15.6.2 does for the other free counters.
+IMPORT_MAP_COUNTER = 0
+IMPORT_KEYWORD_TYPE = "Multi_CAD_Imported"  # spec 15.7.5: the import's KeyWords type
+IMPORT_FORMS = (("STEP", "AP203"),)  # spec 15.7.6 import.format, import.protocol: the one pair known
+TRANSMIT_FLAG = b"PS\x00\x00"  # spec 15.7.7: a neutral binary transmit begins with PS and two zero bytes
+# spec 15.7.6 props: the five text properties an import adds, in order, and the IR field of each
+IMPORT_PROPERTIES = (
+    ("Nomenclature", "nomenclature"),  # spec 15.7.6
+    ("Part Number", "part_number"),  # spec 15.7.6
+    ("Source", "source"),  # spec 15.7.6
+    ("Revision", "revision"),  # spec 15.7.6
+    ("Definition", "definition"),  # spec 15.7.6
+)
+# spec 15.7.4, 15.7.5: the import's folders, each as its key in $f.folders, its name, its
+# KeyWords type and how far below the import's creation number its own lies
+IMPORT_FOLDERS = (
+    ("surface", "Surface Bodies1", "Surface Bodies", 12),  # spec 15.7.4, 15.7.5
+    ("solid", "Solid Bodies1", "Solid Bodies", 11),  # spec 15.7.4, 15.7.5
+    ("axes", "Axes1", "Axes", 10),  # spec 15.7.4, 15.7.5
+    ("axes_end", "Axes1___EndTag___", "Folder", 9),  # spec 15.7.4, 15.7.5
+    ("planes", "Planes1", "Planes", 8),  # spec 15.7.4, 15.7.5
+    ("planes_end", "Planes1___EndTag___", "Folder", 7),  # spec 15.7.4, 15.7.5
+    ("graphics", "Graphics Bodies1", "Graphics Bodies", 6),  # spec 15.7.4, 15.7.5
+    ("graphics_end", "Graphics Bodies1___EndTag___", "Folder", 5),  # spec 15.7.4, 15.7.5
+    ("sketches", "Sketches1", "Sketches", 4),  # spec 15.7.4, 15.7.5
+    ("sketches_end", "Sketches1___EndTag___", "Folder", 3),  # spec 15.7.4, 15.7.5
+    ("curves", "Curves1", "Curves", 2),  # spec 15.7.4, 15.7.5
+    ("curves_end", "Curves1___EndTag___", "Folder", 1),  # spec 15.7.4, 15.7.5
+)
+FILETIME_ZERO = datetime(1601, 1, 1, tzinfo=UTC)  # spec 15.6.5: a FILETIME counts from 1601-01-01 UTC
 
 
 class NativeWriteUnsupported(SolidSeasError, ValueError):
@@ -240,6 +275,13 @@ class _Round:
 
     fillet: ir.Fillet
     hole: bool
+
+
+@dataclass
+class _Import:
+    """The accepted imported body (15.7): the part's first feature, with nothing after it."""
+
+    body: ir.ImportedBody
 
 
 def _number(v: float) -> str:
@@ -466,6 +508,43 @@ def _hole_fillet_problem(
     return None
 
 
+AFTER_IMPORT = (
+    "a feature after an imported body is not written yet (only an imported body alone is specified)"
+)
+
+
+def _import_problem(f: ir.ImportedBody, first: bool) -> str | None:
+    """The reason an imported body is refused, or None (15.7.1, 15.7.6, 15.7.7).
+
+    Section 15.7 specifies one form: one solid body, read from a STEP file of protocol AP203,
+    as the part's first feature, alone. ``first`` says whether it is the timeline's first item.
+    """
+    if not first:
+        return "an imported body is written only as the part's first feature"
+    if f.suppressed:
+        return "suppressed imported body"
+    if (f.solids, f.sheets) != (1, 0):
+        return (
+            "an imported body is written only from a transmit of one solid body, not "
+            f"{f.solids} solid and {f.sheets} sheet bodies"
+        )
+    if not bytes(f.transmit).startswith(TRANSMIT_FLAG):
+        return "the body is not a neutral binary transmit with no text header"
+    if (f.format, f.protocol) not in IMPORT_FORMS:
+        return (
+            f"only a STEP file of protocol AP203 is written as an imported body; what a part keeps "
+            f"for {f.format} {f.protocol} is not known"
+        )
+    if not _storable(f.file_name):
+        return (
+            "the file's name holds a character a part cannot store (a control character such as a line break)"
+        )
+    if ir.file_time(f.modified) < FILETIME_ZERO:
+        first = FILETIME_ZERO.date().isoformat()
+        return f"the file's last write time is before {first}, which a part cannot store"
+    return None
+
+
 _KIND_REFUSALS = {
     ir.Revolve: "revolves are not written yet",
     ir.Chamfer: "chamfers are not written yet",
@@ -558,11 +637,13 @@ def _box_count(items: list, users: dict[str, list]) -> int:
     return count
 
 
-def _accept(doc: ir.Document) -> tuple[list[_Pair | _Round], list[str], list[str]]:
-    """The accepted pairs and fillets in timeline order, the refusals, and what is left out.
+def _accept(doc: ir.Document) -> tuple[list[_Pair | _Round | _Import], list[str], list[str]]:
+    """The accepted pairs, fillets and imported body in timeline order, the refusals, and
+    what is left out.
 
     ``left_out`` is in timeline order and holds the refusals too, as 15.6.7 lists them
-    when ``allow_partial`` is given.
+    when ``allow_partial`` is given. An imported body is accepted only as the first item,
+    and every item after an accepted one is refused (15.7.1).
     """
     items = doc.features
     params = {p.name: p for p in doc.parameters}
@@ -571,7 +652,8 @@ def _accept(doc: ir.Document) -> tuple[list[_Pair | _Round], list[str], list[str
         if isinstance(f, (ir.Extrude, ir.Revolve)):
             users.setdefault(f.sketch, []).append(f)
     one_box = _box_count(items, users) == 1
-    pairs: list[_Pair | _Round] = []
+    pairs: list[_Pair | _Round | _Import] = []
+    imported = False  # an imported body has been accepted
     boxes: list[_Rect] = []
     refused: list[str] = []
     left_out: list[str] = []
@@ -590,6 +672,19 @@ def _accept(doc: ir.Document) -> tuple[list[_Pair | _Round], list[str], list[str
         prev = items[i - 1] if i > 0 else None
         nxt = items[i + 1] if i + 1 < len(items) else None
         i += 1
+        if imported:
+            _refuse(f"{f.name}: {AFTER_IMPORT}")
+            dropped.add(f.id)
+            continue
+        if isinstance(f, ir.ImportedBody):
+            why = _import_problem(f, prev is None)
+            if why is not None:
+                _refuse(f"{f.name}: {why}")
+                dropped.add(f.id)
+                continue
+            pairs.append(_Import(f))
+            imported = True
+            continue
         if isinstance(f, ir.Fillet):
             if isinstance(prev, ir.Extrude) and prev.id in dropped:
                 left_out.append(
@@ -714,17 +809,31 @@ def _property_problem(p: ir.Property) -> str | None:
     return None
 
 
-def _accept_properties(doc: ir.Document) -> tuple[list[ir.Property], list[str], list[str]]:
-    """The accepted properties, the refusals, and what is left out (15.6.9, 15.6.7).
+BESIDE_IMPORT = "file custom properties beside an imported body are not written yet"
+
+
+def import_properties(body: ir.ImportedBody) -> list[ir.Property]:
+    """The five text properties an imported body adds, in their order (15.7.6)."""
+    return [ir.Property(name, getattr(body, field)) for name, field in IMPORT_PROPERTIES]
+
+
+def _accept_properties(
+    doc: ir.Document, body: ir.ImportedBody | None = None
+) -> tuple[list[ir.Property], list[str], list[str], int]:
+    """The accepted properties, the refusals, what is left out (15.6.9, 15.6.7), and how many
+    of the accepted ones, at their head, an accepted imported body ``body`` adds (15.7.6).
 
     Only accepted properties count towards the limit of 65,534; the ones after it are
-    refused together, as one item for the design.
+    refused together, as one item for the design. The import's five are checked by the same
+    rules. A design property beside an import is refused: no part shows the two together.
     """
     accepted: list[ir.Property] = []
     refused: list[str] = []
     left_out: list[str] = []
     over = False
-    for p in doc.properties:
+    own = list(doc.properties)
+    candidates = import_properties(body) if body is not None else own
+    for p in candidates:
         why = _property_problem(p)
         if why is not None:
             entry = f"property {p.name}: {why}"
@@ -740,7 +849,15 @@ def _accept_properties(doc: ir.Document) -> tuple[list[ir.Property], list[str], 
         entry = f"more than {MAX_PROPERTIES:,} file custom properties"
         refused.append(entry)
         left_out.append(entry)
-    return accepted, refused, left_out
+    if body is None:
+        return accepted, refused, left_out, 0
+    # spec question: 15.7.6 gives the import's five properties and no part with properties of
+    # the design's own beside them, so those are refused, each like a refused property.
+    for p in own:
+        entry = f"property {p.name}: {BESIDE_IMPORT}"
+        refused.append(entry)
+        left_out.append(f"{entry}; the part does not carry this property")
+    return accepted, refused, left_out, len(accepted)
 
 
 def _element_text(text: str) -> str:
@@ -756,8 +873,9 @@ def _real_text(v: float) -> str:
     return text if "." in text else text + ".0"
 
 
-def _property_item(k: int, p: ir.Property, utc_offset: int) -> dict[str, Any]:
-    """The k-th accepted property's item of ``props``, with exactly the fields of 15.6.9."""
+def _property_item(k: int, p: ir.Property, utc_offset: int, imported: bool = False) -> dict[str, Any]:
+    """The k-th accepted property's item of ``props``, with exactly the fields of 15.6.9 and
+    ``imported`` (15.7.6), true for a property an imported body added."""
     v = p.value
     vt = PROPERTY_VTS.get(p.type, "")
     if p.type == "number" and isinstance(v, int):
@@ -784,13 +902,17 @@ def _property_item(k: int, p: ir.Property, utc_offset: int) -> dict[str, Any]:
         "text": text,
         "xml_text": _element_text(text),
         "xml_value": _element_text(stored),
+        "imported": imported,
     }
 
 
-def properties(accepted: list[ir.Property], utc_offset: int) -> tuple[list[dict], list[dict]]:
+def properties(
+    accepted: list[ir.Property], utc_offset: int, imported: int = 0
+) -> tuple[list[dict], list[dict]]:
     """``props`` and ``props_by_name`` (15.6.9): the items in the design's order, and by name
-    lower-cased, compared by code point, then by the name itself."""
-    props = [_property_item(k, p, utc_offset) for k, p in enumerate(accepted)]
+    lower-cased, compared by code point, then by the name itself. The first ``imported`` of
+    ``accepted`` are the ones an imported body added (15.7.6)."""
+    props = [_property_item(k, p, utc_offset, k < imported) for k, p in enumerate(accepted)]
     return props, sorted(props, key=lambda item: (item["name"].lower(), item["name"]))
 
 
@@ -895,6 +1017,7 @@ def _cut_item(
     return {
         "name": CUT_NAME,
         "sketch": False,
+        "imported": False,  # spec 15.7.6: every item has imported
         "cut": True,
         "fillet": False,
         "log_modified": False,  # spec 15.6.2: no extrusion is logged modified
@@ -937,6 +1060,7 @@ def _fillet_item(
     item: dict[str, Any] = {
         "name": name,
         "sketch": False,
+        "imported": False,  # spec 15.7.6: every item has imported
         "cut": False,
         "fillet": True,
         "hole": hole is not None,
@@ -1022,12 +1146,36 @@ def body_slots(bodies: list[dict], features: list[dict] = ()) -> tuple[list[dict
     return live, links, [built[i] for i in order]
 
 
+def _next_id(features: list[dict]) -> int:
+    """``hdr.next_id``: the last item's creation number plus one, the first free number with
+    no features (15.6.5); after an import that is the last item, its own number (15.7.6)."""
+    if not features:
+        return FIRST_ID
+    last = features[-1]
+    return last["id"] if last.get("imported") else last["id"] + 1
+
+
+def _stem(file_name: str) -> str:
+    """``import.stem`` (15.7.6): the file's name without its extension, the text after its last
+    point when that point is not the name's first character."""
+    head, dot, _extension = file_name.rpartition(".")
+    return head if dot and head else file_name
+
+
+def _filetime(t: datetime) -> int:
+    """An aware ``datetime`` as a Windows FILETIME (15.6.5), to the microsecond."""
+    d = t - FILETIME_ZERO
+    seconds = d.days * 86400 + d.seconds  # spec 15.6.5: whole seconds since 1601-01-01 UTC
+    return seconds * FILETIME_UNIT + d.microseconds * (FILETIME_UNIT // 1_000_000)  # spec 15.6.5
+
+
 # ------------------------------------------------------------------ plan (15.6.1)
 def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: bool = False) -> Plan:
     """The slot dict, what is left out and the feature names, by the steps of 15.6.1."""
     ir.validate(doc)  # step 1: an IRError passes through
     pairs, refused, left_out = _accept(doc)  # step 2
-    accepted, prop_refused, prop_left_out = _accept_properties(doc)  # step 3
+    imported_body = next((step.body for step in pairs if isinstance(step, _Import)), None)
+    accepted, prop_refused, prop_left_out, from_import = _accept_properties(doc, imported_body)  # step 3
     refused += prop_refused
     left_out += prop_left_out
     if refused and not allow_partial:
@@ -1052,9 +1200,59 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
     rounded: dict | None = None  # the item of the fillet on the box's edges
     circle_item: dict | None = None
     cut_item: dict | None = None
+    import_item: dict | None = None
+    import_box: tuple[tuple, tuple] | None = None  # the imported body's box, (lo, hi)
     back_view = False
     k = -1  # the pair's place among the pairs
     for step in pairs:
+        if isinstance(step, _Import):
+            imp = step.body
+            fid = counter + IMPORT_ID_GAP  # spec 15.7.6 id: 12 above the first free number
+            iname = imp.file_name + IMPORT_SUFFIX
+            b = len(bodies)
+            import_item = {
+                "name": iname,
+                "imported": True,
+                "sketch": False,
+                "cut": False,
+                "fillet": False,
+                "log_modified": True,  # spec 15.7.6: logged created and modified
+                "id": fid,
+                "body_id": FIRST_BODY + b,
+                "body_label": f"body{b + 1}",
+                "used_up": False,  # spec 15.7.6: nothing after the import uses its body up
+                "transmit": bytes(imp.transmit),
+                "created": unix,
+                "modified": unix,
+                "time": filetime,
+                "folders": {key: {"time": filetime} for key, _name, _type, _back in IMPORT_FOLDERS},
+                "cache_memo": 0.0,
+                "counter_marks": IMPORT_MARKS,
+                "map_counter": IMPORT_MAP_COUNTER,
+            }
+            counter = fid + 1  # spec 15.7.4: the next feature takes the import's number plus one
+            features.append(import_item)
+            # spec question: 15.6.3 gives the model box from the boxes alone; the import's body
+            # counts as one, its box the body's axis-aligned box that the design gives.
+            import_box = (tuple(map(float, imp.box_min)), tuple(map(float, imp.box_max)))
+            bodies.append(
+                {
+                    "id": FIRST_BODY + b,
+                    "name": iname,
+                    "label": f"body{b + 1}",
+                    "feature": fid,
+                    "last": fid,
+                    "changed": [],
+                    "live": True,
+                    "from": [],
+                    "into": [],
+                    "regen": BODY_REGEN + 2 * b,
+                    "time": filetime,
+                }
+            )
+            names[imp.id] = iname
+            names[imp.name] = iname
+            continue
         if isinstance(step, _Round):
             fname = f"Fillet{sum(1 for f in features if f.get('fillet')) + 1}"
             fid = counter + 1  # spec 15.6.2, 15.5.4: the counter plus 1, its radius dimension the counter
@@ -1084,6 +1282,7 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
         sketch = {
             "name": sname,
             "sketch": True,
+            "imported": False,  # spec 15.7.6: every item has imported
             "circle": pair.circle is not None,
             "log_modified": pair.circle is None,  # spec 15.6.2, 15.2.2.2: a rectangle's sketch only
             "id": counter,
@@ -1115,6 +1314,7 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
             extrusion = {
                 "name": ename,
                 "sketch": False,
+                "imported": False,  # spec 15.7.6: every item has imported
                 "cut": False,
                 "fillet": False,
                 "log_modified": False,  # spec 15.6.2: no extrusion is logged modified
@@ -1164,13 +1364,19 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
             names[f.name] = part_name
 
     # Every extrusion counts towards the stamps, a cut included and a fillet not (15.6.6); only
-    # boxes give the model its box, its sphere and its planes (15.6.3).
+    # boxes give the model its box, its sphere and its planes (15.6.3), and an imported body,
+    # whose box is the design's (15.7.6, 15.7.9: model.solid holds for a part with a body).
+    # spec question: 15.6.6 counts extrusions, which for an import alone gives doc.stamp 102
+    # and fixed.id_base 90, ids at and below 101 against 15.5.4; the import counts as one
+    # (doc.stamp 120, doc.stamp2 105, fixed.id_base 108).
     n = len(bodies)
-    solid = bool(box_items)
     boxes = [
         ((f["corners"][0], f["corners"][1], 0.0), (f["corners"][2], f["corners"][3], f["depth"]))
         for f in box_items
     ]
+    if import_box is not None:
+        boxes.insert(0, import_box)  # the import is the timeline's first item (15.7.1)
+    solid = bool(boxes)
     if solid:
         lo = [min(b[0][a] for b in boxes) for a in range(3)]
         hi = [max(b[1][a] for b in boxes) for a in range(3)]
@@ -1202,6 +1408,9 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
         "sketches": sketches,
         "bodies": bodies,
         "model.solid": solid,
+        "model.imported": import_item is not None,  # spec 15.7.6
+        "model.built": bool(box_items) or cut_item is not None,  # spec 15.7.6: a boss or a cut made a body
+        "model.box": bool(box_items),  # spec 15.7.6: the part has a boss extrusion
         "model.back_view": back_view,
         "model.min": lo,
         "model.max": hi,
@@ -1209,10 +1418,21 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
         "model.sphere": sphere,
         "model.origin_refs": sum(1 for f in sketches if f["at_origin"]),
         "hdr.centre": hdr_centre,
-        "hdr.next_id": features[-1]["id"] + 1 if features else FIRST_ID,
+        "hdr.next_id": _next_id(features),
         "fixed.id_base": stamp - 11 - len(features),  # spec 15.6.5 fixed.id_base
         "fixed.origin.regen": ORIGIN_REGEN,
     }
+    if import_item is not None:
+        imp = imported_body
+        s.update(
+            {
+                "import.path": imp.file_name,  # spec 15.7.6: the file's name alone (CLEANROOM.md 5)
+                "import.stem": _stem(imp.file_name),
+                "import.time": _filetime(ir.file_time(imp.modified)),
+                "import.format": imp.format,
+                "import.protocol": imp.protocol,
+            }
+        )
     for name, plane in planes.items():
         s[f"planes.{name}"] = plane
     for key in FIXED_KEYS:
@@ -1271,7 +1491,7 @@ def plan(doc: ir.Document, *, identity: Identity | None = None, allow_partial: b
     s["def.view.r"] = [1 / s2, -1 / s6, 1 / s3, 0.0, 2 / s6, 1 / s3, -1 / s2, -1 / s6, 1 / s3]
     s["def.view.c"] = [0.0, 0.0, 0.0]
     s["def.view.zoom"] = 1.0
-    s["props"], s["props_by_name"] = properties(accepted, s["meta.utc_offset"])  # step 6
+    s["props"], s["props_by_name"] = properties(accepted, s["meta.utc_offset"], from_import)  # step 6
     derive(s)  # step 6
     return Plan(slots=s, left_out=left_out, names=names, identity=identity)
 
@@ -1292,7 +1512,7 @@ def derive(s: dict[str, Any]) -> dict[str, Any]:
         s[f"exch.hash.{key}"] = key_hash(s[f"exch.{key}"])
     feats = s["features"]
     s["live_bodies"], s["body_links"], s["builds"] = body_slots(s["bodies"], feats)
-    extrusions = (f for f in feats if not f["sketch"] and not f.get("fillet"))
+    extrusions = (f for f in feats if not f["sketch"] and not f.get("fillet") and not f.get("imported"))
     s["meta.kw_extrusions"] = sorted(extrusions, key=lambda f: str(f["id"]))
     kw = [{"id": i, "name": name, "type": t, "fillet": False} for i, name, t in KW_FIXED_FEATURES]
     kw += [
@@ -1300,6 +1520,13 @@ def derive(s: dict[str, Any]) -> dict[str, Any]:
         for f in feats
         if f.get("fillet")
     ]
+    for f in feats:
+        if f.get("imported"):  # spec 15.7.5, 15.7.6: the import's folders and the import itself
+            kw += [
+                {"id": f["id"] - back, "name": name, "type": kind, "fillet": False}
+                for _key, name, kind, back in IMPORT_FOLDERS
+            ]
+            kw.append({"id": f["id"], "name": f["name"], "type": IMPORT_KEYWORD_TYPE, "fillet": False})
     s["meta.kw_features"] = sorted(kw, key=lambda f: str(f["id"]))
     origin = {"id": 5, "name": "Origin", "origin": True}  # spec 15.6.5 meta.kw_sketches
     kw = [origin] + [{"id": f["id"], "name": f["name"], "origin": False} for f in feats if f["sketch"]]

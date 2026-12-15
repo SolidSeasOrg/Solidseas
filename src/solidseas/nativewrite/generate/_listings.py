@@ -2,8 +2,10 @@
 
 Written by scripts/compile-sldprt-spec.py; do not edit, run the script again.
 Each operation is one line of a listing (generate/listing.py says how to read
-them) and cites its section, file and line. MEMBERS is the member table of
-section 15.0.1, in order: (member, section, listing).
+them) and cites its section, file and line; a line an amendment of section 15.7.9
+brought cites that section, the file it amends and the line it replaces. MEMBERS is
+the member table of section 15.0.1, in order, and IMPORT_MEMBERS the members a part
+with an imported body adds (15.7.2): (member, section, listing).
 """
 
 # ruff: noqa: E501
@@ -44,6 +46,10 @@ MEMBERS = (
     ('docProps/custom.xml', '15.1', 'custom.srl'),  # spec 15.0.1 custom.srl
     ('swXmlContents/Features', '15.1', 'features-xml.srl'),  # spec 15.0.1 features-xml.srl
     ('swXmlContents/KeyWords', '15.1', 'keywords.srl'),  # spec 15.0.1 keywords.srl
+)
+
+IMPORT_MEMBERS = (
+    ('Config-0-FeatureBodies/LocalBodies', '15.7.3', 'imported/localbodies.srl'),  # spec 15.7.3 imported/localbodies.srl
 )
 
 LISTINGS = {
@@ -771,13 +777,17 @@ LISTINGS = {
         ('put', 'cstr', ('',), '15.1.7 cnfgobjs.srl:8'),  # spec 15.1.7 cnfgobjs.srl:8
     ),  # spec 15.1 cnfgobjs.srl
     'Contents/Config-0': (  # spec 15.4 config-0.srl
-        ('archive', 'start', 2, '15.4.1 config-0.srl:7'),  # spec 15.4.1 config-0.srl:7
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 config-0.srl:7
+            ('archive', 'start', 3, '15.7.9 config-0.srl:7'),  # spec 15.7.9 config-0.srl:7
+        ), (  # spec 15.7.9 config-0.srl:7
+            ('archive', 'start', 2, '15.7.9 config-0.srl:7'),  # spec 15.7.9 config-0.srl:7
+        ), '15.7.9 config-0.srl:7'),  # spec 15.7.9 config-0.srl:7
         ('class', 'moPart_c', 1, None, '15.4.1 config-0.srl:8'),  # spec 15.4.1 config-0.srl:8
         ('sized', 'u32', 'settings_size', (  # spec 15.4.1 config-0.srl:9
             ('put', 'u32', (0, 17000), '15.4.1 config-0.srl:10'),  # spec 15.4.1 config-0.srl:10
             ('class', 'moNodeName_c', 1, None, '15.4.1 config-0.srl:12'),  # spec 15.4.1 config-0.srl:12
             ('put', 'cstr', (('$', 'doc.name'),), '15.4.1 config-0.srl:13'),  # spec 15.4.1 config-0.srl:13
-            ('put', 'u32', (0, 1073741824, 0, ('=', '256+32*int($model.solid)')), '15.4.1 config-0.srl:14'),  # spec 15.4.1 config-0.srl:14
+            ('put', 'u32', (0, 1073741824, 0, ('=', '256+32*int($model.built)')), '15.7.9 config-0.srl:14'),  # spec 15.7.9 config-0.srl:14
             ('put', 'cstr', ('',), '15.4.1 config-0.srl:15'),  # spec 15.4.1 config-0.srl:15
             ('put', 'u32', (0,), '15.4.1 config-0.srl:16'),  # spec 15.4.1 config-0.srl:16
             ('class', 'moVisualProperties_c', 1, None, '15.2.9 visual-properties.srl:5'),  # spec 15.2.9 visual-properties.srl:5
@@ -1024,7 +1034,7 @@ LISTINGS = {
                 ('put', 'i32', (-1,), '15.4.6 config-0.srl:240'),  # spec 15.4.6 config-0.srl:240
                 ('put', 'u32', (('$', 'b.regen'), 1, ('$', 'b.regen'), 6), '15.4.6 config-0.srl:241'),  # spec 15.4.6 config-0.srl:241
             ), '15.4.6 config-0.srl:227'),  # spec 15.4.6 config-0.srl:227
-            ('if', ('$', 'model.solid'), (  # spec 15.4.6 config-0.srl:243
+            ('if', ('$', 'model.box'), (  # spec 15.7.9 config-0.srl:243
                 ('put', 'u32', (17000, 10001), '15.4.6 config-0.srl:244'),  # spec 15.4.6 config-0.srl:244
                 ('hex', '01', '15.4.6 config-0.srl:245'),  # spec 15.4.6 config-0.srl:245
                 ('rep', 2, 0, '15.4.6 config-0.srl:246'),  # spec 15.4.6 config-0.srl:246
@@ -1034,10 +1044,10 @@ LISTINGS = {
                 ('put', 'u32', (1,), '15.4.6 config-0.srl:250'),  # spec 15.4.6 config-0.srl:250
                 ('put', 'i32', (-1,), '15.4.6 config-0.srl:251'),  # spec 15.4.6 config-0.srl:251
                 ('put', 'u32', (0, 0), '15.4.6 config-0.srl:252'),  # spec 15.4.6 config-0.srl:252
-            ), (  # spec 15.4.6 config-0.srl:243
+            ), (  # spec 15.7.9 config-0.srl:243
                 ('put', 'u32', (17000, 10000), '15.4.6 config-0.srl:254'),  # spec 15.4.6 config-0.srl:254
                 ('hex', '00000010', '15.4.6 config-0.srl:255'),  # spec 15.4.6 config-0.srl:255
-            ), '15.4.6 config-0.srl:243'),  # spec 15.4.6 config-0.srl:243
+            ), '15.7.9 config-0.srl:243'),  # spec 15.7.9 config-0.srl:243
             ('class', 'moRelMgr_c', 1, None, '15.4.7 config-0-settings.srl:4'),  # spec 15.4.7 config-0-settings.srl:4
             ('put', 'u32', (0,), '15.4.7 config-0-settings.srl:5'),  # spec 15.4.7 config-0-settings.srl:5
             ('put', 'cstr', ('',), '15.4.7 config-0-settings.srl:6'),  # spec 15.4.7 config-0-settings.srl:6
@@ -2952,8 +2962,8 @@ LISTINGS = {
             ('objref', 'sketch_blocks', '15.4.9 config-0.srl:278'),  # spec 15.4.9 config-0.srl:278
             ('put', 'u32', (0, 0), '15.4.9 config-0.srl:279'),  # spec 15.4.9 config-0.srl:279
             ('class', 'suObList', 1, None, '15.4.9 config-0.srl:282'),  # spec 15.4.9 config-0.srl:282
-            ('put', 'u16', (('=', 'int($model.solid)+int($model.back_view)'),), '15.4.9 config-0.srl:283'),  # spec 15.4.9 config-0.srl:283
-            ('if', ('$', 'model.solid'), (  # spec 15.4.9 config-0.srl:284
+            ('put', 'u16', (('=', 'int($model.box)+int($model.back_view)'),), '15.7.9 config-0.srl:283'),  # spec 15.7.9 config-0.srl:283
+            ('if', ('$', 'model.box'), (  # spec 15.7.9 config-0.srl:284
                 ('class', 'moAnnotationView_c', 1, None, '15.4.9 config-0-macros.srl:264'),  # spec 15.4.9 config-0-macros.srl:264
                 ('put', 'cstr', ('*Top',), '15.4.9 config-0-macros.srl:265'),  # spec 15.4.9 config-0-macros.srl:265
                 ('put', 'u8', (1,), '15.4.9 config-0-macros.srl:266'),  # spec 15.4.9 config-0-macros.srl:266
@@ -2972,8 +2982,8 @@ LISTINGS = {
                 ('put', 'u32', (65535,), '15.4.9 config-0-macros.srl:279'),  # spec 15.4.9 config-0-macros.srl:279
                 ('put', 'i32', (-65536, -1), '15.4.9 config-0-macros.srl:280'),  # spec 15.4.9 config-0-macros.srl:280
                 ('hex', 'FFFF', '15.4.9 config-0-macros.srl:281'),  # spec 15.4.9 config-0-macros.srl:281
-            ), (  # spec 15.4.9 config-0.srl:284
-            ), '15.4.9 config-0.srl:284'),  # spec 15.4.9 config-0.srl:284
+            ), (  # spec 15.7.9 config-0.srl:284
+            ), '15.7.9 config-0.srl:284'),  # spec 15.7.9 config-0.srl:284
             ('if', ('$', 'model.back_view'), (  # spec 15.4.9 config-0.srl:287
                 ('class', 'moAnnotationView_c', 1, None, '15.4.9 config-0-macros.srl:264'),  # spec 15.4.9 config-0-macros.srl:264
                 ('put', 'cstr', ('*Back',), '15.4.9 config-0-macros.srl:265'),  # spec 15.4.9 config-0-macros.srl:265
@@ -2995,11 +3005,11 @@ LISTINGS = {
                 ('hex', 'FFFF', '15.4.9 config-0-macros.srl:281'),  # spec 15.4.9 config-0-macros.srl:281
             ), (  # spec 15.4.9 config-0.srl:287
             ), '15.4.9 config-0.srl:287'),  # spec 15.4.9 config-0.srl:287
-            ('put', 'u32', (('=', '199+int($model.solid)+int($model.back_view)'), 199, 1, 199), '15.4.9 config-0.srl:290'),  # spec 15.4.9 config-0.srl:290
+            ('put', 'u32', (('=', '199+int($model.box)+int($model.back_view)'), 199, 1, 199), '15.7.9 config-0.srl:290'),  # spec 15.7.9 config-0.srl:290
             ('rep', 30, 0, '15.4.9 config-0.srl:291'),  # spec 15.4.9 config-0.srl:291
             ('if', ('$', 'model.solid'), (  # spec 15.4.9 config-0.srl:292
                 ('class', 'moPMarkRecord_c', 1, None, '15.4.9 config-0.srl:293'),  # spec 15.4.9 config-0.srl:293
-                ('put', 'u32', (3,), '15.4.9 config-0.srl:294'),  # spec 15.4.9 config-0.srl:294
+                ('put', 'u32', (('=', '3+int($model.imported)'),), '15.7.9 config-0.srl:294'),  # spec 15.7.9 config-0.srl:294
             ), (  # spec 15.4.9 config-0.srl:292
                 ('put', 'u16', (0,), '15.4.9 config-0.srl:296'),  # spec 15.4.9 config-0.srl:296
             ), '15.4.9 config-0.srl:292'),  # spec 15.4.9 config-0.srl:292
@@ -3171,7 +3181,7 @@ LISTINGS = {
         ('put', 'f64', (('$', 'planes.right.hv'), ('=', '-$planes.right.hv')), '15.2.5.3 config-0-lwdata.srl:47'),  # spec 15.2.5.3 config-0-lwdata.srl:47
         ('put', 'cstr', ('moDefaultRefPlnData_c',), '15.2.5.3 config-0-lwdata.srl:48'),  # spec 15.2.5.3 config-0-lwdata.srl:48
         ('rep', 6, 0, '15.2.5.4 config-0-lwdata.srl:91'),  # spec 15.2.5.4 config-0-lwdata.srl:91
-        ('put', 'u32', (('=', 'len($features)>0'),), '15.2.5.4 config-0-lwdata.srl:92'),  # spec 15.2.5.4 config-0-lwdata.srl:92
+        ('put', 'u32', (('=', 'len($sketches)>0'),), '15.7.9 config-0-lwdata.srl:92'),  # spec 15.7.9 config-0-lwdata.srl:92
         ('put', 'u32', (('$', 'lw.flag'),), '15.2.5.4 config-0-lwdata.srl:93'),  # spec 15.2.5.4 config-0-lwdata.srl:93
         ('rep', 8, 0, '15.2.5.4 config-0-lwdata.srl:94'),  # spec 15.2.5.4 config-0-lwdata.srl:94
     ),  # spec 15.2 config-0-lwdata.srl
@@ -3186,7 +3196,7 @@ LISTINGS = {
         ('put', 'u16', (1,), '15.2.2.1 model-header.srl:12'),  # spec 15.2.2.1 model-header.srl:12
         ('put', 'cstr', ('',), '15.2.2.1 model-header.srl:13'),  # spec 15.2.2.1 model-header.srl:13
         ('class', 'suObList', 1, None, '15.2.2.2 model-header.srl:32'),  # spec 15.2.2.2 model-header.srl:32
-        ('put', 'u16', (('=', '24+len($features)'),), '15.2.2.2 model-header.srl:33'),  # spec 15.2.2.2 model-header.srl:33
+        ('put', 'u16', (('=', '24+len($features)+12*int($model.imported)'),), '15.7.9 model-header.srl:33'),  # spec 15.7.9 model-header.srl:33
         ('class', 'moLogs_c', 1, None, '15.2.2.2 model-header.srl:35'),  # spec 15.2.2.2 model-header.srl:35
         ('put', 'u16', (1,), '15.2.2.2 model-header.srl:36'),  # spec 15.2.2.2 model-header.srl:36
         ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
@@ -3428,7 +3438,118 @@ LISTINGS = {
         ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
         ('put', 'u32', (25,), '15.2.2.2 model-header.srl:159'),  # spec 15.2.2.2 model-header.srl:159
         ('put', 'cstr', ('Selection Sets',), '15.2.2.2 model-header.srl:160'),  # spec 15.2.2.2 model-header.srl:160
-        ('for', 'f', ('$', 'features'), False, (  # spec 15.2.2.2 model-header.srl:163
+        ('for', 'f', ('$', 'features'), False, (  # spec 15.7.9 model-header.srl:163
+            ('if', ('$', 'f.imported'), (  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-12'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Surface Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-11'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Solid Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-10'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Axes1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-9'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Axes1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-8'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Planes1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-7'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Planes1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-6'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Graphics Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-5'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Graphics Bodies1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-4'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Sketches1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-3'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Sketches1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-2'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Curves1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-1'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Curves1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+            ), (  # spec 15.7.9 model-header.srl:163
+            ), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
             ('class', 'moLogs_c', 1, None, '15.2.2.2 model-header.srl:164'),  # spec 15.2.2.2 model-header.srl:164
             ('if', ('$', 'f.log_modified'), (  # spec 15.2.2.2 model-header.srl:165
                 ('put', 'u16', (2,), '15.2.2.2 model-header.srl:166'),  # spec 15.2.2.2 model-header.srl:166
@@ -3452,10 +3573,30 @@ LISTINGS = {
             ), '15.2.2.2 model-header.srl:165'),  # spec 15.2.2.2 model-header.srl:165
             ('put', 'u32', (('$', 'f.id'),), '15.2.2.2 model-header.srl:173'),  # spec 15.2.2.2 model-header.srl:173
             ('put', 'cstr', (('$', 'f.name'),), '15.2.2.2 model-header.srl:174'),  # spec 15.2.2.2 model-header.srl:174
-        ), '15.2.2.2 model-header.srl:163'),  # spec 15.2.2.2 model-header.srl:163
+        ), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
         ('put', 'u32', (('$', 'tpl.unix2'),), '15.2.2.2 model-header.srl:176'),  # spec 15.2.2.2 model-header.srl:176
         ('put', 'u32', (('$', 'hdr.next_id'),), '15.2.2.2 model-header.srl:177'),  # spec 15.2.2.2 model-header.srl:177
-        ('put', 'u16', (0,), '15.2.2.2 model-header.srl:178'),  # spec 15.2.2.2 model-header.srl:178
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 model-header.srl:178
+            ('class', 'moExtObjectList_c', 1, None, '15.7.5 imported/external-references.srl:4'),  # spec 15.7.5 imported/external-references.srl:4
+            ('put', 'u16', (1,), '15.7.5 imported/external-references.srl:5'),  # spec 15.7.5 imported/external-references.srl:5
+            ('class', 'moExtObject_c', 1, None, '15.7.5 imported/external-references.srl:6'),  # spec 15.7.5 imported/external-references.srl:6
+            ('class', 'moCStringHandle_c', 1, None, '15.7.5 imported/external-references.srl:7'),  # spec 15.7.5 imported/external-references.srl:7
+            ('put', 'cstr', (('$', 'import.path'),), '15.7.5 imported/external-references.srl:8'),  # spec 15.7.5 imported/external-references.srl:8
+            ('class', 'moCStringHandle_c', 1, None, '15.7.5 imported/external-references.srl:9'),  # spec 15.7.5 imported/external-references.srl:9
+            ('put', 'cstr', (('$', 'import.stem'),), '15.7.5 imported/external-references.srl:10'),  # spec 15.7.5 imported/external-references.srl:10
+            ('hex', '050000', '15.7.5 imported/external-references.srl:11'),  # spec 15.7.5 imported/external-references.srl:11
+            ('put', 'u32', (0,), '15.7.5 imported/external-references.srl:12'),  # spec 15.7.5 imported/external-references.srl:12
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:13'),  # spec 15.7.5 imported/external-references.srl:13
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:14'),  # spec 15.7.5 imported/external-references.srl:14
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:15'),  # spec 15.7.5 imported/external-references.srl:15
+            ('put', 'u16', (0,), '15.7.5 imported/external-references.srl:16'),  # spec 15.7.5 imported/external-references.srl:16
+            ('put', 'u32', (0, 0, 1, 0), '15.7.5 imported/external-references.srl:17'),  # spec 15.7.5 imported/external-references.srl:17
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:18'),  # spec 15.7.5 imported/external-references.srl:18
+            ('put', 'i32', (-1,), '15.7.5 imported/external-references.srl:19'),  # spec 15.7.5 imported/external-references.srl:19
+            ('rep', 12, 0, '15.7.5 imported/external-references.srl:20'),  # spec 15.7.5 imported/external-references.srl:20
+        ), (  # spec 15.7.9 model-header.srl:178
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:178'),  # spec 15.7.9 model-header.srl:178
+        ), '15.7.9 model-header.srl:178'),  # spec 15.7.9 model-header.srl:178
         ('put', 'u32', (('$', 'doc.stamp'),), '15.2.2.2 model-header.srl:179'),  # spec 15.2.2.2 model-header.srl:179
         ('class', 'moExtObject_c', 1, None, '15.2.2.5 model-header.srl:182'),  # spec 15.2.2.5 model-header.srl:182
         ('class', 'moCStringHandle_c', 1, None, '15.2.2.5 model-header.srl:183'),  # spec 15.2.2.5 model-header.srl:183
@@ -3483,12 +3624,20 @@ LISTINGS = {
         ('rep', 18, 0, '15.2.2.5 model-header.srl:205'),  # spec 15.2.2.5 model-header.srl:205
         ('put', 'u32', (2,), '15.2.2.5 model-header.srl:206'),  # spec 15.2.2.5 model-header.srl:206
         ('if', ('=', 'len($features)>0'), (  # spec 15.2.2.5 model-header.srl:207
-            ('put', 'u32', (('$', 'doc.unix'),), '15.2.2.5 model-header.srl:208'),  # spec 15.2.2.5 model-header.srl:208
+            ('if', ('=', 'int($model.imported)>int($model.built)'), (  # spec 15.7.9 model-header.srl:208
+                ('put', 'u32', (('$', 'doc.created'),), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
+            ), (  # spec 15.7.9 model-header.srl:208
+                ('put', 'u32', (('$', 'doc.unix'),), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
+            ), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
         ), (  # spec 15.2.2.5 model-header.srl:207
             ('put', 'u32', (('$', 'tpl.unix'),), '15.2.2.5 model-header.srl:210'),  # spec 15.2.2.5 model-header.srl:210
         ), '15.2.2.5 model-header.srl:207'),  # spec 15.2.2.5 model-header.srl:207
-        ('class', 'suObList', 1, None, '15.2.2.5 model-header.srl:212'),  # spec 15.2.2.5 model-header.srl:212
-        ('put', 'u16', (0,), '15.2.2.5 model-header.srl:213'),  # spec 15.2.2.5 model-header.srl:213
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 model-header.srl:212
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
+        ), (  # spec 15.7.9 model-header.srl:212
+            ('class', 'suObList', 1, None, '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:213'),  # spec 15.7.9 model-header.srl:213
+        ), '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
         ('put', 'u32', (0, 0), '15.2.2.5 model-header.srl:214'),  # spec 15.2.2.5 model-header.srl:214
         ('if', ('$', 'model.solid'), (  # spec 15.2.2.6 model-header.srl:218
             ('put', 'u32', (1,), '15.2.2.6 model-header.srl:219'),  # spec 15.2.2.6 model-header.srl:219
@@ -3676,22 +3825,25 @@ LISTINGS = {
             ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
         ), '15.4.2 config-0-macros.srl:54'),  # spec 15.4.2 config-0-macros.srl:54
         ('put', 'u32', (1, 1, 0), '15.5.3 config-0-resolvedfeatures-fixed.srl:19'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:19
-        ('put', 'u16', (('=', 'len($features)'),), '15.5.3 config-0-resolvedfeatures-fixed.srl:20'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:20
-        ('for', 'f', ('$', 'features'), False, (  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:21
-            ('class', 'moHistoryFeatItemData_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:23'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:23
-            ('put', 'u16', (0,), '15.5.3 config-0-resolvedfeatures-fixed.srl:24'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:24
-            ('put', 'u32', (1, 1073741824), '15.5.3 config-0-resolvedfeatures-fixed.srl:25'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:25
-            ('put', 'i32', (-1,), '15.5.3 config-0-resolvedfeatures-fixed.srl:26'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:26
-            ('put', 'u32', (0,), '15.5.3 config-0-resolvedfeatures-fixed.srl:27'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:27
-            ('put', 'cstr', ('',), '15.5.3 config-0-resolvedfeatures-fixed.srl:28'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:28
-            ('class', 'moCompFeature_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:29'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:29
-            ('class', 'moUnitComponent_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:30'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:30
-            ('put', 'u16', (2,), '15.5.3 config-0-resolvedfeatures-fixed.srl:31'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:31
-            ('rep', 41, 0, '15.5.3 config-0-resolvedfeatures-fixed.srl:32'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:32
-            ('put', 'i32', (-1, -1, -1, -1), '15.5.3 config-0-resolvedfeatures-fixed.srl:33'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:33
-            ('rep', 20, 0, '15.5.3 config-0-resolvedfeatures-fixed.srl:34'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:34
-            ('put', 'u32', (17000, ('$', 'f.id'), ('$', 'f.created')), '15.5.3 config-0-resolvedfeatures-fixed.srl:35'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:35
-        ), '15.5.3 config-0-resolvedfeatures-fixed.srl:21'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:21
+        ('put', 'u16', (('=', 'len($features)-int($model.imported)'),), '15.7.9 config-0-resolvedfeatures-fixed.srl:20'),  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:20
+        ('for', 'f', ('$', 'features'), False, (  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:21
+            ('if', ('=', 'not($f.imported)'), (  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:21
+                ('class', 'moHistoryFeatItemData_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:23'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:23
+                ('put', 'u16', (0,), '15.5.3 config-0-resolvedfeatures-fixed.srl:24'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:24
+                ('put', 'u32', (1, 1073741824), '15.5.3 config-0-resolvedfeatures-fixed.srl:25'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:25
+                ('put', 'i32', (-1,), '15.5.3 config-0-resolvedfeatures-fixed.srl:26'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:26
+                ('put', 'u32', (0,), '15.5.3 config-0-resolvedfeatures-fixed.srl:27'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:27
+                ('put', 'cstr', ('',), '15.5.3 config-0-resolvedfeatures-fixed.srl:28'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:28
+                ('class', 'moCompFeature_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:29'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:29
+                ('class', 'moUnitComponent_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:30'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:30
+                ('put', 'u16', (2,), '15.5.3 config-0-resolvedfeatures-fixed.srl:31'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:31
+                ('rep', 41, 0, '15.5.3 config-0-resolvedfeatures-fixed.srl:32'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:32
+                ('put', 'i32', (-1, -1, -1, -1), '15.5.3 config-0-resolvedfeatures-fixed.srl:33'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:33
+                ('rep', 20, 0, '15.5.3 config-0-resolvedfeatures-fixed.srl:34'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:34
+                ('put', 'u32', (17000, ('$', 'f.id'), ('$', 'f.created')), '15.5.3 config-0-resolvedfeatures-fixed.srl:35'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:35
+            ), (  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:21
+            ), '15.7.9 config-0-resolvedfeatures-fixed.srl:21'),  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:21
+        ), '15.7.9 config-0-resolvedfeatures-fixed.srl:21'),  # spec 15.7.9 config-0-resolvedfeatures-fixed.srl:21
         ('class', 'moSelectionSetFolder_c', 1, None, '15.5.3 config-0-resolvedfeatures-fixed.srl:37'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:37
         ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
         ('put', 'cstr', ('Selection Sets',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
@@ -4485,1238 +4637,452 @@ LISTINGS = {
         ('put', 'u32', (0,), '15.5.3 config-0-resolvedfeatures-fixed.srl:280'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:280
         ('put', 'u32', (('$', 'fixed.origin.regen'),), '15.5.3 config-0-resolvedfeatures-fixed.srl:281'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:281
         ('rep', 12, 0, '15.5.3 config-0-resolvedfeatures-fixed.srl:282'),  # spec 15.5.3 config-0-resolvedfeatures-fixed.srl:282
-        ('for', 'f', ('$', 'features'), False, (  # spec 15.5.6 config-0-resolvedfeatures.srl:14
-            ('if', ('$', 'f.sketch'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:15
-                ('if', ('$', 'f.circle'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:16
-                    ('class', 'moProfileFeature_c', 1, ('$', 'f.name'), '15.5.12 config-0-resolvedfeatures-circle.srl:8'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:8
-                    ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
-                    ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                    ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                    ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:10'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:10
-                    ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
-                    ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
-                    ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
-                    ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
-                    ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
-                    ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
-                    ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
-                    ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
-                    ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
-                    ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
-                    ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
-                    ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
-                    ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
-                    ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
-                    ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
-                    ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                    ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:12'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:12
-                    ('rep', 14, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:13'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:13
-                    ('class', 'sgSketch', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:14'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:14
-                    ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:15'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:15
-                    ('rep', 6, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:16'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:16
-                    ('put', 'u32', (2, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (0, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:18'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:18
-                    ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:19'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:19
-                    ('put', 'u16', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:20'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:20
-                    ('put', 'i32', (-2,), '15.5.12 config-0-resolvedfeatures-circle.srl:21'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:21
-                    ('rep', 42, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:22'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:22
-                    ('put', 'u32', (1, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.start.0'), ('$', 'f.start.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (2, 2), '15.5.12 config-0-resolvedfeatures-circle.srl:24'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:24
-                    ('class', 'sgArcHandle', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:27'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:27
-                    ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:28'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:28
-                    ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:29'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:29
-                    ('put', 'u32', (0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:30'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:30
-                    ('put', 'i32', (-2,), '15.5.12 config-0-resolvedfeatures-circle.srl:31'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:31
-                    ('rep', 48, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:32'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:32
-                    ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:33'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:33
-                    ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:34'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:34
-                    ('put', 'u32', (1, 1, 2097151), '15.5.12 config-0-resolvedfeatures-circle.srl:35'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:35
-                    ('put', 'u8', (3,), '15.5.12 config-0-resolvedfeatures-circle.srl:36'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:36
-                    ('put', 'i32', (-1, -1), '15.5.12 config-0-resolvedfeatures-circle.srl:37'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:37
-                    ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:38'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:38
-                    ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:39'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:39
-                    ('put', 'u16', (0, 5, 1, 1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:40'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:40
-                    ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:41'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:41
-                    ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:42'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:42
-                    ('put', 'u32', (4,), '15.5.12 config-0-resolvedfeatures-circle.srl:43'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:43
-                    ('rep', 7, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:44'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:44
-                    ('put', 'f64', (1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:45'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:45
-                    ('rep', 8, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:46'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:46
-                    ('put', 'u16', (1, 1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:47'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:47
-                    ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:48'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:48
-                    ('put', 'f64', (-1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:49'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:49
-                    ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:50'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:50
-                    ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:51'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:51
-                    ('put', 'i32', (-2, -2, -2, -2), '15.5.12 config-0-resolvedfeatures-circle.srl:52'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:52
-                    ('rep', 56, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:53'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:53
-                    ('class', 'suObList', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:54'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:54
-                    ('rep', 14, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:55'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:55
-                    ('put', 'u16', (1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:56'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:56
-                    ('put', 'u32', (2, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:57'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:57
-                    ('put', 'cstr', ('',), '15.5.12 config-0-resolvedfeatures-circle.srl:58'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:58
-                    ('put', 'u16', (65535,), '15.5.12 config-0-resolvedfeatures-circle.srl:59'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:59
-                    ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:60'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:60
-                    ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:61'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:61
-                    ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:62'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:62
-                    ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:63'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:63
-                    ('rep', 24, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:64'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:64
-                    ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:65'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:65
-                    ('rep', 32, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:66'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:66
-                    ('class', 'suObList', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:67'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:67
-                    ('rep', 32, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:68'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:68
-                    ('put', 'u32', (1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:69'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:69
-                    ('class', 'moSketchChain_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:70'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:70
-                    ('put', 'u32', (65537,), '15.5.12 config-0-resolvedfeatures-circle.srl:71'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:71
-                    ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:72'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:72
-                    ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:73'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:73
-                    ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:74'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:74
-                    ('put', 'u32', (6,), '15.5.12 config-0-resolvedfeatures-circle.srl:75'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:75
-                    ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:76'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:76
-                    ('put', 'u32', (0, 0, 5, 5), '15.5.12 config-0-resolvedfeatures-circle.srl:77'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:77
-                    ('put', 'cstr', ('',), '15.5.12 config-0-resolvedfeatures-circle.srl:78'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:78
-                    ('put', 'i32', (-65536,), '15.5.12 config-0-resolvedfeatures-circle.srl:79'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:79
-                    ('put', 'u32', (65535,), '15.5.12 config-0-resolvedfeatures-circle.srl:80'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:80
-                    ('rep', 18, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:81'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:81
-                    ('put', 'u32', (3, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:82'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:82
-                    ('rep', 7, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:83'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:83
-                    ('put', 'u32', (100000, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:84'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:84
-                    ('class', 'moCompRefPlane_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:85'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:85
-                    ('class', 'moUnitComponent_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:86'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:86
-                    ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:87'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:87
-                    ('rep', 39, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:88'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:88
-                    ('put', 'i32', (-1, -1, -1, -1), '15.5.12 config-0-resolvedfeatures-circle.srl:89'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:89
-                    ('rep', 20, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:90'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:90
-                    ('put', 'u32', (17000, 2), '15.5.12 config-0-resolvedfeatures-circle.srl:91'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:91
-                    ('put', 'u32', (('$', 'tpl.unix'),), '15.5.12 config-0-resolvedfeatures-circle.srl:92'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:92
-                    ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:93'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:93
-                    ('put', 'u32', (3,), '15.5.12 config-0-resolvedfeatures-circle.srl:94'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:94
-                    ('rep', 25, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:95'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:95
-                    ('put', 'f64', (1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:96'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:96
-                    ('rep', 3, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:97'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:97
-                    ('put', 'u32', (4,), '15.5.12 config-0-resolvedfeatures-circle.srl:98'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:98
-                    ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:99'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:99
-                    ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:100'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:100
-                    ('put', 'u32', (('$', 'f.regen'),), '15.5.12 config-0-resolvedfeatures-circle.srl:101'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:101
-                    ('put', 'u32', (11,), '15.5.12 config-0-resolvedfeatures-circle.srl:102'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:102
-                    ('put', 'u32', (0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:103'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:103
-                ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:16
-                    ('class', 'moProfileFeature_c', 1, ('$', 'f.name'), '15.5.7 config-0-resolvedfeatures-sketch.srl:7'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:7
-                    ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
-                    ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                    ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                    ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:9'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:9
-                    ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
-                    ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
-                    ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
-                    ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
-                    ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
-                    ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
-                    ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
-                    ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
-                    ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
-                    ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
-                    ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
-                    ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
-                    ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
-                    ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
-                    ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
-                    ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                    ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:11'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:11
-                    ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:12'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:12
-                    ('class', 'sgSketch', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:13'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:13
-                    ('put', 'u32', (('=', '4+int($f.at_origin)'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:14'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:14
-                    ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:15'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:15
-                    ('put', 'u32', (1, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', 'int($f.at_origin)'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-int($f.at_origin)'), ('=', '1+int($f.at_origin)')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.corners.0'), ('$', 'f.corners.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
-                    ('put', 'u16', (1,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
-                    ('put', 'u16', (2,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
-                    ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
-                    ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
-                    ('put', 'u32', (2, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
-                    ('put', 'u16', (3,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
-                    ('put', 'u16', (4,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
-                    ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
-                    ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
-                    ('put', 'u32', (3, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.corners.0'), ('$', 'f.corners.3')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
-                    ('put', 'u16', (2,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
-                    ('put', 'u16', (3,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
-                    ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
-                    ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
-                    ('put', 'u32', (4, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
-                    ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
-                    ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
-                    ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
-                    ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
-                    ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
-                    ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
-                    ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
-                    ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
-                    ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
-                    ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
-                    ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
-                    ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
-                    ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
-                    ('put', 'u16', (1,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
-                    ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
-                    ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
-                    ('if', ('$', 'f.at_origin'), (  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:30'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:30
-                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:31'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:31
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:32'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:32
-                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:33'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:33
-                        ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:34'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:34
-                        ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:35'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:35
-                        ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:36'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:36
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:37'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:37
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:38'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:38
-                        ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:39'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:39
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:40'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:40
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:41'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:41
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:42'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:42
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:43'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:43
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:44'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:44
-                        ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:45'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:45
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:46'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:46
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:47'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:47
-                        ('class', 'sgExtEnt_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:48'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:48
-                        ('class', 'moSketchExtRef_w', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:49'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:49
-                        ('class', 'moCompSketchEntHandle_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:50'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:50
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:51'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:51
-                        ('put', 'u32', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:52'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:52
-                        ('rep', 11, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:53'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:53
-                        ('put', 'u32', (10001,), '15.5.7 config-0-resolvedfeatures-sketch.srl:54'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:54
-                        ('rep', 24, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:55'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:55
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:56'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:56
-                        ('rep', 20, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:57'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:57
-                        ('put', 'u32', (17000, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:58'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:58
-                        ('put', 'u32', (('$', 'tpl.unix'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:59'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:59
-                        ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:60'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:60
-                        ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:61'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:61
-                        ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:62'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:62
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:63'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:63
-                        ('put', 'u32', (1, 0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:64'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:64
-                        ('put', 'u32', (('=', '$fixed.id_base+10'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:65'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:65
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:66'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:66
-                        ('put', 'i32', (-12345, -12345, -12345), '15.5.7 config-0-resolvedfeatures-sketch.srl:67'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:67
-                        ('put', 'u32', (0, 17000), '15.5.7 config-0-resolvedfeatures-sketch.srl:68'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:68
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:69'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:69
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:70'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:70
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:71'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:71
-                        ('class', 'moPointBackedUpData_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:72'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:72
-                        ('rep', 30, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:73'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:73
-                        ('put', 'cstr', ('Point1@Origin',), '15.5.7 config-0-resolvedfeatures-sketch.srl:74'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:74
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:75'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:75
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:76'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:76
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:77'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:77
-                        ('put', 'u32', (0, 0, 30), '15.5.7 config-0-resolvedfeatures-sketch.srl:78'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:78
-                        ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:79'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:79
-                        ('put', 'u32', (6,), '15.5.7 config-0-resolvedfeatures-sketch.srl:80'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:80
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:81'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:81
-                        ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:82'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:82
-                        ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:83'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:83
-                        ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:84'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:84
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:85'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:85
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:86'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:86
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:87'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:87
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:88'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:88
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:89'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:89
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:90'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:90
-                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:91'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:91
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:92'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:92
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:93'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:93
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:94'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:94
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:95'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:95
-                        ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:96'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:96
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:97'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:97
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:98'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:98
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:99'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:99
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:100'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:100
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:101'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:101
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:102'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:102
-                        ('put', 'u32', (0, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:103'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:103
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:104'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:104
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:105'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:105
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:106'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:106
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:107'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:107
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:108'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:108
-                        ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:109'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:109
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:110'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:110
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:111'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:111
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:112'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:112
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:113'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:113
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:114'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:114
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:115'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:115
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:116'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:116
-                        ('put', 'u32', (65539,), '15.5.7 config-0-resolvedfeatures-sketch.srl:117'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:117
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:118'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:118
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:119'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:119
-                        ('put', 'u32', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:120'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:120
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:121'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:121
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:122'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:122
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:123'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:123
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:124'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:124
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:125'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:125
-                        ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:126'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:126
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:127'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:127
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:128'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:128
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:129'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:129
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:130'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:130
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:131'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:131
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:132'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:132
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:133'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:133
-                        ('put', 'u32', (65538,), '15.5.7 config-0-resolvedfeatures-sketch.srl:134'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:134
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:135'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:135
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:136'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:136
-                        ('put', 'u32', (0, 3, 3), '15.5.7 config-0-resolvedfeatures-sketch.srl:137'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:137
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:138'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:138
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:139'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:139
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:140'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:140
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:141'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:141
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:142'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:142
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:143'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:143
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:144'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:144
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:145'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:145
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:146'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:146
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:147'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:147
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:148'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:148
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:149'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:149
-                        ('put', 'u32', (0, 0, 65538, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:150'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:150
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:151'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:151
-                        ('put', 'u32', (0, 2, 4), '15.5.7 config-0-resolvedfeatures-sketch.srl:152'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:152
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:153'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:153
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:154'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:154
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:155'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:155
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:156'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:156
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:157'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:157
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:158'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:158
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:159'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:159
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:160'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:160
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:161'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:161
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:162'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:162
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:163'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:163
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:164'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:164
-                        ('put', 'u32', (0, 0, 65539, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:165'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:165
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:166'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:166
-                        ('rep', 54, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:167'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:167
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:168'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:168
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:169'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:169
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:170'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:170
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:171'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:171
-                        ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:172'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:172
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:173'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:173
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:174'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:174
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:175'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:175
-                        ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:176'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:176
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:177'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:177
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:178'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:178
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:179'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:179
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:180'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:180
-                        ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:181'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:181
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:182'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:182
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:183'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:183
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:184'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:184
-                        ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:185'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:185
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:186'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:186
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:187'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:187
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:188'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:188
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:189'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:189
-                        ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:190'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:190
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:191'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:191
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:192'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:192
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:193'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:193
-                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:194'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:194
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:195'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:195
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:196'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:196
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:197'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:197
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:198'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:198
-                        ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:199'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:199
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:200'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:200
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:201'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:201
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:202'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:202
-                        ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:203'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:203
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:204'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:204
-                        ('put', 'u32', (0, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:205'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:205
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:206'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:206
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:207'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:207
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:208'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:208
-                        ('put', 'u32', (9, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:209'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:209
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:210'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:210
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:211'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:211
-                        ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:212'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:212
-                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:213'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:213
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:214'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:214
-                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:215'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:215
-                        ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:216'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:216
-                        ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:217'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:217
-                        ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:218'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:218
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:219'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:219
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:220'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:220
-                        ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:221'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:221
-                    ), (  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:224'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:224
-                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:225'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:225
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:226'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:226
-                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:227'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:227
-                        ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:228'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:228
-                        ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:229'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:229
-                        ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:230'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:230
-                        ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:231'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:231
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:232'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:232
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:233'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:233
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:234'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:234
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:235'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:235
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:236'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:236
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:237'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:237
-                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:238'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:238
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:239'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:239
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:240'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:240
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:241'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:241
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:242'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:242
-                        ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:243'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:243
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:244'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:244
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:245'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:245
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:246'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:246
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:247'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:247
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:248'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:248
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:249'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:249
-                        ('put', 'u32', (0, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:250'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:250
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:251'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:251
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:252'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:252
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:253'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:253
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:254'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:254
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:255'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:255
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:256'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:256
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:257'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:257
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:258'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:258
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:259'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:259
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:260'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:260
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:261'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:261
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:262'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:262
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:263'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:263
-                        ('put', 'u32', (65539,), '15.5.7 config-0-resolvedfeatures-sketch.srl:264'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:264
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:265'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:265
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:266'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:266
-                        ('put', 'u32', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:267'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:267
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:268'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:268
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:269'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:269
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:270'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:270
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:271'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:271
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:272'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:272
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:273'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:273
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:274'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:274
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:275'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:275
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:276'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:276
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:277'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:277
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:278'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:278
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:279'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:279
-                        ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:280'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:280
-                        ('put', 'u32', (65538,), '15.5.7 config-0-resolvedfeatures-sketch.srl:281'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:281
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:282'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:282
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:283'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:283
-                        ('put', 'u32', (0, 3, 3), '15.5.7 config-0-resolvedfeatures-sketch.srl:284'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:284
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:285'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:285
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:286'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:286
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:287'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:287
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:288'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:288
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:289'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:289
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:290'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:290
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:291'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:291
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:292'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:292
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:293'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:293
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:294'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:294
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:295'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:295
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:296'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:296
-                        ('put', 'u32', (0, 0, 65538, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:297'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:297
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:298'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:298
-                        ('put', 'u32', (0, 2, 4), '15.5.7 config-0-resolvedfeatures-sketch.srl:299'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:299
-                        ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:300'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:300
-                        ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:301'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:301
-                        ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:302'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:302
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:303'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:303
-                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:304'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:304
-                        ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:305'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:305
-                        ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:306'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:306
-                        ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:307'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:307
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:308'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:308
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:309'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:309
-                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:310'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:310
-                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:311'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:311
-                        ('put', 'u32', (0, 0, 65539, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:312'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:312
-                        ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:313'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:313
-                        ('rep', 54, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:314'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:314
-                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:315'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:315
-                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:316'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:316
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:317'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:317
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:318'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:318
-                        ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:319'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:319
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:320'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:320
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:321'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:321
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:322'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:322
-                        ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:323'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:323
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:324'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:324
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:325'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:325
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:326'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:326
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:327'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:327
-                        ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:328'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:328
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:329'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:329
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:330'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:330
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:331'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:331
-                        ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:332'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:332
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:333'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:333
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:334'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:334
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:335'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:335
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:336'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:336
-                        ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:337'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:337
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:338'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:338
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:339'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:339
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:340'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:340
-                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:341'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:341
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:342'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:342
-                        ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:343'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:343
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:344'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:344
-                        ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:345'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:345
-                        ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:346'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:346
-                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:347'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:347
-                        ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:348'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:348
-                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:349'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:349
-                        ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:350'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:350
-                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:351'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:351
-                        ('rep', 18, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:352'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:352
-                    ), '15.5.7 config-0-resolvedfeatures-sketch.srl:27'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
-                    ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:354'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:354
-                    ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:355'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:355
-                    ('put', 'u32', (65537, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:356'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:356
-                    ('put', 'u32', (('=', '5+int($f.at_origin)'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:357'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:357
-                    ('put', 'u32', (5, 1, 1, 1, 1, 1, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:358'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:358
-                    ('put', 'u32', (1, 1, 1, 1, 0, 1, 0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:359'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:359
-                    ('put', 'cstr', ('',), '15.5.7 config-0-resolvedfeatures-sketch.srl:360'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:360
-                    ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:361'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:361
-                    ('put', 'i32', (-16512,), '15.5.7 config-0-resolvedfeatures-sketch.srl:362'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:362
-                    ('put', 'u32', (131071,), '15.5.7 config-0-resolvedfeatures-sketch.srl:363'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:363
-                    ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:364'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:364
-                    ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:365'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:365
-                    ('rep', 22, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:366'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:366
-                    ('put', 'u32', (10,), '15.5.7 config-0-resolvedfeatures-sketch.srl:367'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:367
-                    ('rep', 32, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:368'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:368
-                    ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:369'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:369
-                    ('hex', '01', '15.5.7 config-0-resolvedfeatures-sketch.srl:370'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:370
-                    ('put', 'u8', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:371'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:371
-                    ('class', 'moSketchRegion_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:372'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:372
-                    ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:373'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:373
-                    ('hex', '04', '15.5.7 config-0-resolvedfeatures-sketch.srl:374'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:374
-                    ('put', 'u8', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:375'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:375
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:376'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:376
-                    ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:377'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:377
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:378'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:378
-                    ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:379'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:379
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:380'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:380
-                    ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:381'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:381
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:382'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:382
-                    ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:383'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:383
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:384'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:384
-                    ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:385'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:385
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:386'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:386
-                    ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:387'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:387
-                    ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:388'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:388
-                    ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:389'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:389
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:390'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:390
-                    ('rep', 34, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:391'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:391
-                    ('put', 'u32', (1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:392'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:392
-                    ('class', 'moSketchChain_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:393'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:393
-                    ('put', 'u32', (65540,), '15.5.7 config-0-resolvedfeatures-sketch.srl:394'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:394
-                    ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:395'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:395
-                    ('put', 'u32', (2, 3, 4, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:396'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:396
-                    ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:397'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:397
-                    ('put', 'u32', (6,), '15.5.7 config-0-resolvedfeatures-sketch.srl:398'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:398
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:399'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:399
-                    ('put', 'u32', (0, 0, 5, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:400'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:400
-                    ('put', 'cstr', ('',), '15.5.7 config-0-resolvedfeatures-sketch.srl:401'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:401
-                    ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:402'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:402
-                    ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:403'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:403
-                    ('rep', 18, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:404'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:404
-                    ('put', 'u32', (3, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:405'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:405
-                    ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:406'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:406
-                    ('put', 'u32', (100000, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:407'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:407
-                    ('class', 'moCompRefPlane_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:408'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:408
-                    ('class', 'moUnitComponent_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:409'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:409
-                    ('put', 'u32', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:410'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:410
-                    ('rep', 39, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:411'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:411
-                    ('put', 'i32', (-1, -1, -1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:412'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:412
-                    ('rep', 20, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:413'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:413
-                    ('put', 'u32', (17000, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:414'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:414
-                    ('put', 'u32', (('$', 'tpl.unix'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:415'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:415
-                    ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:416'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:416
-                    ('put', 'u32', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:417'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:417
-                    ('rep', 25, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:418'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:418
-                    ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:419'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:419
-                    ('rep', 3, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:420'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:420
-                    ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:421'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:421
-                    ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:422'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:422
-                    ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:423'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:423
-                    ('put', 'u32', (('$', 'f.regen'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:424'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:424
-                    ('put', 'u32', (('=', '$f_index+1'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:425'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:425
-                    ('put', 'u32', (0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:426'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:426
-                ), '15.5.6 config-0-resolvedfeatures.srl:16'),  # spec 15.5.6 config-0-resolvedfeatures.srl:16
-            ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:15
-                ('if', ('$', 'f.fillet'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:22
-                    ('class', 'Fillet_c', 1, ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:8'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:8
-                    ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
-                    ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                    ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:10'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:10
-                    ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
-                    ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
-                    ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
-                    ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
-                    ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
-                    ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
-                    ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
-                    ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
-                    ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
-                    ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
-                    ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
-                    ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
-                    ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
-                    ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
-                    ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
-                    ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
-                    ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
-                    ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
-                    ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
-                    ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:12'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:12
-                    ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:13'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:13
-                    ('objref', ('$', 'f.body_label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:14'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:14
-                    ('rep', 4, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:15'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:15
-                    ('put', 'u32', (3,), '15.5.14 config-0-resolvedfeatures-fillet.srl:16'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:16
-                    ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:17'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:17
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:18'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:18
-                    ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:19'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:19
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:20'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:20
-                    ('class', 'moPMarkRecord_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:21'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:21
-                    ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:22'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:22
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:23'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:23
-                    ('put', 'u32', (('$', 'f.body_regen'), 1, ('$', 'f.body_regen')), '15.5.14 config-0-resolvedfeatures-fillet.srl:24'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:24
-                    ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:25'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:25
-                    ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:26'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:26
-                    ('rep', 30, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:27'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:27
-                    ('put', 'u32', (('=', 'len($f.edges)+1'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:28'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:28
-                    ('class', 'moSurfaceIdRep_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:31'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:31
-                    ('objref', ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:32'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:32
-                    ('class', 'moFR_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:33'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:33
-                    ('objref', 'ext_obj', '15.5.14 config-0-resolvedfeatures-fillet.srl:34'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:34
-                    ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.14 config-0-resolvedfeatures-fillet.srl:35'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:35
-                    ('for', 'e', ('$', 'f.edges'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:36
-                        ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:37'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:37
-                        ('objref', ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:38'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:38
-                        ('class', 'moFR_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:39'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:39
-                        ('objref', 'ext_obj', '15.5.14 config-0-resolvedfeatures-fillet.srl:40'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:40
-                        ('put', 'u32', (('$', 'f.id'), ('$', 'f.created'), ('=', '$e_index+1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:41'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:41
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:36'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:36
-                    ('put', 'u16', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:43'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:43
-                    ('for', 'e', ('$', 'f.edges'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:45
-                        ('class', 'moEdgeRef_c', 1, ('$', 'e.label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:46'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:46
-                        ('put', 'u32', (1, 0, 4, 512, ('$', 'e.counter')), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
-                        ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
-                        ('for', 'x', ('$', 'e.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:48
-                            ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
-                            ), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
-                                    ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
-                                ), (  # spec 15.5.14 config-0-macros.srl:152
-                                ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
-                                    ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
-                                ), (  # spec 15.5.14 config-0-macros.srl:155
-                                ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
-                                    ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
-                                ), (  # spec 15.5.14 config-0-macros.srl:158
-                                ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
-                                ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
-                                    ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
-                                ), (  # spec 15.5.14 config-0-macros.srl:161
-                                ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
-                                ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
-                                ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
-                                ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
-                                ), (  # spec 15.5.14 config-0-macros.srl:168
-                                ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
-                                    ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
-                                ), (  # spec 15.5.14 config-0-macros.srl:171
-                                ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
-                            ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
-                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:48'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:48
-                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:51'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:51
-                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:52'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:52
-                        ('rep', 4, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:53'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:53
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:45'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:45
-                    ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:55'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:55
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:56'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:56
-                    ('put', 'u16', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:57'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:57
-                    ('for', 'e', ('$', 'f.edges'), True, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:58
-                        ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:59'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:59
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:60'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:60
-                        ('put', 'u16', (2,), '15.5.14 config-0-resolvedfeatures-fillet.srl:61'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:61
-                        ('rep', 5, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:62'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:62
-                        ('put', 'u32', (('$', 'f.body_id'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:63'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:63
-                        ('rep', 32, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:64'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:64
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:65'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:65
-                        ('rep', 20, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:66'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:66
-                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:67'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:67
-                        ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:68'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:68
-                        ('objref', ('$', 'e.label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:69'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:69
-                        ('rep', 62, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:70'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:70
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:58'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:58
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:72'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:72
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:73'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:73
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:74'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:74
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:75'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:75
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:76'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:76
-                    ('rep', 14, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:77'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:77
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:78'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:78
-                    ('put', 'u16', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:79'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:79
-                    ('class', 'edgeRadiusObject_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:81'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:81
-                    ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
-                        ('class', 'moDisplayRadialDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
-                        ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
-                        ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
-                        ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
-                        ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
-                        ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
-                        ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
-                        ('put', 'u32', (1, 200), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
-                        ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
-                        ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
-                        ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
-                        ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
-                        ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
-                        ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
-                        ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
-                        ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
-                        ('put', 'u32', (20,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
-                        ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
-                        ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
-                        ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
-                        ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
-                        ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
-                        ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
-                        ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
-                        ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
-                        ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
-                    ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
-                        ('class', 'moDisplayRadialDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
-                        ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
-                        ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
-                        ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
-                        ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
-                        ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
-                        ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
-                        ('put', 'u32', (1, 201), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
-                        ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
-                        ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
-                        ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
-                        ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
-                        ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
-                        ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
-                        ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
-                        ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
-                        ('put', 'u32', (20,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
-                        ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
-                        ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
-                        ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
-                        ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
-                        ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
-                        ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
-                        ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
-                        ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
-                        ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:82'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
-                    ('class', 'ThreeDRadiusDim_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:87'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:87
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:88'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:88
-                    ('class', 'moLengthParameter_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:89'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:89
-                    ('class', 'moNodeName_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:90'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:90
-                    ('put', 'cstr', ('D1',), '15.5.14 config-0-resolvedfeatures-fillet.srl:91'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:91
-                    ('put', 'f64', (2.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:92'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:92
-                    ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:93'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:93
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:94'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:94
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:95'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:95
-                    ('rep', 2, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:96'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:96
-                    ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:97'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:97
-                    ('rep', 3, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:98'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:98
-                    ('put', 'u32', (('=', '$f.id-1'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:99'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:99
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:100'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:100
-                    ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
-                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:102'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:102
-                    ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
-                        ('put', 'u32', (8,), '15.5.14 config-0-resolvedfeatures-fillet.srl:104'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:104
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:101'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
-                    ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:106'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:106
-                    ('put', 'f64', (('$', 'f.anchor.0'), ('$', 'f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:109'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:109
-                    ('put', 'f64', (('$', 'f.anchor.0'), ('$', 'f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:110'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:110
-                    ('rep', 26, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:111'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:111
-                    ('put', 'u16', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:112'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:112
-                    ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:113'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:113
-                    ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
-                        ('put', 'f64', (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:115'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:115
-                        ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:116'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:116
-                    ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
-                        ('put', 'f64', (-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:118'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:118
-                        ('put', 'f64', (('$', 'f.anchor.0'), ('=', '-$f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:119'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:119
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:114'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:121'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:121
-                    ('rep', 3, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:122'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:122
-                    ('put', 'u32', (65537,), '15.5.14 config-0-resolvedfeatures-fillet.srl:123'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:123
-                    ('rep', 2, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:124'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:124
-                    ('put', 'cstr', ('R',), '15.5.14 config-0-resolvedfeatures-fillet.srl:125'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:125
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:126'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:126
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:127'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:127
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:128'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:128
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:129'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:129
-                    ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:130'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:130
-                    ('put', 'f64', (0.5,), '15.5.14 config-0-resolvedfeatures-fillet.srl:131'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:131
-                    ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:132'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:132
-                    ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:133'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:133
-                    ('put', 'f64', (-1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:134'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:134
-                    ('rep', 130, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:135'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:135
-                    ('put', 'u32', (131077, 131075), '15.5.14 config-0-resolvedfeatures-fillet.srl:136'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:136
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:137'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:137
-                    ('rep', 44, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:138'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:138
-                    ('put', 'u32', (131074,), '15.5.14 config-0-resolvedfeatures-fillet.srl:139'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:139
-                    ('hex', '27', '15.5.14 config-0-resolvedfeatures-fillet.srl:140'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:140
-                    ('put', 'u32', (8388612,), '15.5.14 config-0-resolvedfeatures-fillet.srl:141'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:141
-                    ('rep', 7, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:142'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:142
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:143'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:143
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:144'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:144
-                    ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:145'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:145
-                    ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:146'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:146
-                    ('put', 'u32', (8, 16, 1, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:147'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:147
-                    ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:148'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:148
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:149'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:149
-                    ('class', 'moFavoriteHandle_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:150'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:150
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:151'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:151
-                    ('put', 'i32', (-1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:152'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:152
-                    ('put', 'f64', (-1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:153'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:153
-                    ('put', 'u32', (65537,), '15.5.14 config-0-resolvedfeatures-fillet.srl:154'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:154
-                    ('hex', 'FD', '15.5.14 config-0-resolvedfeatures-fillet.srl:155'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:155
-                    ('put', 'u32', (14737987,), '15.5.14 config-0-resolvedfeatures-fillet.srl:156'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:156
-                    ('rep', 41, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:157'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:157
-                    ('put', 'u32', (114745, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:158'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:158
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:159'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:159
-                    ('rep', 24, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:160'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:160
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:161'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:161
-                    ('rep', 24, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:162'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:162
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:163'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:163
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:164'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:164
-                    ('rep', 28, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:165'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:165
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:166'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:166
-                    ('put', 'u32', (0, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:167'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:167
-                    ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:168'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:168
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:169'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:169
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:170'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:170
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:171'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:171
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:172'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:172
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:173'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:173
-                    ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:174'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:174
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:175'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:175
-                    ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:176'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:176
-                    ('put', 'u32', (1002101,), '15.5.14 config-0-resolvedfeatures-fillet.srl:177'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:177
-                    ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:178'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:178
-                    ('put', 'u32', (1, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:179'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:179
-                    ('rep', 44, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:180'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:180
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:181'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:181
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:182'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:182
-                    ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:183'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:183
-                    ('put', 'u32', (0, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:184'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:184
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:185'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:185
-                    ('rep', 40, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:186'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:186
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:187'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:187
-                    ('put', 'u16', (150, 56), '15.5.14 config-0-resolvedfeatures-fillet.srl:188'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:188
-                    ('rep', 48, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:189'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:189
-                    ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
-                        ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:193'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:193
-                        ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:194'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:194
-                    ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
-                        ('put', 'f64', (('$', 'f.radius'), 0.0, 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:196'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:196
-                        ('put', 'f64', (0.0, ('=', '-$f.radius'), 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:197'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:197
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:192'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
-                    ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:199'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:199
-                    ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:200'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:200
-                    ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:201'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:201
-                    ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:203'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:203
-                    ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:204'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:204
-                    ('put', 'u16', (2,), '15.5.14 config-0-resolvedfeatures-fillet.srl:205'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:205
-                    ('rep', 5, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:206'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:206
-                    ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:207'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:207
-                    ('rep', 32, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:208'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:208
-                    ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:209'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:209
-                    ('rep', 20, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:210'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:210
-                    ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:211'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:211
-                    ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:212'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:212
-                    ('objref', ('$', 'f.dim_edge'), '15.5.14 config-0-resolvedfeatures-fillet.srl:213'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:213
-                    ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:214'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:214
-                    ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:215'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:215
-                    ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:216'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:216
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:217'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:217
-                    ('put', 'u32', (1, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:218'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:218
-                    ('hex', '0202', '15.5.14 config-0-resolvedfeatures-fillet.srl:219'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:219
-                    ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:220'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:220
-                    ('rep', 7, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:221'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:221
-                    ('put', 'f64', (0.5, 0.5), '15.5.14 config-0-resolvedfeatures-fillet.srl:222'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:222
-                    ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:223'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:223
-                    ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:224'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:224
-                    ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:225'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:225
-                    ('rep', 13, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:226'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:226
-                    ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:227'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:227
-                    ('for', 'g', ('$', 'f.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:230
-                        ('class', 'moCompFace_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:231'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:231
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
-                        ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
-                        ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
-                        ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
-                        ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
-                        ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
-                        ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
-                        ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:233'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:233
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, ('=', 'len($g.ring)+1'), 768, ('$', 'g.counter')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('for', 'x', ('$', 'g.ring'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:235
-                            ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
-                            ), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
-                                    ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
-                                ), (  # spec 15.5.14 config-0-macros.srl:152
-                                ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
-                                    ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
-                                ), (  # spec 15.5.14 config-0-macros.srl:155
-                                ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
-                                    ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
-                                ), (  # spec 15.5.14 config-0-macros.srl:158
-                                ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
-                                ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
-                                    ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
-                                ), (  # spec 15.5.14 config-0-macros.srl:161
-                                ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
-                                ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
-                                ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
-                                ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
-                                ), (  # spec 15.5.14 config-0-macros.srl:168
-                                ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
-                                    ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
-                                ), (  # spec 15.5.14 config-0-macros.srl:171
-                                ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
-                            ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
-                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:235'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:235
-                        ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:238'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:238
-                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:239'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:239
-                        ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:240'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:240
-                        ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:241'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:241
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
-                        ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
-                        ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
-                        ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
-                        ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
-                        ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
-                        ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
-                        ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:243'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:243
-                        ('class', 'moEdgeRef_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:244'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:244
-                        ('put', 'u32', (1, 0, 4, 512, 0), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
-                        ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
-                        ('for', 'x', ('$', 'g.edge'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:246
-                            ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
-                            ), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
-                                    ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
-                                ), (  # spec 15.5.14 config-0-macros.srl:152
-                                ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
-                                    ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
-                                ), (  # spec 15.5.14 config-0-macros.srl:155
-                                ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
-                                    ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
-                                ), (  # spec 15.5.14 config-0-macros.srl:158
-                                ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
-                                ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
-                                    ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
-                                ), (  # spec 15.5.14 config-0-macros.srl:161
-                                ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
-                                ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
-                                ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
-                                ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
-                                ), (  # spec 15.5.14 config-0-macros.srl:168
-                                ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
-                                    ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
-                                ), (  # spec 15.5.14 config-0-macros.srl:171
-                                ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
-                            ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
-                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:246'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:246
-                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:249'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:249
-                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:250'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:250
-                        ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:251'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:251
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:230'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:230
-                    ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:253'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:253
-                    ('put', 'i32', (-1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:254'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:254
-                    ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:255'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:255
-                    ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:256'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:256
-                    ('for', 'e', ('$', 'f.closing'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:258
-                        ('put', 'u32', (0, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:259'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:259
-                        ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:260'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:260
-                        ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:261'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:261
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
-                        ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
-                        ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
-                        ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
-                        ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
-                        ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
-                        ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
-                        ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:263'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:263
-                        ('class', 'moEdgeRef_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:264'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:264
-                        ('put', 'u32', (1, 0, 4, 512, 0), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
-                        ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
-                        ('for', 'x', ('$', 'e.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:266
-                            ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
-                            ), (  # spec 15.5.14 config-0-macros.srl:149
-                                ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
-                                    ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
-                                ), (  # spec 15.5.14 config-0-macros.srl:152
-                                ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
-                                    ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
-                                ), (  # spec 15.5.14 config-0-macros.srl:155
-                                ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
-                                    ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
-                                ), (  # spec 15.5.14 config-0-macros.srl:158
-                                ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
-                                ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
-                                    ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
-                                ), (  # spec 15.5.14 config-0-macros.srl:161
-                                ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
-                                ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
-                                ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
-                                ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
-                                ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
-                                ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
-                                ), (  # spec 15.5.14 config-0-macros.srl:168
-                                ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
-                                ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
-                                    ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
-                                    ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
-                                ), (  # spec 15.5.14 config-0-macros.srl:171
-                                ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
-                            ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
-                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:266'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:266
-                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:269'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:269
-                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:270'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:270
-                        ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:271'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:271
-                    ), '15.5.14 config-0-resolvedfeatures-fillet.srl:258'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:258
-                    ('put', 'u32', (6,), '15.5.14 config-0-resolvedfeatures-fillet.srl:273'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:273
-                    ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:274'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:274
-                    ('put', 'u32', (21040, 25, 23341, 22711, 22993), '15.5.14 config-0-resolvedfeatures-fillet.srl:275'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:275
-                    ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:276'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:276
-                ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:22
-                    ('if', ('$', 'f.cut'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:25
-                        ('class', 'moICE_c', 1, ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:8'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:8
+        ('for', 'f', ('$', 'features'), False, (  # spec 15.7.9 config-0-resolvedfeatures.srl:14
+            ('if', ('$', 'f.imported'), (  # spec 15.7.9 config-0-resolvedfeatures.srl:14
+                ('class', 'moMBimport_c', 1, ('$', 'f.name'), '15.7.4 imported/import-feature.srl:25'),  # spec 15.7.4 imported/import-feature.srl:25
+                ('class', 'moNodeName_c', 1, None, '15.7.4 imported/import-feature.srl:26'),  # spec 15.7.4 imported/import-feature.srl:26
+                ('put', 'cstr', (('$', 'f.name'),), '15.7.4 imported/import-feature.srl:27'),  # spec 15.7.4 imported/import-feature.srl:27
+                ('put', 'u32', (0, 0, ('$', 'f.id'), 128), '15.7.4 imported/import-feature.srl:28'),  # spec 15.7.4 imported/import-feature.srl:28
+                ('put', 'cstr', ('',), '15.7.4 imported/import-feature.srl:29'),  # spec 15.7.4 imported/import-feature.srl:29
+                ('rep', 6, 0, '15.7.4 imported/import-feature.srl:30'),  # spec 15.7.4 imported/import-feature.srl:30
+                ('put', 'u16', (12,), '15.7.4 imported/import-feature.srl:31'),  # spec 15.7.4 imported/import-feature.srl:31
+                ('class', 'moFeatSurfaceBodyFolder_c', 1, None, '15.7.4 imported/import-feature.srl:32'),  # spec 15.7.4 imported/import-feature.srl:32
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Surface Bodies1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-12'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:34'),  # spec 15.7.4 imported/import-feature.srl:34
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.surface.time//4294967296'), ('=', '$f.folders.surface.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:36'),  # spec 15.7.4 imported/import-feature.srl:36
+                ('rep', 20, 0, '15.7.4 imported/import-feature.srl:37'),  # spec 15.7.4 imported/import-feature.srl:37
+                ('class', 'moFeatSolidBodyFolder_c', 1, None, '15.7.4 imported/import-feature.srl:38'),  # spec 15.7.4 imported/import-feature.srl:38
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Solid Bodies1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-11'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:40'),  # spec 15.7.4 imported/import-feature.srl:40
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.solid.time//4294967296'), ('=', '$f.folders.solid.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1), '15.7.4 imported/import-feature.srl:42'),  # spec 15.7.4 imported/import-feature.srl:42
+                ('rep', 16, 0, '15.7.4 imported/import-feature.srl:43'),  # spec 15.7.4 imported/import-feature.srl:43
+                ('class', 'moRefAxisFtrFolder_c', 1, 'axes', '15.7.4 imported/import-feature.srl:10'),  # spec 15.7.4 imported/import-feature.srl:10
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Axes1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-10'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:12'),  # spec 15.7.4 imported/import-feature.srl:12
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.axes.time//4294967296'), ('=', '$f.folders.axes.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 0, 0), '15.7.4 imported/import-feature.srl:14'),  # spec 15.7.4 imported/import-feature.srl:14
+                ('class', 'moFtrFolder_c', 1, 'axes_end', '15.7.4 imported/import-feature.srl:15'),  # spec 15.7.4 imported/import-feature.srl:15
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Axes1___EndTag___',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-10+1'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:17'),  # spec 15.7.4 imported/import-feature.srl:17
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.axes_end.time//4294967296'), ('=', '$f.folders.axes_end.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1, 0), '15.7.4 imported/import-feature.srl:19'),  # spec 15.7.4 imported/import-feature.srl:19
+                ('objref', 'axes', '15.7.4 imported/import-feature.srl:20'),  # spec 15.7.4 imported/import-feature.srl:20
+                ('put', 'u32', (0, 0, 1, 1, 0, 1), '15.7.4 imported/import-feature.srl:21'),  # spec 15.7.4 imported/import-feature.srl:21
+                ('objref', 'axes_end', '15.7.4 imported/import-feature.srl:22'),  # spec 15.7.4 imported/import-feature.srl:22
+                ('class', 'moRefPlaneFtrFolder_c', 1, 'planes', '15.7.4 imported/import-feature.srl:10'),  # spec 15.7.4 imported/import-feature.srl:10
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Planes1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-8'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:12'),  # spec 15.7.4 imported/import-feature.srl:12
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.planes.time//4294967296'), ('=', '$f.folders.planes.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 0, 0), '15.7.4 imported/import-feature.srl:14'),  # spec 15.7.4 imported/import-feature.srl:14
+                ('class', 'moFtrFolder_c', 1, 'planes_end', '15.7.4 imported/import-feature.srl:15'),  # spec 15.7.4 imported/import-feature.srl:15
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Planes1___EndTag___',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-8+1'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:17'),  # spec 15.7.4 imported/import-feature.srl:17
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.planes_end.time//4294967296'), ('=', '$f.folders.planes_end.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1, 0), '15.7.4 imported/import-feature.srl:19'),  # spec 15.7.4 imported/import-feature.srl:19
+                ('objref', 'planes', '15.7.4 imported/import-feature.srl:20'),  # spec 15.7.4 imported/import-feature.srl:20
+                ('put', 'u32', (0, 0, 1, 1, 0, 1), '15.7.4 imported/import-feature.srl:21'),  # spec 15.7.4 imported/import-feature.srl:21
+                ('objref', 'planes_end', '15.7.4 imported/import-feature.srl:22'),  # spec 15.7.4 imported/import-feature.srl:22
+                ('class', 'moFeatGraphicsBodyFolder_c', 1, 'graphics', '15.7.4 imported/import-feature.srl:10'),  # spec 15.7.4 imported/import-feature.srl:10
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Graphics Bodies1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-6'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:12'),  # spec 15.7.4 imported/import-feature.srl:12
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.graphics.time//4294967296'), ('=', '$f.folders.graphics.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 0, 0), '15.7.4 imported/import-feature.srl:14'),  # spec 15.7.4 imported/import-feature.srl:14
+                ('class', 'moFtrFolder_c', 1, 'graphics_end', '15.7.4 imported/import-feature.srl:15'),  # spec 15.7.4 imported/import-feature.srl:15
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Graphics Bodies1___EndTag___',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-6+1'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:17'),  # spec 15.7.4 imported/import-feature.srl:17
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.graphics_end.time//4294967296'), ('=', '$f.folders.graphics_end.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1, 0), '15.7.4 imported/import-feature.srl:19'),  # spec 15.7.4 imported/import-feature.srl:19
+                ('objref', 'graphics', '15.7.4 imported/import-feature.srl:20'),  # spec 15.7.4 imported/import-feature.srl:20
+                ('put', 'u32', (0, 0, 1, 1, 0, 1), '15.7.4 imported/import-feature.srl:21'),  # spec 15.7.4 imported/import-feature.srl:21
+                ('objref', 'graphics_end', '15.7.4 imported/import-feature.srl:22'),  # spec 15.7.4 imported/import-feature.srl:22
+                ('class', 'moProfileFtrFolder_c', 1, 'sketches', '15.7.4 imported/import-feature.srl:10'),  # spec 15.7.4 imported/import-feature.srl:10
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Sketches1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-4'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:12'),  # spec 15.7.4 imported/import-feature.srl:12
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.sketches.time//4294967296'), ('=', '$f.folders.sketches.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 0, 0), '15.7.4 imported/import-feature.srl:14'),  # spec 15.7.4 imported/import-feature.srl:14
+                ('class', 'moFtrFolder_c', 1, 'sketches_end', '15.7.4 imported/import-feature.srl:15'),  # spec 15.7.4 imported/import-feature.srl:15
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Sketches1___EndTag___',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-4+1'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:17'),  # spec 15.7.4 imported/import-feature.srl:17
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.sketches_end.time//4294967296'), ('=', '$f.folders.sketches_end.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1, 0), '15.7.4 imported/import-feature.srl:19'),  # spec 15.7.4 imported/import-feature.srl:19
+                ('objref', 'sketches', '15.7.4 imported/import-feature.srl:20'),  # spec 15.7.4 imported/import-feature.srl:20
+                ('put', 'u32', (0, 0, 1, 1, 0, 1), '15.7.4 imported/import-feature.srl:21'),  # spec 15.7.4 imported/import-feature.srl:21
+                ('objref', 'sketches_end', '15.7.4 imported/import-feature.srl:22'),  # spec 15.7.4 imported/import-feature.srl:22
+                ('class', 'moCurveFtrFolder_c', 1, 'curves', '15.7.4 imported/import-feature.srl:10'),  # spec 15.7.4 imported/import-feature.srl:10
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Curves1',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-2'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:12'),  # spec 15.7.4 imported/import-feature.srl:12
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.curves.time//4294967296'), ('=', '$f.folders.curves.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 0, 0), '15.7.4 imported/import-feature.srl:14'),  # spec 15.7.4 imported/import-feature.srl:14
+                ('class', 'moFtrFolder_c', 1, 'curves_end', '15.7.4 imported/import-feature.srl:15'),  # spec 15.7.4 imported/import-feature.srl:15
+                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                ('put', 'cstr', ('Curves1___EndTag___',), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                ('put', 'u32', (0, 1073741824, ('=', '$f.id-2+1'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                ('put', 'u16', (0,), '15.7.4 imported/import-feature.srl:17'),  # spec 15.7.4 imported/import-feature.srl:17
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (101, 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*0'), ('=', '2024016*0')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (0.0,), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.folders.curves_end.time//4294967296'), ('=', '$f.folders.curves_end.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1, 1, 0), '15.7.4 imported/import-feature.srl:19'),  # spec 15.7.4 imported/import-feature.srl:19
+                ('objref', 'curves', '15.7.4 imported/import-feature.srl:20'),  # spec 15.7.4 imported/import-feature.srl:20
+                ('put', 'u32', (0, 0, 1, 1, 0, 1), '15.7.4 imported/import-feature.srl:21'),  # spec 15.7.4 imported/import-feature.srl:21
+                ('objref', 'curves_end', '15.7.4 imported/import-feature.srl:22'),  # spec 15.7.4 imported/import-feature.srl:22
+                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:52'),  # spec 15.7.4 imported/import-feature.srl:52
+                ('rep', 10, 0, '15.7.4 imported/import-feature.srl:53'),  # spec 15.7.4 imported/import-feature.srl:53
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:54'),  # spec 15.7.4 imported/import-feature.srl:54
+                ('put', 'u8', (1, 0), '15.7.4 imported/import-feature.srl:55'),  # spec 15.7.4 imported/import-feature.srl:55
+                ('objref', ('$', 'f.body_label'), '15.7.4 imported/import-feature.srl:56'),  # spec 15.7.4 imported/import-feature.srl:56
+                ('rep', 6, 0, '15.7.4 imported/import-feature.srl:57'),  # spec 15.7.4 imported/import-feature.srl:57
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:58'),  # spec 15.7.4 imported/import-feature.srl:58
+                ('put', 'u32', (('$', 'f.body_id'),), '15.7.4 imported/import-feature.srl:59'),  # spec 15.7.4 imported/import-feature.srl:59
+                ('rep', 14, 0, '15.7.4 imported/import-feature.srl:60'),  # spec 15.7.4 imported/import-feature.srl:60
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:61'),  # spec 15.7.4 imported/import-feature.srl:61
+                ('rep', 16, 0, '15.7.4 imported/import-feature.srl:62'),  # spec 15.7.4 imported/import-feature.srl:62
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:63'),  # spec 15.7.4 imported/import-feature.srl:63
+                ('class', 'moPMarkRecord_c', 1, None, '15.7.4 imported/import-feature.srl:66'),  # spec 15.7.4 imported/import-feature.srl:66
+                ('put', 'u16', (('$', 'f.counter_marks'),), '15.7.4 imported/import-feature.srl:67'),  # spec 15.7.4 imported/import-feature.srl:67
+                ('rep', 64, 0, '15.7.4 imported/import-feature.srl:68'),  # spec 15.7.4 imported/import-feature.srl:68
+                ('put', 'cstr', (('=', '$doc.name+".SLDPRT"'),), '15.7.4 imported/import-feature.srl:69'),  # spec 15.7.4 imported/import-feature.srl:69
+                ('put', 'cstr', (('$', 'import.path'),), '15.7.4 imported/import-feature.srl:70'),  # spec 15.7.4 imported/import-feature.srl:70
+                ('put', 'u32', (1, 1, ('$', 'f.body_id')), '15.7.4 imported/import-feature.srl:71'),  # spec 15.7.4 imported/import-feature.srl:71
+                ('class', 'mbBodyImportIDMaps_c', 1, None, '15.7.4 imported/import-feature.srl:72'),  # spec 15.7.4 imported/import-feature.srl:72
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:73'),  # spec 15.7.4 imported/import-feature.srl:73
+                ('put', 'cstr', ('MISSING_PERSISTENT_ID',), '15.7.4 imported/import-feature.srl:74'),  # spec 15.7.4 imported/import-feature.srl:74
+                ('put', 'u32', (5, 0, ('$', 'f.map_counter')), '15.7.4 imported/import-feature.srl:75'),  # spec 15.7.4 imported/import-feature.srl:75
+                ('put', 'u16', (4,), '15.7.4 imported/import-feature.srl:76'),  # spec 15.7.4 imported/import-feature.srl:76
+                ('put', 'u32', (1,), '15.7.4 imported/import-feature.srl:77'),  # spec 15.7.4 imported/import-feature.srl:77
+                ('put', 'u64', (('$', 'import.time'),), '15.7.4 imported/import-feature.srl:78'),  # spec 15.7.4 imported/import-feature.srl:78
+                ('put', 'cstr', (('$', 'import.format'),), '15.7.4 imported/import-feature.srl:79'),  # spec 15.7.4 imported/import-feature.srl:79
+                ('put', 'cstr', (('$', 'import.protocol'),), '15.7.4 imported/import-feature.srl:80'),  # spec 15.7.4 imported/import-feature.srl:80
+                ('put', 'u32', (0, 6, 0), '15.7.4 imported/import-feature.srl:81'),  # spec 15.7.4 imported/import-feature.srl:81
+            ), (  # spec 15.7.9 config-0-resolvedfeatures.srl:14
+                ('if', ('$', 'f.sketch'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:15
+                    ('if', ('$', 'f.circle'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:16
+                        ('class', 'moProfileFeature_c', 1, ('$', 'f.name'), '15.5.12 config-0-resolvedfeatures-circle.srl:8'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:8
                         ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
                         ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                        ('put', 'u32', (0, 1073873354, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                        ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
                         ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
                         ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                        ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:10'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:10
-                        ('objref', ('$', 'f.sketch_name'), '15.5.13 config-0-resolvedfeatures-cut.srl:11'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:11
+                        ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:10'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:10
                         ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
                         ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
                         ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
@@ -5739,325 +5105,1206 @@ LISTINGS = {
                         ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
                         ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
                         ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:13'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:13
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:14'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:14
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:15'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:15
-                        ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:16'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:16
-                        ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:17'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:17
-                        ('objref', ('$', 'f.body_label'), '15.5.13 config-0-resolvedfeatures-cut.srl:18'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:18
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:19'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:19
-                        ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:20'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:20
-                        ('objref', ('$', 'f.target_label'), '15.5.13 config-0-resolvedfeatures-cut.srl:21'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:21
-                        ('put', 'u16', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:22'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:22
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:23'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:23
-                        ('put', 'u32', (('$', 'f.body_id'),), '15.5.13 config-0-resolvedfeatures-cut.srl:24'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:24
-                        ('put', 'u32', (3, 1), '15.5.13 config-0-resolvedfeatures-cut.srl:25'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:25
-                        ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:26'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:26
-                        ('class', 'moCompSolidBody_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:28'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:28
-                        ('class', 'moUnitComponent_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:29'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:29
-                        ('put', 'u16', (2,), '15.5.13 config-0-resolvedfeatures-cut.srl:30'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:30
-                        ('rep', 5, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:31'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:31
-                        ('put', 'u32', (('$', 'f.target_id'), ('$', 'f.target_id')), '15.5.13 config-0-resolvedfeatures-cut.srl:32'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:32
-                        ('rep', 28, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:33'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:33
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.13 config-0-resolvedfeatures-cut.srl:34'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:34
-                        ('rep', 20, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:35'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:35
-                        ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:36'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:36
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, 6, 0, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('if', ('=', '$f.ring.0.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.0.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.1.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.1.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.2.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.2.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.3.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.3.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.4.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.4.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:43'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:43
-                        ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:44'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:44
-                        ('put', 'u32', (1, ('$', 'f.target_id'), ('$', 'f.target_uid'), 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:45'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:45
-                        ('put', 'u32', (1, 65537), '15.5.13 config-0-resolvedfeatures-cut.srl:46'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:46
-                        ('class', 'moPerBodyChooserData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:47'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:47
-                        ('hex', '02', '15.5.13 config-0-resolvedfeatures-cut.srl:48'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:48
-                        ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:49'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:49
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, 5, 768, ('$', 'f.counter_face1')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'cyl', '15.5.13 config-0-resolvedfeatures-cut.srl:53'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:53
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:54'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:54
-                        ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:55'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:55
-                        ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:56'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:56
-                        ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.13 config-0-resolvedfeatures-cut.srl:57'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:57
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:58'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:58
-                        ('put', 'i32', (-1,), '15.5.13 config-0-resolvedfeatures-cut.srl:59'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:59
-                        ('put', 'u32', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:60'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:60
-                        ('class', 'moEndFaceSurfIdRep_c', 1, 'cap0', '15.5.13 config-0-resolvedfeatures-cut.srl:61'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:61
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:62'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:62
-                        ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:63'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:63
-                        ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:64'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:64
-                        ('put', 'u32', (('$', 'f.target_uid'), ('$', 'f.target_created')), '15.5.13 config-0-resolvedfeatures-cut.srl:65'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:65
-                        ('put', 'u32', (0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:66'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:66
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:67'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:67
-                        ('class', 'moEndFaceSurfIdRep_c', 1, 'cap1', '15.5.13 config-0-resolvedfeatures-cut.srl:68'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:68
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:69'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:69
-                        ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:70'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:70
-                        ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:71'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:71
-                        ('put', 'u32', (('$', 'f.target_uid'), ('$', 'f.target_created')), '15.5.13 config-0-resolvedfeatures-cut.srl:72'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:72
-                        ('put', 'u32', (1, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:73'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:73
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:74'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:74
-                        ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:75'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:75
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, 6, 768, ('$', 'f.counter_face2')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('if', ('=', '$f.ring.0.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.0.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.1.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.1.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.2.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.2.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.3.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.3.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('if', ('=', '$f.ring.4.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
-                            ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
-                            ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
-                        ), (  # spec 15.5.13 config-0-macros.srl:124
-                            ('if', ('=', '$f.ring.4.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFilletSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
-                            ), (  # spec 15.5.13 config-0-macros.srl:132
-                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
-                            ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
-                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
-                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
-                            ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
-                            ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
-                        ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:82'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:82
-                        ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:83'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:83
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:84'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:84
-                        ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:85'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:85
-                        ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:86'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:86
-                        ('class', 'moBBoxCenterData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:88'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:88
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:89'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:89
-                        ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.13 config-0-resolvedfeatures-cut.srl:90'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:90
-                        ('rep', 14, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:91'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:91
-                        ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:92'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:92
-                        ('put', 'u32', (65537,), '15.5.13 config-0-resolvedfeatures-cut.srl:93'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:93
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:94'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:94
-                        ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:95'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:95
-                        ('put', 'u32', (1, 65537), '15.5.13 config-0-resolvedfeatures-cut.srl:96'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:96
-                        ('class', 'moPerBodyChooserData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:97'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:97
-                        ('hex', '02', '15.5.13 config-0-resolvedfeatures-cut.srl:98'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:98
-                        ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:99'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:99
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, 5, 768, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('objref', 'cyl', '15.5.13 config-0-resolvedfeatures-cut.srl:101'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:101
-                        ('objref', 'cap0', '15.5.13 config-0-resolvedfeatures-cut.srl:102'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:102
-                        ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:103'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:103
-                        ('objref', 'cap1', '15.5.13 config-0-resolvedfeatures-cut.srl:104'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:104
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:105'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:105
-                        ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:106'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:106
-                        ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
-                        ('put', 'u32', (1, 0, 6, 768, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
-                        ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
-                        ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
-                        ('objref', 'ring0', '15.5.13 config-0-resolvedfeatures-cut.srl:108'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:108
-                        ('objref', 'ring1', '15.5.13 config-0-resolvedfeatures-cut.srl:109'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:109
-                        ('objref', 'ring2', '15.5.13 config-0-resolvedfeatures-cut.srl:110'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:110
-                        ('objref', 'ring3', '15.5.13 config-0-resolvedfeatures-cut.srl:111'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:111
-                        ('objref', 'ring4', '15.5.13 config-0-resolvedfeatures-cut.srl:112'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:112
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:113'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:113
-                        ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:114'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:114
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:115'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:115
-                        ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:116'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:116
-                        ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:117'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:117
-                        ('class', 'moBBoxCenterData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:118'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:118
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:119'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:119
-                        ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.13 config-0-resolvedfeatures-cut.srl:120'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:120
-                        ('rep', 14, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:121'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:121
-                        ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:122'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:122
-                        ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:123'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:123
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:124'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:124
-                        ('class', 'moPMarkRecord_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:125'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:125
-                        ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.13 config-0-resolvedfeatures-cut.srl:126'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:126
-                        ('rep', 64, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:127'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:127
-                        ('class', 'moEndSpec_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:129'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:129
-                        ('rep', 16, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:130'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:130
-                        ('put', 'u32', (1, 1, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:131'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:131
-                        ('put', 'u16', (1, 256), '15.5.13 config-0-resolvedfeatures-cut.srl:132'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:132
-                        ('rep', 58, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:133'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:133
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:134'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:134
-                        ('rep', 8, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:135'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:135
-                        ('class', 'moFromEndSpec_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:136'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:136
-                        ('rep', 12, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:137'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:137
-                        ('hex', '2EF0EE4208C3D195', '15.5.13 config-0-resolvedfeatures-cut.srl:138'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:138
-                        ('put', 'u32', (('$', 'f.counter_end'),), '15.5.13 config-0-resolvedfeatures-cut.srl:139'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:139
-                        ('rep', 8, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:140'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:140
-                        ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:141'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:141
-                    ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:25
-                        ('if', ('$', 'f.first'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
-                            ('class', 'moExtrusion_c', 1, ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:7'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:7
+                        ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:12'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:12
+                        ('rep', 14, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:13'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:13
+                        ('class', 'sgSketch', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:14'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:14
+                        ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:15'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:15
+                        ('rep', 6, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:16'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:16
+                        ('put', 'u32', (2, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (0, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:18'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:18
+                        ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:19'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:19
+                        ('put', 'u16', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:20'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:20
+                        ('put', 'i32', (-2,), '15.5.12 config-0-resolvedfeatures-circle.srl:21'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:21
+                        ('rep', 42, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:22'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:22
+                        ('put', 'u32', (1, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.start.0'), ('$', 'f.start.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (2, 2), '15.5.12 config-0-resolvedfeatures-circle.srl:24'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:24
+                        ('class', 'sgArcHandle', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:27'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:27
+                        ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:28'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:28
+                        ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:29'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:29
+                        ('put', 'u32', (0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:30'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:30
+                        ('put', 'i32', (-2,), '15.5.12 config-0-resolvedfeatures-circle.srl:31'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:31
+                        ('rep', 48, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:32'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:32
+                        ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:33'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:33
+                        ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:34'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:34
+                        ('put', 'u32', (1, 1, 2097151), '15.5.12 config-0-resolvedfeatures-circle.srl:35'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:35
+                        ('put', 'u8', (3,), '15.5.12 config-0-resolvedfeatures-circle.srl:36'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:36
+                        ('put', 'i32', (-1, -1), '15.5.12 config-0-resolvedfeatures-circle.srl:37'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:37
+                        ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:38'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:38
+                        ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:39'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:39
+                        ('put', 'u16', (0, 5, 1, 1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:40'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:40
+                        ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:41'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:41
+                        ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:42'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:42
+                        ('put', 'u32', (4,), '15.5.12 config-0-resolvedfeatures-circle.srl:43'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:43
+                        ('rep', 7, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:44'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:44
+                        ('put', 'f64', (1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:45'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:45
+                        ('rep', 8, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:46'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:46
+                        ('put', 'u16', (1, 1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:47'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:47
+                        ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:48'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:48
+                        ('put', 'f64', (-1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:49'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:49
+                        ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:50'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:50
+                        ('put', 'u16', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:51'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:51
+                        ('put', 'i32', (-2, -2, -2, -2), '15.5.12 config-0-resolvedfeatures-circle.srl:52'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:52
+                        ('rep', 56, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:53'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:53
+                        ('class', 'suObList', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:54'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:54
+                        ('rep', 14, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:55'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:55
+                        ('put', 'u16', (1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:56'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:56
+                        ('put', 'u32', (2, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:57'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:57
+                        ('put', 'cstr', ('',), '15.5.12 config-0-resolvedfeatures-circle.srl:58'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:58
+                        ('put', 'u16', (65535,), '15.5.12 config-0-resolvedfeatures-circle.srl:59'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:59
+                        ('put', 'f32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:60'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:60
+                        ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:61'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:61
+                        ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:62'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:62
+                        ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:63'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:63
+                        ('rep', 24, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:64'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:64
+                        ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:65'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:65
+                        ('rep', 32, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:66'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:66
+                        ('class', 'suObList', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:67'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:67
+                        ('rep', 32, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:68'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:68
+                        ('put', 'u32', (1, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:69'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:69
+                        ('class', 'moSketchChain_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:70'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:70
+                        ('put', 'u32', (65537,), '15.5.12 config-0-resolvedfeatures-circle.srl:71'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:71
+                        ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:72'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:72
+                        ('put', 'u32', (1,), '15.5.12 config-0-resolvedfeatures-circle.srl:73'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:73
+                        ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:74'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:74
+                        ('put', 'u32', (6,), '15.5.12 config-0-resolvedfeatures-circle.srl:75'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:75
+                        ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:76'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:76
+                        ('put', 'u32', (0, 0, 5, 5), '15.5.12 config-0-resolvedfeatures-circle.srl:77'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:77
+                        ('put', 'cstr', ('',), '15.5.12 config-0-resolvedfeatures-circle.srl:78'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:78
+                        ('put', 'i32', (-65536,), '15.5.12 config-0-resolvedfeatures-circle.srl:79'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:79
+                        ('put', 'u32', (65535,), '15.5.12 config-0-resolvedfeatures-circle.srl:80'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:80
+                        ('rep', 18, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:81'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:81
+                        ('put', 'u32', (3, 1), '15.5.12 config-0-resolvedfeatures-circle.srl:82'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:82
+                        ('rep', 7, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:83'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:83
+                        ('put', 'u32', (100000, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:84'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:84
+                        ('class', 'moCompRefPlane_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:85'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:85
+                        ('class', 'moUnitComponent_c', 1, None, '15.5.12 config-0-resolvedfeatures-circle.srl:86'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:86
+                        ('put', 'u32', (2,), '15.5.12 config-0-resolvedfeatures-circle.srl:87'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:87
+                        ('rep', 39, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:88'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:88
+                        ('put', 'i32', (-1, -1, -1, -1), '15.5.12 config-0-resolvedfeatures-circle.srl:89'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:89
+                        ('rep', 20, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:90'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:90
+                        ('put', 'u32', (17000, 2), '15.5.12 config-0-resolvedfeatures-circle.srl:91'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:91
+                        ('put', 'u32', (('$', 'tpl.unix'),), '15.5.12 config-0-resolvedfeatures-circle.srl:92'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:92
+                        ('rep', 2, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:93'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:93
+                        ('put', 'u32', (3,), '15.5.12 config-0-resolvedfeatures-circle.srl:94'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:94
+                        ('rep', 25, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:95'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:95
+                        ('put', 'f64', (1.0,), '15.5.12 config-0-resolvedfeatures-circle.srl:96'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:96
+                        ('rep', 3, 0, '15.5.12 config-0-resolvedfeatures-circle.srl:97'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:97
+                        ('put', 'u32', (4,), '15.5.12 config-0-resolvedfeatures-circle.srl:98'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:98
+                        ('put', 'i32', (-1,), '15.5.12 config-0-resolvedfeatures-circle.srl:99'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:99
+                        ('put', 'u32', (0,), '15.5.12 config-0-resolvedfeatures-circle.srl:100'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:100
+                        ('put', 'u32', (('$', 'f.regen'),), '15.5.12 config-0-resolvedfeatures-circle.srl:101'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:101
+                        ('put', 'u32', (11,), '15.5.12 config-0-resolvedfeatures-circle.srl:102'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:102
+                        ('put', 'u32', (0, 0), '15.5.12 config-0-resolvedfeatures-circle.srl:103'),  # spec 15.5.12 config-0-resolvedfeatures-circle.srl:103
+                    ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:16
+                        ('class', 'moProfileFeature_c', 1, ('$', 'f.name'), '15.5.7 config-0-resolvedfeatures-sketch.srl:7'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:7
+                        ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                        ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                        ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                        ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                        ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                        ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:9'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:9
+                        ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                        ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                        ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                        ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                        ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                        ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                        ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                        ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                        ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                        ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                        ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                        ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                        ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                        ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                        ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                        ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                        ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                        ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                        ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                        ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                        ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                        ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                        ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:11'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:11
+                        ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:12'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:12
+                        ('class', 'sgSketch', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:13'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:13
+                        ('put', 'u32', (('=', '4+int($f.at_origin)'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:14'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:14
+                        ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:15'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:15
+                        ('put', 'u32', (1, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', 'int($f.at_origin)'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-int($f.at_origin)'), ('=', '1+int($f.at_origin)')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.corners.0'), ('$', 'f.corners.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
+                        ('put', 'u16', (1,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
+                        ('put', 'u16', (2,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
+                        ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
+                        ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
+                        ('put', 'u32', (2, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
+                        ('put', 'u16', (3,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
+                        ('put', 'u16', (4,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
+                        ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
+                        ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
+                        ('put', 'u32', (3, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.corners.0'), ('$', 'f.corners.3')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
+                        ('put', 'u16', (2,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:98'),  # spec 15.5.7 config-0-macros.srl:98
+                        ('put', 'u16', (3,), '15.5.7 config-0-macros.srl:99'),  # spec 15.5.7 config-0-macros.srl:99
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:100'),  # spec 15.5.7 config-0-macros.srl:100
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:101'),  # spec 15.5.7 config-0-macros.srl:101
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:102'),  # spec 15.5.7 config-0-macros.srl:102
+                        ('put', 'i32', (-2,), '15.5.7 config-0-macros.srl:103'),  # spec 15.5.7 config-0-macros.srl:103
+                        ('rep', 42, 0, '15.5.7 config-0-macros.srl:104'),  # spec 15.5.7 config-0-macros.srl:104
+                        ('put', 'u32', (4, 2097151), '15.5.7 config-0-macros.srl:67'),  # spec 15.5.7 config-0-macros.srl:67
+                        ('put', 'u8', (3,), '15.5.7 config-0-macros.srl:68'),  # spec 15.5.7 config-0-macros.srl:68
+                        ('put', 'i32', (-1, -1), '15.5.7 config-0-macros.srl:69'),  # spec 15.5.7 config-0-macros.srl:69
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:70'),  # spec 15.5.7 config-0-macros.srl:70
+                        ('put', 'u32', (('=', '0'),), '15.5.7 config-0-macros.srl:71'),  # spec 15.5.7 config-0-macros.srl:71
+                        ('put', 'u16', (0, ('=', '5-0'), ('=', '1+0')), '15.5.7 config-0-macros.srl:72'),  # spec 15.5.7 config-0-macros.srl:72
+                        ('put', 'u32', (1,), '15.5.7 config-0-macros.srl:73'),  # spec 15.5.7 config-0-macros.srl:73
+                        ('put', 'f32', (-1,), '15.5.7 config-0-macros.srl:74'),  # spec 15.5.7 config-0-macros.srl:74
+                        ('put', 'u16', (0,), '15.5.7 config-0-macros.srl:75'),  # spec 15.5.7 config-0-macros.srl:75
+                        ('put', 'u32', (4,), '15.5.7 config-0-macros.srl:76'),  # spec 15.5.7 config-0-macros.srl:76
+                        ('rep', 7, 0, '15.5.7 config-0-macros.srl:77'),  # spec 15.5.7 config-0-macros.srl:77
+                        ('put', 'f64', (1.0, 0.0), '15.5.7 config-0-macros.srl:78'),  # spec 15.5.7 config-0-macros.srl:78
+                        ('put', 'u16', (30,), '15.5.7 config-0-macros.srl:79'),  # spec 15.5.7 config-0-macros.srl:79
+                        ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.1')), '15.5.7 config-0-macros.srl:80'),  # spec 15.5.7 config-0-macros.srl:80
+                        ('put', 'u16', (0, 2), '15.5.7 config-0-macros.srl:85'),  # spec 15.5.7 config-0-macros.srl:85
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-macros.srl:90'),  # spec 15.5.7 config-0-macros.srl:90
+                        ('put', 'u16', (1,), '15.5.7 config-0-macros.srl:91'),  # spec 15.5.7 config-0-macros.srl:91
+                        ('put', 'i32', (-1,), '15.5.7 config-0-macros.srl:92'),  # spec 15.5.7 config-0-macros.srl:92
+                        ('put', 'u32', (0,), '15.5.7 config-0-macros.srl:93'),  # spec 15.5.7 config-0-macros.srl:93
+                        ('if', ('$', 'f.at_origin'), (  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:30'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:30
+                            ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:31'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:31
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:32'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:32
+                            ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:33'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:33
+                            ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:34'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:34
+                            ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:35'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:35
+                            ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:36'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:36
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:37'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:37
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:38'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:38
+                            ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:39'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:39
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:40'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:40
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:41'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:41
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:42'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:42
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:43'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:43
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:44'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:44
+                            ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:45'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:45
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:46'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:46
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:47'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:47
+                            ('class', 'sgExtEnt_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:48'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:48
+                            ('class', 'moSketchExtRef_w', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:49'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:49
+                            ('class', 'moCompSketchEntHandle_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:50'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:50
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:51'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:51
+                            ('put', 'u32', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:52'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:52
+                            ('rep', 11, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:53'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:53
+                            ('put', 'u32', (10001,), '15.5.7 config-0-resolvedfeatures-sketch.srl:54'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:54
+                            ('rep', 24, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:55'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:55
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:56'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:56
+                            ('rep', 20, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:57'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:57
+                            ('put', 'u32', (17000, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:58'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:58
+                            ('put', 'u32', (('$', 'tpl.unix'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:59'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:59
+                            ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:60'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:60
+                            ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:61'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:61
+                            ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:62'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:62
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:63'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:63
+                            ('put', 'u32', (1, 0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:64'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:64
+                            ('put', 'u32', (('=', '$fixed.id_base+10'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:65'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:65
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:66'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:66
+                            ('put', 'i32', (-12345, -12345, -12345), '15.5.7 config-0-resolvedfeatures-sketch.srl:67'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:67
+                            ('put', 'u32', (0, 17000), '15.5.7 config-0-resolvedfeatures-sketch.srl:68'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:68
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:69'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:69
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:70'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:70
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:71'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:71
+                            ('class', 'moPointBackedUpData_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:72'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:72
+                            ('rep', 30, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:73'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:73
+                            ('put', 'cstr', ('Point1@Origin',), '15.5.7 config-0-resolvedfeatures-sketch.srl:74'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:74
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:75'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:75
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:76'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:76
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:77'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:77
+                            ('put', 'u32', (0, 0, 30), '15.5.7 config-0-resolvedfeatures-sketch.srl:78'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:78
+                            ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:79'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:79
+                            ('put', 'u32', (6,), '15.5.7 config-0-resolvedfeatures-sketch.srl:80'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:80
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:81'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:81
+                            ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:82'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:82
+                            ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:83'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:83
+                            ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:84'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:84
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:85'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:85
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:86'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:86
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:87'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:87
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:88'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:88
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:89'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:89
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:90'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:90
+                            ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:91'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:91
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:92'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:92
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:93'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:93
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:94'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:94
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:95'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:95
+                            ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:96'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:96
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:97'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:97
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:98'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:98
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:99'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:99
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:100'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:100
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:101'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:101
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:102'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:102
+                            ('put', 'u32', (0, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:103'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:103
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:104'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:104
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:105'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:105
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:106'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:106
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:107'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:107
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:108'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:108
+                            ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:109'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:109
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:110'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:110
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:111'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:111
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:112'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:112
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:113'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:113
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:114'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:114
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:115'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:115
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:116'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:116
+                            ('put', 'u32', (65539,), '15.5.7 config-0-resolvedfeatures-sketch.srl:117'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:117
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:118'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:118
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:119'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:119
+                            ('put', 'u32', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:120'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:120
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:121'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:121
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:122'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:122
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:123'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:123
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:124'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:124
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:125'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:125
+                            ('put', 'u16', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:126'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:126
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:127'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:127
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:128'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:128
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:129'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:129
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:130'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:130
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:131'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:131
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:132'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:132
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:133'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:133
+                            ('put', 'u32', (65538,), '15.5.7 config-0-resolvedfeatures-sketch.srl:134'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:134
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:135'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:135
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:136'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:136
+                            ('put', 'u32', (0, 3, 3), '15.5.7 config-0-resolvedfeatures-sketch.srl:137'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:137
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:138'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:138
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:139'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:139
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:140'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:140
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:141'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:141
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:142'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:142
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:143'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:143
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:144'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:144
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:145'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:145
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:146'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:146
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:147'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:147
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:148'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:148
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:149'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:149
+                            ('put', 'u32', (0, 0, 65538, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:150'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:150
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:151'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:151
+                            ('put', 'u32', (0, 2, 4), '15.5.7 config-0-resolvedfeatures-sketch.srl:152'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:152
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:153'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:153
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:154'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:154
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:155'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:155
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:156'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:156
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:157'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:157
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:158'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:158
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:159'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:159
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:160'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:160
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:161'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:161
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:162'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:162
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:163'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:163
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:164'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:164
+                            ('put', 'u32', (0, 0, 65539, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:165'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:165
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:166'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:166
+                            ('rep', 54, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:167'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:167
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:168'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:168
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:169'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:169
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:170'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:170
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:171'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:171
+                            ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:172'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:172
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:173'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:173
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:174'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:174
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:175'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:175
+                            ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:176'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:176
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:177'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:177
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:178'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:178
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:179'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:179
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:180'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:180
+                            ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:181'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:181
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:182'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:182
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:183'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:183
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:184'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:184
+                            ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:185'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:185
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:186'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:186
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:187'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:187
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:188'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:188
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:189'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:189
+                            ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:190'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:190
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:191'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:191
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:192'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:192
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:193'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:193
+                            ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:194'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:194
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:195'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:195
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:196'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:196
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:197'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:197
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:198'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:198
+                            ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:199'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:199
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:200'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:200
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:201'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:201
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:202'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:202
+                            ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:203'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:203
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:204'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:204
+                            ('put', 'u32', (0, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:205'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:205
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:206'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:206
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:207'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:207
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:208'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:208
+                            ('put', 'u32', (9, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:209'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:209
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:210'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:210
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:211'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:211
+                            ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:212'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:212
+                            ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:213'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:213
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:214'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:214
+                            ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:215'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:215
+                            ('class', 'sgPointHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:216'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:216
+                            ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:217'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:217
+                            ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:218'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:218
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:219'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:219
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:220'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:220
+                            ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:221'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:221
+                        ), (  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:224'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:224
+                            ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:225'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:225
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:226'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:226
+                            ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:227'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:227
+                            ('put', 'u16', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:228'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:228
+                            ('put', 'i32', (-2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:229'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:229
+                            ('rep', 36, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:230'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:230
+                            ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:231'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:231
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:232'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:232
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:233'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:233
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:234'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:234
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:235'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:235
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:236'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:236
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:237'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:237
+                            ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:238'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:238
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:239'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:239
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:240'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:240
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:241'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:241
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:242'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:242
+                            ('put', 'u32', (5,), '15.5.7 config-0-resolvedfeatures-sketch.srl:243'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:243
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:244'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:244
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:245'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:245
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:246'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:246
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:247'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:247
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:248'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:248
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:249'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:249
+                            ('put', 'u32', (0, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:250'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:250
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:251'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:251
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:252'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:252
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:253'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:253
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:254'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:254
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:255'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:255
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:256'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:256
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:257'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:257
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:258'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:258
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:259'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:259
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:260'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:260
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:261'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:261
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:262'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:262
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:263'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:263
+                            ('put', 'u32', (65539,), '15.5.7 config-0-resolvedfeatures-sketch.srl:264'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:264
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:265'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:265
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:266'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:266
+                            ('put', 'u32', (0, 4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:267'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:267
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:268'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:268
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:269'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:269
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:270'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:270
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:271'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:271
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:272'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:272
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:273'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:273
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:274'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:274
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:275'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:275
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:276'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:276
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:277'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:277
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:278'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:278
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:279'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:279
+                            ('rep', 10, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:280'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:280
+                            ('put', 'u32', (65538,), '15.5.7 config-0-resolvedfeatures-sketch.srl:281'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:281
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:282'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:282
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:283'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:283
+                            ('put', 'u32', (0, 3, 3), '15.5.7 config-0-resolvedfeatures-sketch.srl:284'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:284
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:285'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:285
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:286'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:286
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:287'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:287
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:288'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:288
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:289'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:289
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:290'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:290
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:291'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:291
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:292'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:292
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:293'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:293
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:294'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:294
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:295'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:295
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:296'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:296
+                            ('put', 'u32', (0, 0, 65538, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:297'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:297
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:298'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:298
+                            ('put', 'u32', (0, 2, 4), '15.5.7 config-0-resolvedfeatures-sketch.srl:299'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:299
+                            ('put', 'u32', (2097151,), '15.5.7 config-0-resolvedfeatures-sketch.srl:300'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:300
+                            ('put', 'u8', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:301'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:301
+                            ('put', 'i32', (-1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:302'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:302
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:303'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:303
+                            ('put', 'u32', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:304'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:304
+                            ('put', 'u16', (0, 5, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:305'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:305
+                            ('put', 'u32', (65537,), '15.5.7 config-0-resolvedfeatures-sketch.srl:306'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:306
+                            ('put', 'f32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:307'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:307
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:308'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:308
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:309'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:309
+                            ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:310'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:310
+                            ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:311'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:311
+                            ('put', 'u32', (0, 0, 65539, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:312'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:312
+                            ('put', 'f64', (-1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:313'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:313
+                            ('rep', 54, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:314'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:314
+                            ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:315'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:315
+                            ('rep', 6, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:316'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:316
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:317'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:317
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:318'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:318
+                            ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:319'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:319
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:320'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:320
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:321'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:321
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:322'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:322
+                            ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:323'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:323
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:324'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:324
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:325'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:325
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:326'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:326
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:327'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:327
+                            ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:328'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:328
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:329'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:329
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:330'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:330
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:331'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:331
+                            ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:332'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:332
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:333'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:333
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:334'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:334
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:335'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:335
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:336'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:336
+                            ('put', 'u32', (5, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:337'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:337
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:338'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:338
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:339'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:339
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:340'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:340
+                            ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:341'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:341
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:342'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:342
+                            ('rep', 12, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:343'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:343
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:344'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:344
+                            ('rep', 16, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:345'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:345
+                            ('put', 'u32', (4, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:346'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:346
+                            ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:347'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:347
+                            ('put', 'u32', (65534,), '15.5.7 config-0-resolvedfeatures-sketch.srl:348'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:348
+                            ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:349'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:349
+                            ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:350'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:350
+                            ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:351'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:351
+                            ('rep', 18, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:352'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:352
+                        ), '15.5.7 config-0-resolvedfeatures-sketch.srl:27'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:27
+                        ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:354'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:354
+                        ('rep', 14, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:355'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:355
+                        ('put', 'u32', (65537, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:356'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:356
+                        ('put', 'u32', (('=', '5+int($f.at_origin)'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:357'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:357
+                        ('put', 'u32', (5, 1, 1, 1, 1, 1, 1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:358'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:358
+                        ('put', 'u32', (1, 1, 1, 1, 0, 1, 0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:359'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:359
+                        ('put', 'cstr', ('',), '15.5.7 config-0-resolvedfeatures-sketch.srl:360'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:360
+                        ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:361'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:361
+                        ('put', 'i32', (-16512,), '15.5.7 config-0-resolvedfeatures-sketch.srl:362'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:362
+                        ('put', 'u32', (131071,), '15.5.7 config-0-resolvedfeatures-sketch.srl:363'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:363
+                        ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:364'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:364
+                        ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:365'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:365
+                        ('rep', 22, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:366'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:366
+                        ('put', 'u32', (10,), '15.5.7 config-0-resolvedfeatures-sketch.srl:367'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:367
+                        ('rep', 32, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:368'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:368
+                        ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:369'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:369
+                        ('hex', '01', '15.5.7 config-0-resolvedfeatures-sketch.srl:370'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:370
+                        ('put', 'u8', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:371'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:371
+                        ('class', 'moSketchRegion_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:372'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:372
+                        ('class', 'suObList', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:373'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:373
+                        ('hex', '04', '15.5.7 config-0-resolvedfeatures-sketch.srl:374'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:374
+                        ('put', 'u8', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:375'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:375
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:376'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:376
+                        ('put', 'u16', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:377'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:377
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:378'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:378
+                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:379'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:379
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:380'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:380
+                        ('put', 'u16', (1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:381'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:381
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:382'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:382
+                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:383'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:383
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:384'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:384
+                        ('put', 'u16', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:385'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:385
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:386'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:386
+                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:387'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:387
+                        ('class', 'sgLineHandle', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:388'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:388
+                        ('put', 'u16', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:389'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:389
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:390'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:390
+                        ('rep', 34, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:391'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:391
+                        ('put', 'u32', (1, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:392'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:392
+                        ('class', 'moSketchChain_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:393'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:393
+                        ('put', 'u32', (65540,), '15.5.7 config-0-resolvedfeatures-sketch.srl:394'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:394
+                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:395'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:395
+                        ('put', 'u32', (2, 3, 4, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:396'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:396
+                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:397'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:397
+                        ('put', 'u32', (6,), '15.5.7 config-0-resolvedfeatures-sketch.srl:398'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:398
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:399'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:399
+                        ('put', 'u32', (0, 0, 5, 5), '15.5.7 config-0-resolvedfeatures-sketch.srl:400'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:400
+                        ('put', 'cstr', ('',), '15.5.7 config-0-resolvedfeatures-sketch.srl:401'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:401
+                        ('put', 'i32', (-65536,), '15.5.7 config-0-resolvedfeatures-sketch.srl:402'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:402
+                        ('put', 'u32', (65535,), '15.5.7 config-0-resolvedfeatures-sketch.srl:403'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:403
+                        ('rep', 18, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:404'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:404
+                        ('put', 'u32', (3, 1), '15.5.7 config-0-resolvedfeatures-sketch.srl:405'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:405
+                        ('rep', 7, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:406'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:406
+                        ('put', 'u32', (100000, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:407'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:407
+                        ('class', 'moCompRefPlane_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:408'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:408
+                        ('class', 'moUnitComponent_c', 1, None, '15.5.7 config-0-resolvedfeatures-sketch.srl:409'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:409
+                        ('put', 'u32', (2,), '15.5.7 config-0-resolvedfeatures-sketch.srl:410'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:410
+                        ('rep', 39, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:411'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:411
+                        ('put', 'i32', (-1, -1, -1, -1), '15.5.7 config-0-resolvedfeatures-sketch.srl:412'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:412
+                        ('rep', 20, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:413'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:413
+                        ('put', 'u32', (17000, 2), '15.5.7 config-0-resolvedfeatures-sketch.srl:414'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:414
+                        ('put', 'u32', (('$', 'tpl.unix'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:415'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:415
+                        ('rep', 2, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:416'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:416
+                        ('put', 'u32', (3,), '15.5.7 config-0-resolvedfeatures-sketch.srl:417'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:417
+                        ('rep', 25, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:418'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:418
+                        ('put', 'f64', (1.0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:419'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:419
+                        ('rep', 3, 0, '15.5.7 config-0-resolvedfeatures-sketch.srl:420'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:420
+                        ('put', 'u32', (4,), '15.5.7 config-0-resolvedfeatures-sketch.srl:421'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:421
+                        ('put', 'i32', (-1,), '15.5.7 config-0-resolvedfeatures-sketch.srl:422'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:422
+                        ('put', 'u32', (0,), '15.5.7 config-0-resolvedfeatures-sketch.srl:423'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:423
+                        ('put', 'u32', (('$', 'f.regen'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:424'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:424
+                        ('put', 'u32', (('=', '$f_index+1'),), '15.5.7 config-0-resolvedfeatures-sketch.srl:425'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:425
+                        ('put', 'u32', (0, 0), '15.5.7 config-0-resolvedfeatures-sketch.srl:426'),  # spec 15.5.7 config-0-resolvedfeatures-sketch.srl:426
+                    ), '15.5.6 config-0-resolvedfeatures.srl:16'),  # spec 15.5.6 config-0-resolvedfeatures.srl:16
+                ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:15
+                    ('if', ('$', 'f.fillet'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:22
+                        ('class', 'Fillet_c', 1, ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:8'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:8
+                        ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                        ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                        ('put', 'u32', (0, 1073741824, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                        ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                        ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:10'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:10
+                        ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                        ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                        ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                        ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                        ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                        ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                        ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                        ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                        ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                        ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                        ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                        ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                        ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                        ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                        ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                        ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                        ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                        ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                        ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                        ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                        ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                        ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:12'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:12
+                        ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:13'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:13
+                        ('objref', ('$', 'f.body_label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:14'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:14
+                        ('rep', 4, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:15'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:15
+                        ('put', 'u32', (3,), '15.5.14 config-0-resolvedfeatures-fillet.srl:16'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:16
+                        ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:17'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:17
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:18'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:18
+                        ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:19'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:19
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:20'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:20
+                        ('class', 'moPMarkRecord_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:21'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:21
+                        ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:22'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:22
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:23'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:23
+                        ('put', 'u32', (('$', 'f.body_regen'), 1, ('$', 'f.body_regen')), '15.5.14 config-0-resolvedfeatures-fillet.srl:24'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:24
+                        ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:25'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:25
+                        ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:26'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:26
+                        ('rep', 30, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:27'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:27
+                        ('put', 'u32', (('=', 'len($f.edges)+1'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:28'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:28
+                        ('class', 'moSurfaceIdRep_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:31'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:31
+                        ('objref', ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:32'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:32
+                        ('class', 'moFR_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:33'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:33
+                        ('objref', 'ext_obj', '15.5.14 config-0-resolvedfeatures-fillet.srl:34'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:34
+                        ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.14 config-0-resolvedfeatures-fillet.srl:35'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:35
+                        ('for', 'e', ('$', 'f.edges'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:36
+                            ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:37'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:37
+                            ('objref', ('$', 'f.name'), '15.5.14 config-0-resolvedfeatures-fillet.srl:38'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:38
+                            ('class', 'moFR_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:39'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:39
+                            ('objref', 'ext_obj', '15.5.14 config-0-resolvedfeatures-fillet.srl:40'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:40
+                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created'), ('=', '$e_index+1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:41'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:41
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:36'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:36
+                        ('put', 'u16', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:43'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:43
+                        ('for', 'e', ('$', 'f.edges'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:45
+                            ('class', 'moEdgeRef_c', 1, ('$', 'e.label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:46'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:46
+                            ('put', 'u32', (1, 0, 4, 512, ('$', 'e.counter')), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
+                            ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
+                            ('for', 'x', ('$', 'e.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:48
+                                ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
+                                ), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
+                                        ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
+                                    ), (  # spec 15.5.14 config-0-macros.srl:152
+                                    ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
+                                        ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
+                                    ), (  # spec 15.5.14 config-0-macros.srl:155
+                                    ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
+                                        ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
+                                    ), (  # spec 15.5.14 config-0-macros.srl:158
+                                    ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
+                                    ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
+                                        ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
+                                    ), (  # spec 15.5.14 config-0-macros.srl:161
+                                    ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
+                                    ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
+                                    ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
+                                    ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
+                                    ), (  # spec 15.5.14 config-0-macros.srl:168
+                                    ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
+                                        ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
+                                    ), (  # spec 15.5.14 config-0-macros.srl:171
+                                    ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
+                                ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
+                            ), '15.5.14 config-0-resolvedfeatures-fillet.srl:48'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:48
+                            ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:51'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:51
+                            ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:52'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:52
+                            ('rep', 4, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:53'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:53
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:45'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:45
+                        ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:55'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:55
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:56'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:56
+                        ('put', 'u16', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:57'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:57
+                        ('for', 'e', ('$', 'f.edges'), True, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:58
+                            ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:59'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:59
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:60'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:60
+                            ('put', 'u16', (2,), '15.5.14 config-0-resolvedfeatures-fillet.srl:61'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:61
+                            ('rep', 5, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:62'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:62
+                            ('put', 'u32', (('$', 'f.body_id'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:63'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:63
+                            ('rep', 32, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:64'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:64
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:65'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:65
+                            ('rep', 20, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:66'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:66
+                            ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:67'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:67
+                            ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:68'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:68
+                            ('objref', ('$', 'e.label'), '15.5.14 config-0-resolvedfeatures-fillet.srl:69'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:69
+                            ('rep', 62, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:70'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:70
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:58'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:58
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:72'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:72
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:73'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:73
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:74'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:74
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:75'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:75
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:76'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:76
+                        ('rep', 14, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:77'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:77
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:78'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:78
+                        ('put', 'u16', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:79'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:79
+                        ('class', 'edgeRadiusObject_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:81'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:81
+                        ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
+                            ('class', 'moDisplayRadialDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
+                            ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
+                            ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
+                            ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
+                            ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
+                            ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
+                            ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
+                            ('put', 'u32', (1, 200), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
+                            ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
+                            ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
+                            ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
+                            ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
+                            ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
+                            ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
+                            ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
+                            ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
+                            ('put', 'u32', (20,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
+                            ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
+                            ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
+                            ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
+                            ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
+                            ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
+                            ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
+                            ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
+                            ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
+                            ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
+                        ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
+                            ('class', 'moDisplayRadialDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
+                            ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
+                            ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
+                            ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
+                            ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
+                            ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
+                            ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
+                            ('put', 'u32', (1, 201), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
+                            ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
+                            ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
+                            ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
+                            ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
+                            ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
+                            ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
+                            ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
+                            ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
+                            ('put', 'u32', (20,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
+                            ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
+                            ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
+                            ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
+                            ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
+                            ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
+                            ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
+                            ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
+                            ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
+                            ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:82'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:82
+                        ('class', 'ThreeDRadiusDim_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:87'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:87
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:88'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:88
+                        ('class', 'moLengthParameter_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:89'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:89
+                        ('class', 'moNodeName_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:90'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:90
+                        ('put', 'cstr', ('D1',), '15.5.14 config-0-resolvedfeatures-fillet.srl:91'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:91
+                        ('put', 'f64', (2.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:92'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:92
+                        ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:93'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:93
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:94'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:94
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:95'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:95
+                        ('rep', 2, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:96'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:96
+                        ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:97'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:97
+                        ('rep', 3, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:98'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:98
+                        ('put', 'u32', (('=', '$f.id-1'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:99'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:99
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:100'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:100
+                        ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
+                            ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:102'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:102
+                        ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
+                            ('put', 'u32', (8,), '15.5.14 config-0-resolvedfeatures-fillet.srl:104'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:104
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:101'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:101
+                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:106'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:106
+                        ('put', 'f64', (('$', 'f.anchor.0'), ('$', 'f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:109'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:109
+                        ('put', 'f64', (('$', 'f.anchor.0'), ('$', 'f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:110'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:110
+                        ('rep', 26, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:111'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:111
+                        ('put', 'u16', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:112'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:112
+                        ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:113'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:113
+                        ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
+                            ('put', 'f64', (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:115'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:115
+                            ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:116'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:116
+                        ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
+                            ('put', 'f64', (-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:118'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:118
+                            ('put', 'f64', (('$', 'f.anchor.0'), ('=', '-$f.anchor.1'), ('$', 'f.anchor.2')), '15.5.14 config-0-resolvedfeatures-fillet.srl:119'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:119
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:114'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:114
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:121'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:121
+                        ('rep', 3, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:122'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:122
+                        ('put', 'u32', (65537,), '15.5.14 config-0-resolvedfeatures-fillet.srl:123'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:123
+                        ('rep', 2, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:124'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:124
+                        ('put', 'cstr', ('R',), '15.5.14 config-0-resolvedfeatures-fillet.srl:125'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:125
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:126'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:126
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:127'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:127
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:128'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:128
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:129'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:129
+                        ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:130'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:130
+                        ('put', 'f64', (0.5,), '15.5.14 config-0-resolvedfeatures-fillet.srl:131'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:131
+                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:132'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:132
+                        ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:133'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:133
+                        ('put', 'f64', (-1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:134'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:134
+                        ('rep', 130, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:135'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:135
+                        ('put', 'u32', (131077, 131075), '15.5.14 config-0-resolvedfeatures-fillet.srl:136'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:136
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:137'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:137
+                        ('rep', 44, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:138'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:138
+                        ('put', 'u32', (131074,), '15.5.14 config-0-resolvedfeatures-fillet.srl:139'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:139
+                        ('hex', '27', '15.5.14 config-0-resolvedfeatures-fillet.srl:140'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:140
+                        ('put', 'u32', (8388612,), '15.5.14 config-0-resolvedfeatures-fillet.srl:141'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:141
+                        ('rep', 7, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:142'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:142
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:143'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:143
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:144'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:144
+                        ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:145'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:145
+                        ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:146'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:146
+                        ('put', 'u32', (8, 16, 1, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:147'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:147
+                        ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:148'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:148
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:149'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:149
+                        ('class', 'moFavoriteHandle_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:150'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:150
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:151'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:151
+                        ('put', 'i32', (-1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:152'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:152
+                        ('put', 'f64', (-1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:153'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:153
+                        ('put', 'u32', (65537,), '15.5.14 config-0-resolvedfeatures-fillet.srl:154'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:154
+                        ('hex', 'FD', '15.5.14 config-0-resolvedfeatures-fillet.srl:155'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:155
+                        ('put', 'u32', (14737987,), '15.5.14 config-0-resolvedfeatures-fillet.srl:156'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:156
+                        ('rep', 41, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:157'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:157
+                        ('put', 'u32', (114745, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:158'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:158
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:159'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:159
+                        ('rep', 24, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:160'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:160
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:161'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:161
+                        ('rep', 24, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:162'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:162
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:163'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:163
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:164'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:164
+                        ('rep', 28, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:165'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:165
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:166'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:166
+                        ('put', 'u32', (0, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:167'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:167
+                        ('put', 'f64', (1.0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:168'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:168
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:169'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:169
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:170'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:170
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:171'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:171
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:172'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:172
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:173'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:173
+                        ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:174'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:174
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:175'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:175
+                        ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:176'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:176
+                        ('put', 'u32', (1002101,), '15.5.14 config-0-resolvedfeatures-fillet.srl:177'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:177
+                        ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:178'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:178
+                        ('put', 'u32', (1, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:179'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:179
+                        ('rep', 44, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:180'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:180
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:181'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:181
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:182'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:182
+                        ('put', 'i32', (-1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:183'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:183
+                        ('put', 'u32', (0, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:184'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:184
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:185'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:185
+                        ('rep', 40, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:186'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:186
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:187'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:187
+                        ('put', 'u16', (150, 56), '15.5.14 config-0-resolvedfeatures-fillet.srl:188'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:188
+                        ('rep', 48, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:189'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:189
+                        ('if', ('$', 'f.hole'), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
+                            ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:193'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:193
+                            ('put', 'f64', (('=', '-$f.anchor.0'), ('$', 'f.anchor.2'), ('=', '-$f.anchor.1')), '15.5.14 config-0-resolvedfeatures-fillet.srl:194'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:194
+                        ), (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
+                            ('put', 'f64', (('$', 'f.radius'), 0.0, 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:196'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:196
+                            ('put', 'f64', (0.0, ('=', '-$f.radius'), 0.0), '15.5.14 config-0-resolvedfeatures-fillet.srl:197'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:197
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:192'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:192
+                        ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:199'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:199
+                        ('put', 'cstr', ('',), '15.5.14 config-0-resolvedfeatures-fillet.srl:200'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:200
+                        ('rep', 18, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:201'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:201
+                        ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:203'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:203
+                        ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:204'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:204
+                        ('put', 'u16', (2,), '15.5.14 config-0-resolvedfeatures-fillet.srl:205'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:205
+                        ('rep', 5, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:206'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:206
+                        ('put', 'u32', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:207'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:207
+                        ('rep', 32, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:208'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:208
+                        ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:209'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:209
+                        ('rep', 20, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:210'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:210
+                        ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:211'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:211
+                        ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:212'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:212
+                        ('objref', ('$', 'f.dim_edge'), '15.5.14 config-0-resolvedfeatures-fillet.srl:213'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:213
+                        ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:214'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:214
+                        ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:215'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:215
+                        ('class', 'suObList', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:216'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:216
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:217'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:217
+                        ('put', 'u32', (1, 0), '15.5.14 config-0-resolvedfeatures-fillet.srl:218'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:218
+                        ('hex', '0202', '15.5.14 config-0-resolvedfeatures-fillet.srl:219'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:219
+                        ('put', 'u32', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:220'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:220
+                        ('rep', 7, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:221'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:221
+                        ('put', 'f64', (0.5, 0.5), '15.5.14 config-0-resolvedfeatures-fillet.srl:222'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:222
+                        ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:223'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:223
+                        ('rep', 6, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:224'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:224
+                        ('put', 'u8', (1,), '15.5.14 config-0-resolvedfeatures-fillet.srl:225'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:225
+                        ('rep', 13, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:226'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:226
+                        ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:227'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:227
+                        ('for', 'g', ('$', 'f.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:230
+                            ('class', 'moCompFace_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:231'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:231
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
+                            ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
+                            ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
+                            ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
+                            ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
+                            ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
+                            ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
+                            ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:233'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:233
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, ('=', 'len($g.ring)+1'), 768, ('$', 'g.counter')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('for', 'x', ('$', 'g.ring'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:235
+                                ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
+                                ), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
+                                        ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
+                                    ), (  # spec 15.5.14 config-0-macros.srl:152
+                                    ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
+                                        ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
+                                    ), (  # spec 15.5.14 config-0-macros.srl:155
+                                    ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
+                                        ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
+                                    ), (  # spec 15.5.14 config-0-macros.srl:158
+                                    ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
+                                    ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
+                                        ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
+                                    ), (  # spec 15.5.14 config-0-macros.srl:161
+                                    ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
+                                    ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
+                                    ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
+                                    ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
+                                    ), (  # spec 15.5.14 config-0-macros.srl:168
+                                    ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
+                                        ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
+                                    ), (  # spec 15.5.14 config-0-macros.srl:171
+                                    ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
+                                ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
+                            ), '15.5.14 config-0-resolvedfeatures-fillet.srl:235'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:235
+                            ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:238'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:238
+                            ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:239'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:239
+                            ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:240'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:240
+                            ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:241'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:241
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
+                            ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
+                            ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
+                            ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
+                            ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
+                            ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
+                            ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
+                            ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:243'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:243
+                            ('class', 'moEdgeRef_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:244'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:244
+                            ('put', 'u32', (1, 0, 4, 512, 0), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
+                            ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
+                            ('for', 'x', ('$', 'g.edge'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:246
+                                ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
+                                ), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
+                                        ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
+                                    ), (  # spec 15.5.14 config-0-macros.srl:152
+                                    ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
+                                        ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
+                                    ), (  # spec 15.5.14 config-0-macros.srl:155
+                                    ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
+                                        ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
+                                    ), (  # spec 15.5.14 config-0-macros.srl:158
+                                    ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
+                                    ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
+                                        ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
+                                    ), (  # spec 15.5.14 config-0-macros.srl:161
+                                    ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
+                                    ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
+                                    ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
+                                    ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
+                                    ), (  # spec 15.5.14 config-0-macros.srl:168
+                                    ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
+                                        ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
+                                    ), (  # spec 15.5.14 config-0-macros.srl:171
+                                    ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
+                                ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
+                            ), '15.5.14 config-0-resolvedfeatures-fillet.srl:246'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:246
+                            ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:249'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:249
+                            ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:250'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:250
+                            ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:251'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:251
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:230'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:230
+                        ('rep', 10, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:253'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:253
+                        ('put', 'i32', (-1, -1), '15.5.14 config-0-resolvedfeatures-fillet.srl:254'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:254
+                        ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:255'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:255
+                        ('put', 'u32', (('=', 'len($f.edges)'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:256'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:256
+                        ('for', 'e', ('$', 'f.closing'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:258
+                            ('put', 'u32', (0, 1), '15.5.14 config-0-resolvedfeatures-fillet.srl:259'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:259
+                            ('put', 'f64', (('$', 'f.radius'),), '15.5.14 config-0-resolvedfeatures-fillet.srl:260'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:260
+                            ('class', 'moCompEdge_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:261'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:261
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.14 config-0-macros.srl:190'),  # spec 15.5.14 config-0-macros.srl:190
+                            ('put', 'u16', (2,), '15.5.14 config-0-macros.srl:191'),  # spec 15.5.14 config-0-macros.srl:191
+                            ('rep', 5, 0, '15.5.14 config-0-macros.srl:192'),  # spec 15.5.14 config-0-macros.srl:192
+                            ('put', 'u32', (('$', 'f.body_id'), ('$', 'f.body_id')), '15.5.14 config-0-macros.srl:193'),  # spec 15.5.14 config-0-macros.srl:193
+                            ('rep', 28, 0, '15.5.14 config-0-macros.srl:194'),  # spec 15.5.14 config-0-macros.srl:194
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.14 config-0-macros.srl:195'),  # spec 15.5.14 config-0-macros.srl:195
+                            ('rep', 20, 0, '15.5.14 config-0-macros.srl:196'),  # spec 15.5.14 config-0-macros.srl:196
+                            ('put', 'u32', (17000,), '15.5.14 config-0-macros.srl:197'),  # spec 15.5.14 config-0-macros.srl:197
+                            ('put', 'u8', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:263'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:263
+                            ('class', 'moEdgeRef_c', 1, None, '15.5.14 config-0-resolvedfeatures-fillet.srl:264'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:264
+                            ('put', 'u32', (1, 0, 4, 512, 0), '15.5.14 config-0-macros.srl:182'),  # spec 15.5.14 config-0-macros.srl:182
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.14 config-0-macros.srl:183'),  # spec 15.5.14 config-0-macros.srl:183
+                            ('rep', 2, 0, '15.5.14 config-0-macros.srl:184'),  # spec 15.5.14 config-0-macros.srl:184
+                            ('for', 'x', ('$', 'e.faces'), False, (  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:266
+                                ('if', ('=', '$x.kind==0'), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:150'),  # spec 15.5.14 config-0-macros.srl:150
+                                ), (  # spec 15.5.14 config-0-macros.srl:149
+                                    ('if', ('=', '$x.kind==1'), (  # spec 15.5.14 config-0-macros.srl:152
+                                        ('class', 'moFromSktEntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:153'),  # spec 15.5.14 config-0-macros.srl:153
+                                    ), (  # spec 15.5.14 config-0-macros.srl:152
+                                    ), '15.5.14 config-0-macros.srl:152'),  # spec 15.5.14 config-0-macros.srl:152
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:155
+                                        ('class', 'moEndFaceSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:156'),  # spec 15.5.14 config-0-macros.srl:156
+                                    ), (  # spec 15.5.14 config-0-macros.srl:155
+                                    ), '15.5.14 config-0-macros.srl:155'),  # spec 15.5.14 config-0-macros.srl:155
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:158
+                                        ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:159'),  # spec 15.5.14 config-0-macros.srl:159
+                                    ), (  # spec 15.5.14 config-0-macros.srl:158
+                                    ), '15.5.14 config-0-macros.srl:158'),  # spec 15.5.14 config-0-macros.srl:158
+                                    ('if', ('=', '$x.kind==4'), (  # spec 15.5.14 config-0-macros.srl:161
+                                        ('class', 'moFilletSurfIdRep_c', 1, None, '15.5.14 config-0-macros.srl:162'),  # spec 15.5.14 config-0-macros.srl:162
+                                    ), (  # spec 15.5.14 config-0-macros.srl:161
+                                    ), '15.5.14 config-0-macros.srl:161'),  # spec 15.5.14 config-0-macros.srl:161
+                                    ('rep', 2, 0, '15.5.14 config-0-macros.srl:164'),  # spec 15.5.14 config-0-macros.srl:164
+                                    ('class', 'moFR_c', 1, None, '15.5.14 config-0-macros.srl:165'),  # spec 15.5.14 config-0-macros.srl:165
+                                    ('objref', 'ext_obj', '15.5.14 config-0-macros.srl:166'),  # spec 15.5.14 config-0-macros.srl:166
+                                    ('put', 'u32', (('$', 'x.uid'), ('$', 'x.created'), ('$', 'x.face')), '15.5.14 config-0-macros.srl:167'),  # spec 15.5.14 config-0-macros.srl:167
+                                    ('if', ('=', '$x.kind==2'), (  # spec 15.5.14 config-0-macros.srl:168
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:169'),  # spec 15.5.14 config-0-macros.srl:169
+                                    ), (  # spec 15.5.14 config-0-macros.srl:168
+                                    ), '15.5.14 config-0-macros.srl:168'),  # spec 15.5.14 config-0-macros.srl:168
+                                    ('if', ('=', '$x.kind==3'), (  # spec 15.5.14 config-0-macros.srl:171
+                                        ('put', 'i32', (-1,), '15.5.14 config-0-macros.srl:172'),  # spec 15.5.14 config-0-macros.srl:172
+                                        ('put', 'u32', (0,), '15.5.14 config-0-macros.srl:173'),  # spec 15.5.14 config-0-macros.srl:173
+                                    ), (  # spec 15.5.14 config-0-macros.srl:171
+                                    ), '15.5.14 config-0-macros.srl:171'),  # spec 15.5.14 config-0-macros.srl:171
+                                ), '15.5.14 config-0-macros.srl:149'),  # spec 15.5.14 config-0-macros.srl:149
+                            ), '15.5.14 config-0-resolvedfeatures-fillet.srl:266'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:266
+                            ('rep', 8, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:269'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:269
+                            ('put', 'u32', (17000,), '15.5.14 config-0-resolvedfeatures-fillet.srl:270'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:270
+                            ('rep', 66, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:271'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:271
+                        ), '15.5.14 config-0-resolvedfeatures-fillet.srl:258'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:258
+                        ('put', 'u32', (6,), '15.5.14 config-0-resolvedfeatures-fillet.srl:273'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:273
+                        ('put', 'u16', (0,), '15.5.14 config-0-resolvedfeatures-fillet.srl:274'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:274
+                        ('put', 'u32', (21040, 25, 23341, 22711, 22993), '15.5.14 config-0-resolvedfeatures-fillet.srl:275'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:275
+                        ('rep', 16, 0, '15.5.14 config-0-resolvedfeatures-fillet.srl:276'),  # spec 15.5.14 config-0-resolvedfeatures-fillet.srl:276
+                    ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:22
+                        ('if', ('$', 'f.cut'), (  # spec 15.5.6 config-0-resolvedfeatures.srl:25
+                            ('class', 'moICE_c', 1, ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:8'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:8
                             ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
                             ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                            ('put', 'u32', (0, 1073742144, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                            ('put', 'u32', (0, 1073873354, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
                             ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
                             ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                            ('put', 'u16', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:9'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:9
-                            ('objref', ('$', 'f.sketch_name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:10'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:10
+                            ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:10'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:10
+                            ('objref', ('$', 'f.sketch_name'), '15.5.13 config-0-resolvedfeatures-cut.srl:11'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:11
                             ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
                             ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
                             ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
@@ -6080,504 +6327,846 @@ LISTINGS = {
                             ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
                             ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
                             ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:12'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:12
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:13'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:13
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:14'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:14
-                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:15'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:15
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:16'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:16
-                            ('objref', ('$', 'f.body_label'), '15.5.8 config-0-resolvedfeatures-extrude.srl:17'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:17
-                            ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:18'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:18
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:19'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:19
-                            ('put', 'u32', (('$', 'f.body_id'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:20'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:20
-                            ('put', 'u32', (3, 0, 1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:21'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:21
-                            ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:22'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:22
-                            ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:23'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:23
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:24'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:24
-                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:25'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:25
-                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:26'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:26
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:27'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:27
-                            ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:28'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:28
-                            ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:29'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:29
-                            ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:30'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:30
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:31'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:31
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:32'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:32
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:33'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:33
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:34'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:34
-                            ('class', 'moExtObject_c', 1, 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:35'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:35
-                            ('class', 'moCStringHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:36'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:36
-                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:37'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:37
-                            ('class', 'moCStringHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:38'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:38
-                            ('put', 'cstr', (('$', 'doc.name'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:39'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:39
-                            ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:40'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:40
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:41'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:41
-                            ('put', 'u32', (('$', 'doc.created'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:42'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:42
-                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:43'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:43
-                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:44'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:44
-                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:45'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:45
-                            ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:46'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:46
-                            ('put', 'cstr', ('Default',), '15.5.8 config-0-resolvedfeatures-extrude.srl:47'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:47
-                            ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:48'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:48
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:49'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:49
-                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:50'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:50
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:51'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:51
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:52'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:52
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:53'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:53
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:54'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:54
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:55'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:55
-                            ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:56'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:56
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:57'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:57
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:58'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:58
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:59'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:59
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:60'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:60
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:61'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:61
-                            ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:62'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:62
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:63'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:63
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:64'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:64
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:65'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:65
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:66'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:66
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:67'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:67
-                            ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:68'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:68
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:69'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:69
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:70'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:70
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:71'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:71
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:72'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:72
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:73'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:73
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:74'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:74
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:75'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:75
-                            ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:76'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:76
-                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:77'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:77
-                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:78'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:78
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:79'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:79
-                            ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:80'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:80
-                            ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:81'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:81
-                            ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:82'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:82
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:83'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:83
-                            ('class', 'moEndFaceSurfIdRep_c', 1, 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:84'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:84
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:85'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:85
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:86'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:86
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:87'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:87
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:88'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:88
-                            ('put', 'u32', (1, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:89'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:89
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:90'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:90
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:91'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:91
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:92'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:92
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:93'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:93
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:94'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:94
-                            ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:95'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:95
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:96'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:96
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:97'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:97
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:98'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:98
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:99'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:99
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:100'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:100
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:101'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:101
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:102'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:102
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:103'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:103
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:104'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:104
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:105'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:105
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:106'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:106
-                            ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:107'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:107
-                            ('class', 'moFromSktEntSurfIdRep_c', 1, 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:108'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:108
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:109'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:109
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:110'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:110
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:111'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:111
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:112'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:112
-                            ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:113'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:113
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:114'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:114
-                            ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:115'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:115
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:116'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:116
-                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:117'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:117
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:118'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:118
-                        ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
-                            ('class', 'moICE_c', 1, ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:120'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:120
-                            ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
-                            ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
-                            ('put', 'u32', (0, 1073742144, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
-                            ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
-                            ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
-                            ('put', 'u16', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:122'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:122
-                            ('objref', ('$', 'f.sketch_name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:123'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:123
-                            ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
-                            ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
-                            ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
-                            ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
-                            ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
-                            ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
-                            ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
-                            ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
-                            ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
-                            ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
-                            ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
-                            ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
-                            ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
-                            ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
-                            ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
-                            ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
-                            ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
-                            ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
-                            ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
-                            ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
-                            ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
-                            ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:125'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:125
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:126'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:126
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:127'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:127
-                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:128'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:128
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:129'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:129
-                            ('objref', ('$', 'f.body_label'), '15.5.8 config-0-resolvedfeatures-extrude.srl:130'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:130
-                            ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:131'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:131
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:132'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:132
-                            ('put', 'u32', (('$', 'f.body_id'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:133'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:133
-                            ('put', 'u32', (3, 0, 1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:134'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:134
-                            ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:135'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:135
-                            ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:136'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:136
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:137'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:137
-                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:138'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:138
-                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:139'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:139
-                            ('put', 'u32', (('$', 'f.counter_face1'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:140'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:140
-                            ('put', 'u64', (6103021453049119613, 6103021453049119613), '15.5.8 config-0-resolvedfeatures-extrude.srl:141'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:141
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:142'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:142
-                            ('class', 'moEndFace3IntSurfIdRep_c', 1, 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:143'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:143
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:144'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:144
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:145'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:145
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:146'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:146
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:147'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:147
-                            ('rep', 12, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:148'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:148
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:149'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:149
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:150'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:150
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:151'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:151
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:152'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:152
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:153'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:153
-                            ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:154'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:154
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:155'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:155
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:156'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:156
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:157'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:157
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:158'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:158
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:159'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:159
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:160'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:160
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:161'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:161
-                            ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:162'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:162
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:163'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:163
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:164'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:164
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:165'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:165
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:166'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:166
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:167'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:167
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:168'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:168
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:169'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:169
-                            ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:170'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:170
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:171'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:171
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:172'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:172
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:173'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:173
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:174'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:174
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:175'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:175
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:176'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:176
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:177'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:177
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:178'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:178
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:179'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:179
-                            ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:180'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:180
-                            ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:181'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:181
-                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:182'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:182
-                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:183'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:183
-                            ('put', 'u32', (('$', 'f.counter_face2'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:184'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:184
-                            ('put', 'u64', (6103021453049119613, 6103021453049119613), '15.5.8 config-0-resolvedfeatures-extrude.srl:185'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:185
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:186'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:186
-                            ('class', 'moEndFace3IntSurfIdRep_c', 1, 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:187'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:187
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:188'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:188
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:189'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:189
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:190'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:190
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:191'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:191
-                            ('put', 'u32', (1, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:192'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:192
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:193'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:193
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:194'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:194
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:195'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:195
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:196'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:196
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:197'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:197
-                            ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:198'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:198
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:199'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:199
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:200'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:200
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:201'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:201
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:202'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:202
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:203'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:203
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:204'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:204
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:205'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:205
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:206'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:206
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:207'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:207
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:208'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:208
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:209'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:209
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:210'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:210
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:211'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:211
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:212'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:212
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:213'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:213
-                            ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:214'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:214
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:215'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:215
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:216'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:216
-                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:217'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:217
-                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:218'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:218
-                            ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:219'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:219
-                            ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:220'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:220
-                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:221'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:221
-                            ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:222'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:222
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:223'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:223
-                            ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:224'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:224
-                            ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:225'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:225
-                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:226'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:226
-                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:227'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:227
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:228'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:228
-                        ), '15.5.8 config-0-resolvedfeatures-extrude.srl:6'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
-                        ('class', 'moBBoxCenterData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:231'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:231
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:232'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:232
-                        ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.8 config-0-resolvedfeatures-extrude.srl:233'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:233
-                        ('rep', 8, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:234'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:234
-                        ('if', ('$', 'f.merge'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:236'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:236
-                        ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
-                        ), '15.5.8 config-0-resolvedfeatures-extrude.srl:235'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
-                        ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:238'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:238
-                        ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:239'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:239
-                        ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:240'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:240
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:241'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:241
-                        ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:242'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:242
-                        ('put', 'u32', (1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:243'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:243
-                        ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:244'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:244
-                        ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:245'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:245
-                        ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:246'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:246
-                        ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:247'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:247
-                        ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:248'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:248
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:249'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:249
-                        ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:250'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:250
-                        ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:251'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:251
-                        ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:252'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:252
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:253'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:253
-                        ('objref', 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:254'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:254
-                        ('objref', 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:255'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:255
-                        ('objref', 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:256'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:256
-                        ('objref', 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:257'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:257
-                        ('objref', 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:258'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:258
-                        ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:259'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:259
-                        ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:260'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:260
-                        ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:261'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:261
-                        ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:262'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:262
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:263'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:263
-                        ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:264'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:264
-                        ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:265'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:265
-                        ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:266'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:266
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:267'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:267
-                        ('objref', 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:268'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:268
-                        ('objref', 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:269'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:269
-                        ('objref', 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:270'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:270
-                        ('objref', 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:271'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:271
-                        ('objref', 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:272'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:272
-                        ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:273'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:273
-                        ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:274'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:274
-                        ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:275'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:275
-                        ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:276'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:276
-                        ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:277'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:277
-                        ('class', 'moBBoxCenterData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:278'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:278
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:279'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:279
-                        ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.8 config-0-resolvedfeatures-extrude.srl:280'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:280
-                        ('rep', 8, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:281'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:281
-                        ('if', ('$', 'f.merge'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
-                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:283'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:283
-                        ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
-                        ), '15.5.8 config-0-resolvedfeatures-extrude.srl:282'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
-                        ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:285'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:285
-                        ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:286'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:286
-                        ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:287'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:287
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:288'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:288
-                        ('class', 'moPMarkRecord_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:289'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:289
-                        ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:290'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:290
-                        ('rep', 64, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:291'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:291
-                        ('class', 'moEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:293'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:293
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:294'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:294
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:295'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:295
-                        ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:296'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:296
-                        ('class', 'moDisplayDistanceDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
-                        ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
-                        ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
-                        ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
-                        ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
-                        ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
-                        ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
-                        ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
-                        ('put', 'u32', (1, 200), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
-                        ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
-                        ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
-                        ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
-                        ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
-                        ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
-                        ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
-                        ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
-                        ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
-                        ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
-                        ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
-                        ('put', 'u32', (18,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
-                        ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
-                        ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
-                        ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
-                        ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
-                        ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
-                        ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
-                        ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
-                        ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
-                        ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
-                        ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
-                        ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
-                        ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
-                        ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
-                        ('class', 'ParallelPlaneDistanceDim_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:298'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:298
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:299'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:299
-                        ('class', 'moLengthParameter_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:300'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:300
-                        ('class', 'moNodeName_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:303'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:303
-                        ('put', 'cstr', ('D1',), '15.5.8 config-0-resolvedfeatures-extrude.srl:304'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:304
-                        ('put', 'f64', (2.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:305'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:305
-                        ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:306'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:306
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:307'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:307
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:308'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:308
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:309'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:309
-                        ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:310'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:310
-                        ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:311'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:311
-                        ('put', 'u32', (('=', '$f.sketch_id+1'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:312'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:312
-                        ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:313'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:313
-                        ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3')), '15.5.8 config-0-resolvedfeatures-extrude.srl:314'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:314
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:315'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:315
-                        ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3'), ('$', 'f.depth')), '15.5.8 config-0-resolvedfeatures-extrude.srl:316'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:316
-                        ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:317'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:317
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:318'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:318
-                        ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:319'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:319
-                        ('put', 'f64', (1.0, 1.0), '15.5.8 config-0-resolvedfeatures-extrude.srl:320'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:320
-                        ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:321'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:321
-                        ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:322'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:322
-                        ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:323'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:323
-                        ('put', 'f32', (1.875,), '15.5.8 config-0-resolvedfeatures-extrude.srl:324'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:324
-                        ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:325'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:325
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:326'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:326
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:327'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:327
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:328'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:328
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:329'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:329
-                        ('put', 'f64', (('=', '-$f.corners.2'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:330'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:330
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:331'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:331
-                        ('put', 'f64', (('=', '-$f.corners.3'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:332'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:332
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:333'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:333
-                        ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:334'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:334
-                        ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:335'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:335
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:336'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:336
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:337'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:337
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:338'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:338
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:339'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:339
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:340'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:340
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:341'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:341
-                        ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:342'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:342
-                        ('put', 'f64', (0.5,), '15.5.8 config-0-resolvedfeatures-extrude.srl:343'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:343
-                        ('put', 'f64', (('$', 'f.cache_text'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:344'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:344
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:345'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:345
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:346'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:346
-                        ('rep', 56, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:347'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:347
-                        ('put', 'f64', (('=', '-$f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:348'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:348
-                        ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:349'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:349
-                        ('put', 'f64', (('=', '-$f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:350'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:350
-                        ('rep', 42, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:351'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:351
-                        ('put', 'u32', (131077, 131075, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:352'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:352
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:353'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:353
-                        ('rep', 36, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:354'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:354
-                        ('put', 'u32', (131074,), '15.5.8 config-0-resolvedfeatures-extrude.srl:355'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:355
-                        ('hex', '27', '15.5.8 config-0-resolvedfeatures-extrude.srl:356'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:356
-                        ('put', 'u32', (8388612,), '15.5.8 config-0-resolvedfeatures-extrude.srl:357'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:357
-                        ('rep', 7, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:358'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:358
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:359'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:359
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:360'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:360
-                        ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:361'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:361
-                        ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:362'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:362
-                        ('put', 'u32', (8, 16, 1, 1), '15.5.8 config-0-resolvedfeatures-extrude.srl:363'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:363
-                        ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:364'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:364
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:365'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:365
-                        ('class', 'moFavoriteHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:366'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:366
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:367'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:367
-                        ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:368'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:368
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:369'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:369
-                        ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:370'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:370
-                        ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:371'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:371
-                        ('hex', 'FD', '15.5.8 config-0-resolvedfeatures-extrude.srl:372'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:372
-                        ('put', 'u32', (14737985,), '15.5.8 config-0-resolvedfeatures-extrude.srl:373'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:373
-                        ('rep', 41, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:374'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:374
-                        ('put', 'u32', (114745, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:375'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:375
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:376'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:376
-                        ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:377'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:377
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:378'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:378
-                        ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:379'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:379
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:380'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:380
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:381'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:381
-                        ('rep', 28, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:382'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:382
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:383'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:383
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:384'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:384
-                        ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:385'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:385
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:386'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:386
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:387'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:387
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:388'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:388
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:389'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:389
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:390'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:390
-                        ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:391'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:391
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:392'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:392
-                        ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:393'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:393
-                        ('put', 'u32', (1002101,), '15.5.8 config-0-resolvedfeatures-extrude.srl:394'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:394
-                        ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:395'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:395
-                        ('put', 'u32', (1, 1, 0, 0, 1), '15.5.8 config-0-resolvedfeatures-extrude.srl:396'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:396
-                        ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:397'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:397
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:398'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:398
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:399'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:399
-                        ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:400'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:400
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:401'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:401
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:402'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:402
-                        ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:403'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:403
-                        ('put', 'u32', (('$', 'f.counter_favorite'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:404'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:404
-                        ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:405'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:405
-                        ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:406'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:406
-                        ('rep', 56, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:407'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:407
-                        ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:408'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:408
-                        ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:409'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:409
-                        ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:410'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:410
-                        ('rep', 55, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:411'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:411
-                        ('put', 'u32', (('=', 'int($f.merge)'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:412'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:412
-                        ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:413'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:413
-                        ('if', ('$', 'f.first'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
-                            ('class', 'moFromEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:415'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:415
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:416'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:416
-                            ('hex', '52', '15.5.8 config-0-resolvedfeatures-extrude.srl:417'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:417
-                            ('put', 'u32', (9808418,), '15.5.8 config-0-resolvedfeatures-extrude.srl:418'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:418
-                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:419'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:419
-                            ('put', 'f32', (137,), '15.5.8 config-0-resolvedfeatures-extrude.srl:420'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:420
-                            ('hex', 'FE4280', '15.5.8 config-0-resolvedfeatures-extrude.srl:421'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:421
-                            ('put', 'u32', (207138,), '15.5.8 config-0-resolvedfeatures-extrude.srl:422'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:422
-                            ('rep', 11, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:423'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:423
-                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:424'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:424
-                        ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
-                            ('class', 'moFromEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:426'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:426
-                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:427'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:427
-                            ('hex', '401F6D48B1A833234C31969570FA', '15.5.8 config-0-resolvedfeatures-extrude.srl:428'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:428
-                            ('put', 'u32', (94813,), '15.5.8 config-0-resolvedfeatures-extrude.srl:429'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:429
-                            ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:430'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:430
-                        ), '15.5.8 config-0-resolvedfeatures-extrude.srl:414'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
-                    ), '15.5.6 config-0-resolvedfeatures.srl:25'),  # spec 15.5.6 config-0-resolvedfeatures.srl:25
-                ), '15.5.6 config-0-resolvedfeatures.srl:22'),  # spec 15.5.6 config-0-resolvedfeatures.srl:22
-            ), '15.5.6 config-0-resolvedfeatures.srl:15'),  # spec 15.5.6 config-0-resolvedfeatures.srl:15
-        ), '15.5.6 config-0-resolvedfeatures.srl:14'),  # spec 15.5.6 config-0-resolvedfeatures.srl:14
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:13'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:13
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:14'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:14
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:15'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:15
+                            ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:16'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:16
+                            ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:17'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:17
+                            ('objref', ('$', 'f.body_label'), '15.5.13 config-0-resolvedfeatures-cut.srl:18'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:18
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:19'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:19
+                            ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:20'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:20
+                            ('objref', ('$', 'f.target_label'), '15.5.13 config-0-resolvedfeatures-cut.srl:21'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:21
+                            ('put', 'u16', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:22'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:22
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:23'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:23
+                            ('put', 'u32', (('$', 'f.body_id'),), '15.5.13 config-0-resolvedfeatures-cut.srl:24'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:24
+                            ('put', 'u32', (3, 1), '15.5.13 config-0-resolvedfeatures-cut.srl:25'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:25
+                            ('put', 'u16', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:26'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:26
+                            ('class', 'moCompSolidBody_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:28'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:28
+                            ('class', 'moUnitComponent_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:29'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:29
+                            ('put', 'u16', (2,), '15.5.13 config-0-resolvedfeatures-cut.srl:30'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:30
+                            ('rep', 5, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:31'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:31
+                            ('put', 'u32', (('$', 'f.target_id'), ('$', 'f.target_id')), '15.5.13 config-0-resolvedfeatures-cut.srl:32'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:32
+                            ('rep', 28, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:33'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:33
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.13 config-0-resolvedfeatures-cut.srl:34'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:34
+                            ('rep', 20, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:35'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:35
+                            ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:36'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:36
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, 6, 0, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('if', ('=', '$f.ring.0.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.0.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa0', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.1.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.1.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa1', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.2.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.2.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa2', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.3.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.3.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa3', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.4.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.4.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ringa4', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:43'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:43
+                            ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:44'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:44
+                            ('put', 'u32', (1, ('$', 'f.target_id'), ('$', 'f.target_uid'), 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:45'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:45
+                            ('put', 'u32', (1, 65537), '15.5.13 config-0-resolvedfeatures-cut.srl:46'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:46
+                            ('class', 'moPerBodyChooserData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:47'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:47
+                            ('hex', '02', '15.5.13 config-0-resolvedfeatures-cut.srl:48'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:48
+                            ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:49'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:49
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, 5, 768, ('$', 'f.counter_face1')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'cyl', '15.5.13 config-0-resolvedfeatures-cut.srl:53'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:53
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:54'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:54
+                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:55'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:55
+                            ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:56'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:56
+                            ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.13 config-0-resolvedfeatures-cut.srl:57'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:57
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:58'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:58
+                            ('put', 'i32', (-1,), '15.5.13 config-0-resolvedfeatures-cut.srl:59'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:59
+                            ('put', 'u32', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:60'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:60
+                            ('class', 'moEndFaceSurfIdRep_c', 1, 'cap0', '15.5.13 config-0-resolvedfeatures-cut.srl:61'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:61
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:62'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:62
+                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:63'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:63
+                            ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:64'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:64
+                            ('put', 'u32', (('$', 'f.target_uid'), ('$', 'f.target_created')), '15.5.13 config-0-resolvedfeatures-cut.srl:65'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:65
+                            ('put', 'u32', (0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:66'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:66
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:67'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:67
+                            ('class', 'moEndFaceSurfIdRep_c', 1, 'cap1', '15.5.13 config-0-resolvedfeatures-cut.srl:68'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:68
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:69'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:69
+                            ('class', 'moFR_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:70'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:70
+                            ('objref', 'ext_obj', '15.5.13 config-0-resolvedfeatures-cut.srl:71'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:71
+                            ('put', 'u32', (('$', 'f.target_uid'), ('$', 'f.target_created')), '15.5.13 config-0-resolvedfeatures-cut.srl:72'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:72
+                            ('put', 'u32', (1, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:73'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:73
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:74'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:74
+                            ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:75'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:75
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, 6, 768, ('$', 'f.counter_face2')), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('if', ('=', '$f.ring.0.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.0.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring0', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.0.uid'), ('$', 'f.ring.0.created'), ('$', 'f.ring.0.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.1.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.1.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring1', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.1.uid'), ('$', 'f.ring.1.created'), ('$', 'f.ring.1.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.2.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.2.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring2', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.2.uid'), ('$', 'f.ring.2.created'), ('$', 'f.ring.2.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.3.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.3.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring3', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.3.uid'), ('$', 'f.ring.3.created'), ('$', 'f.ring.3.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('if', ('=', '$f.ring.4.kind==2'), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:125'),  # spec 15.5.13 config-0-macros.srl:125
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:126'),  # spec 15.5.13 config-0-macros.srl:126
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:127'),  # spec 15.5.13 config-0-macros.srl:127
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:128'),  # spec 15.5.13 config-0-macros.srl:128
+                                ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:129'),  # spec 15.5.13 config-0-macros.srl:129
+                                ('put', 'u32', (0,), '15.5.13 config-0-macros.srl:130'),  # spec 15.5.13 config-0-macros.srl:130
+                            ), (  # spec 15.5.13 config-0-macros.srl:124
+                                ('if', ('=', '$f.ring.4.kind==4'), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFilletSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:133'),  # spec 15.5.13 config-0-macros.srl:133
+                                ), (  # spec 15.5.13 config-0-macros.srl:132
+                                    ('class', 'moFromSktEntSurfIdRep_c', 1, 'ring4', '15.5.13 config-0-macros.srl:135'),  # spec 15.5.13 config-0-macros.srl:135
+                                ), '15.5.13 config-0-macros.srl:132'),  # spec 15.5.13 config-0-macros.srl:132
+                                ('rep', 2, 0, '15.5.13 config-0-macros.srl:137'),  # spec 15.5.13 config-0-macros.srl:137
+                                ('class', 'moFR_c', 1, None, '15.5.13 config-0-macros.srl:138'),  # spec 15.5.13 config-0-macros.srl:138
+                                ('objref', 'ext_obj', '15.5.13 config-0-macros.srl:139'),  # spec 15.5.13 config-0-macros.srl:139
+                                ('put', 'u32', (('$', 'f.ring.4.uid'), ('$', 'f.ring.4.created'), ('$', 'f.ring.4.face')), '15.5.13 config-0-macros.srl:140'),  # spec 15.5.13 config-0-macros.srl:140
+                            ), '15.5.13 config-0-macros.srl:124'),  # spec 15.5.13 config-0-macros.srl:124
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:82'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:82
+                            ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:83'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:83
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:84'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:84
+                            ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:85'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:85
+                            ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:86'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:86
+                            ('class', 'moBBoxCenterData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:88'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:88
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:89'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:89
+                            ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.13 config-0-resolvedfeatures-cut.srl:90'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:90
+                            ('rep', 14, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:91'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:91
+                            ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:92'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:92
+                            ('put', 'u32', (65537,), '15.5.13 config-0-resolvedfeatures-cut.srl:93'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:93
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:94'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:94
+                            ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:95'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:95
+                            ('put', 'u32', (1, 65537), '15.5.13 config-0-resolvedfeatures-cut.srl:96'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:96
+                            ('class', 'moPerBodyChooserData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:97'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:97
+                            ('hex', '02', '15.5.13 config-0-resolvedfeatures-cut.srl:98'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:98
+                            ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:99'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:99
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, 5, 768, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('objref', 'cyl', '15.5.13 config-0-resolvedfeatures-cut.srl:101'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:101
+                            ('objref', 'cap0', '15.5.13 config-0-resolvedfeatures-cut.srl:102'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:102
+                            ('rep', 2, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:103'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:103
+                            ('objref', 'cap1', '15.5.13 config-0-resolvedfeatures-cut.srl:104'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:104
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:105'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:105
+                            ('put', 'u32', (17000, 0, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:106'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:106
+                            ('class', 'moFaceRef_c', 1, None, '15.5.13 config-0-macros.srl:113'),  # spec 15.5.13 config-0-macros.srl:113
+                            ('put', 'u32', (1, 0, 6, 768, 0), '15.5.13 config-0-macros.srl:114'),  # spec 15.5.13 config-0-macros.srl:114
+                            ('put', 'f64bits', (6103021453049119613, 6103021453049119613), '15.5.13 config-0-macros.srl:115'),  # spec 15.5.13 config-0-macros.srl:115
+                            ('rep', 2, 0, '15.5.13 config-0-macros.srl:116'),  # spec 15.5.13 config-0-macros.srl:116
+                            ('objref', 'ring0', '15.5.13 config-0-resolvedfeatures-cut.srl:108'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:108
+                            ('objref', 'ring1', '15.5.13 config-0-resolvedfeatures-cut.srl:109'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:109
+                            ('objref', 'ring2', '15.5.13 config-0-resolvedfeatures-cut.srl:110'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:110
+                            ('objref', 'ring3', '15.5.13 config-0-resolvedfeatures-cut.srl:111'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:111
+                            ('objref', 'ring4', '15.5.13 config-0-resolvedfeatures-cut.srl:112'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:112
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:113'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:113
+                            ('put', 'u32', (17000,), '15.5.13 config-0-resolvedfeatures-cut.srl:114'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:114
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:115'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:115
+                            ('hex', '01', '15.5.13 config-0-resolvedfeatures-cut.srl:116'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:116
+                            ('put', 'u8', (0,), '15.5.13 config-0-resolvedfeatures-cut.srl:117'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:117
+                            ('class', 'moBBoxCenterData_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:118'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:118
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:119'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:119
+                            ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.13 config-0-resolvedfeatures-cut.srl:120'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:120
+                            ('rep', 14, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:121'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:121
+                            ('objref', ('$', 'f.name'), '15.5.13 config-0-resolvedfeatures-cut.srl:122'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:122
+                            ('rep', 10, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:123'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:123
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:124'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:124
+                            ('class', 'moPMarkRecord_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:125'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:125
+                            ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.13 config-0-resolvedfeatures-cut.srl:126'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:126
+                            ('rep', 64, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:127'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:127
+                            ('class', 'moEndSpec_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:129'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:129
+                            ('rep', 16, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:130'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:130
+                            ('put', 'u32', (1, 1, 0), '15.5.13 config-0-resolvedfeatures-cut.srl:131'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:131
+                            ('put', 'u16', (1, 256), '15.5.13 config-0-resolvedfeatures-cut.srl:132'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:132
+                            ('rep', 58, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:133'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:133
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:134'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:134
+                            ('rep', 8, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:135'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:135
+                            ('class', 'moFromEndSpec_c', 1, None, '15.5.13 config-0-resolvedfeatures-cut.srl:136'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:136
+                            ('rep', 12, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:137'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:137
+                            ('hex', '2EF0EE4208C3D195', '15.5.13 config-0-resolvedfeatures-cut.srl:138'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:138
+                            ('put', 'u32', (('$', 'f.counter_end'),), '15.5.13 config-0-resolvedfeatures-cut.srl:139'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:139
+                            ('rep', 8, 0, '15.5.13 config-0-resolvedfeatures-cut.srl:140'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:140
+                            ('put', 'u32', (1,), '15.5.13 config-0-resolvedfeatures-cut.srl:141'),  # spec 15.5.13 config-0-resolvedfeatures-cut.srl:141
+                        ), (  # spec 15.5.6 config-0-resolvedfeatures.srl:25
+                            ('if', ('$', 'f.first'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
+                                ('class', 'moExtrusion_c', 1, ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:7'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:7
+                                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                                ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                                ('put', 'u32', (0, 1073742144, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                                ('put', 'u16', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:9'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:9
+                                ('objref', ('$', 'f.sketch_name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:10'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:10
+                                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                                ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                                ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                                ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                                ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:12'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:12
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:13'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:13
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:14'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:14
+                                ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:15'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:15
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:16'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:16
+                                ('objref', ('$', 'f.body_label'), '15.5.8 config-0-resolvedfeatures-extrude.srl:17'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:17
+                                ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:18'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:18
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:19'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:19
+                                ('put', 'u32', (('$', 'f.body_id'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:20'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:20
+                                ('put', 'u32', (3, 0, 1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:21'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:21
+                                ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:22'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:22
+                                ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:23'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:23
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:24'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:24
+                                ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:25'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:25
+                                ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:26'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:26
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:27'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:27
+                                ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:28'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:28
+                                ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:29'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:29
+                                ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:30'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:30
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:31'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:31
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:32'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:32
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:33'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:33
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:34'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:34
+                                ('class', 'moExtObject_c', 1, 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:35'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:35
+                                ('class', 'moCStringHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:36'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:36
+                                ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:37'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:37
+                                ('class', 'moCStringHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:38'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:38
+                                ('put', 'cstr', (('$', 'doc.name'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:39'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:39
+                                ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:40'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:40
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:41'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:41
+                                ('put', 'u32', (('$', 'doc.created'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:42'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:42
+                                ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:43'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:43
+                                ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:44'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:44
+                                ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:45'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:45
+                                ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:46'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:46
+                                ('put', 'cstr', ('Default',), '15.5.8 config-0-resolvedfeatures-extrude.srl:47'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:47
+                                ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:48'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:48
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:49'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:49
+                                ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:50'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:50
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:51'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:51
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:52'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:52
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:53'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:53
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:54'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:54
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:55'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:55
+                                ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:56'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:56
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:57'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:57
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:58'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:58
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:59'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:59
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:60'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:60
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:61'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:61
+                                ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:62'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:62
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:63'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:63
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:64'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:64
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:65'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:65
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:66'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:66
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:67'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:67
+                                ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:68'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:68
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:69'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:69
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:70'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:70
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:71'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:71
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:72'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:72
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:73'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:73
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:74'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:74
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:75'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:75
+                                ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:76'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:76
+                                ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:77'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:77
+                                ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:78'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:78
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:79'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:79
+                                ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:80'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:80
+                                ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:81'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:81
+                                ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:82'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:82
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:83'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:83
+                                ('class', 'moEndFaceSurfIdRep_c', 1, 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:84'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:84
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:85'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:85
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:86'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:86
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:87'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:87
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:88'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:88
+                                ('put', 'u32', (1, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:89'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:89
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:90'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:90
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:91'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:91
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:92'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:92
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:93'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:93
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:94'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:94
+                                ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:95'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:95
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:96'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:96
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:97'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:97
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:98'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:98
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:99'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:99
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:100'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:100
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:101'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:101
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:102'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:102
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:103'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:103
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:104'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:104
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:105'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:105
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:106'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:106
+                                ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:107'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:107
+                                ('class', 'moFromSktEntSurfIdRep_c', 1, 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:108'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:108
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:109'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:109
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:110'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:110
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:111'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:111
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:112'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:112
+                                ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:113'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:113
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:114'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:114
+                                ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:115'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:115
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:116'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:116
+                                ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:117'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:117
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:118'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:118
+                            ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
+                                ('class', 'moICE_c', 1, ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:120'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:120
+                                ('class', 'moNodeName_c', 1, None, '15.4.2 config-0-macros.srl:18'),  # spec 15.4.2 config-0-macros.srl:18
+                                ('put', 'cstr', (('$', 'f.name'),), '15.4.2 config-0-macros.srl:19'),  # spec 15.4.2 config-0-macros.srl:19
+                                ('put', 'u32', (0, 1073742144, ('$', 'f.id'), 0), '15.4.2 config-0-macros.srl:11'),  # spec 15.4.2 config-0-macros.srl:11
+                                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:12'),  # spec 15.4.2 config-0-macros.srl:12
+                                ('rep', 6, 0, '15.4.2 config-0-macros.srl:13'),  # spec 15.4.2 config-0-macros.srl:13
+                                ('put', 'u16', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:122'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:122
+                                ('objref', ('$', 'f.sketch_name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:123'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:123
+                                ('rep', 12, 0, '15.4.2 config-0-macros.srl:27'),  # spec 15.4.2 config-0-macros.srl:27
+                                ('put', 'u32', (('=', '$fixed.id_base+11+$f_index'), 0), '15.4.2 config-0-macros.srl:28'),  # spec 15.4.2 config-0-macros.srl:28
+                                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:29'),  # spec 15.4.2 config-0-macros.srl:29
+                                ('put', 'u32', (('=', '17000*1'), ('=', '2024016*1')), '15.4.2 config-0-macros.srl:30'),  # spec 15.4.2 config-0-macros.srl:30
+                                ('put', 'u32', (17000,), '15.4.2 config-0-macros.srl:31'),  # spec 15.4.2 config-0-macros.srl:31
+                                ('put', 'f64', (('$', 'f.cache_memo'),), '15.4.2 config-0-macros.srl:32'),  # spec 15.4.2 config-0-macros.srl:32
+                                ('put', 'u32', (2024016,), '15.4.2 config-0-macros.srl:33'),  # spec 15.4.2 config-0-macros.srl:33
+                                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:34'),  # spec 15.4.2 config-0-macros.srl:34
+                                ('put', 'cstr', ('',), '15.4.2 config-0-macros.srl:35'),  # spec 15.4.2 config-0-macros.srl:35
+                                ('put', 'u8', (0,), '15.4.2 config-0-macros.srl:36'),  # spec 15.4.2 config-0-macros.srl:36
+                                ('put', 'i16', (-1,), '15.4.2 config-0-macros.srl:37'),  # spec 15.4.2 config-0-macros.srl:37
+                                ('put', 'u16', (0,), '15.4.2 config-0-macros.srl:38'),  # spec 15.4.2 config-0-macros.srl:38
+                                ('put', 'u8', (3,), '15.4.2 config-0-macros.srl:39'),  # spec 15.4.2 config-0-macros.srl:39
+                                ('put', 'i32', (-1, -1), '15.4.2 config-0-macros.srl:40'),  # spec 15.4.2 config-0-macros.srl:40
+                                ('put', 'f32', (-1,), '15.4.2 config-0-macros.srl:41'),  # spec 15.4.2 config-0-macros.srl:41
+                                ('rep', 14, 0, '15.4.2 config-0-macros.srl:42'),  # spec 15.4.2 config-0-macros.srl:42
+                                ('put', 'u32', (1,), '15.4.2 config-0-macros.srl:43'),  # spec 15.4.2 config-0-macros.srl:43
+                                ('rep', 6, 0, '15.4.2 config-0-macros.srl:44'),  # spec 15.4.2 config-0-macros.srl:44
+                                ('put', 'i32', (-1,), '15.4.2 config-0-macros.srl:45'),  # spec 15.4.2 config-0-macros.srl:45
+                                ('put', 'u32', (('=', '$f.time//4294967296'), ('=', '$f.time%4294967296')), '15.4.2 config-0-macros.srl:46'),  # spec 15.4.2 config-0-macros.srl:46
+                                ('put', 'u16', (2,), '15.4.2 config-0-macros.srl:47'),  # spec 15.4.2 config-0-macros.srl:47
+                                ('put', 'u32', (350108,), '15.4.2 config-0-macros.srl:48'),  # spec 15.4.2 config-0-macros.srl:48
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:125'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:125
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:126'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:126
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:127'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:127
+                                ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:128'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:128
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:129'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:129
+                                ('objref', ('$', 'f.body_label'), '15.5.8 config-0-resolvedfeatures-extrude.srl:130'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:130
+                                ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:131'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:131
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:132'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:132
+                                ('put', 'u32', (('$', 'f.body_id'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:133'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:133
+                                ('put', 'u32', (3, 0, 1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:134'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:134
+                                ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:135'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:135
+                                ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:136'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:136
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:137'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:137
+                                ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:138'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:138
+                                ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:139'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:139
+                                ('put', 'u32', (('$', 'f.counter_face1'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:140'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:140
+                                ('put', 'u64', (6103021453049119613, 6103021453049119613), '15.5.8 config-0-resolvedfeatures-extrude.srl:141'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:141
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:142'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:142
+                                ('class', 'moEndFace3IntSurfIdRep_c', 1, 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:143'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:143
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:144'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:144
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:145'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:145
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:146'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:146
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:147'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:147
+                                ('rep', 12, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:148'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:148
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:149'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:149
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:150'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:150
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:151'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:151
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:152'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:152
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:153'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:153
+                                ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:154'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:154
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:155'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:155
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:156'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:156
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:157'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:157
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:158'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:158
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:159'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:159
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:160'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:160
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:161'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:161
+                                ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:162'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:162
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:163'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:163
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:164'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:164
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:165'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:165
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:166'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:166
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:167'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:167
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:168'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:168
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:169'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:169
+                                ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:170'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:170
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:171'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:171
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:172'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:172
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:173'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:173
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:174'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:174
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:175'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:175
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:176'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:176
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:177'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:177
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:178'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:178
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:179'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:179
+                                ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:180'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:180
+                                ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:181'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:181
+                                ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:182'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:182
+                                ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:183'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:183
+                                ('put', 'u32', (('$', 'f.counter_face2'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:184'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:184
+                                ('put', 'u64', (6103021453049119613, 6103021453049119613), '15.5.8 config-0-resolvedfeatures-extrude.srl:185'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:185
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:186'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:186
+                                ('class', 'moEndFace3IntSurfIdRep_c', 1, 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:187'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:187
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:188'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:188
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:189'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:189
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:190'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:190
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:191'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:191
+                                ('put', 'u32', (1, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:192'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:192
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:193'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:193
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:194'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:194
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:195'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:195
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:196'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:196
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:197'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:197
+                                ('put', 'u32', (4,), '15.5.8 config-0-resolvedfeatures-extrude.srl:198'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:198
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:199'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:199
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:200'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:200
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:201'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:201
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:202'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:202
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:203'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:203
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:204'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:204
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:205'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:205
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:206'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:206
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:207'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:207
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:208'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:208
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:209'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:209
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:210'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:210
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:211'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:211
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:212'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:212
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:213'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:213
+                                ('put', 'u32', (2,), '15.5.8 config-0-resolvedfeatures-extrude.srl:214'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:214
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:215'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:215
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:216'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:216
+                                ('class', 'moFromSktEnt3IntSurfIdRep_c', 1, 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:217'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:217
+                                ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:218'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:218
+                                ('class', 'moFR_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:219'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:219
+                                ('objref', 'ext_obj', '15.5.8 config-0-resolvedfeatures-extrude.srl:220'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:220
+                                ('put', 'u32', (('$', 'f.id'), ('$', 'f.created')), '15.5.8 config-0-resolvedfeatures-extrude.srl:221'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:221
+                                ('put', 'u32', (3,), '15.5.8 config-0-resolvedfeatures-extrude.srl:222'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:222
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:223'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:223
+                                ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:224'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:224
+                                ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:225'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:225
+                                ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:226'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:226
+                                ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:227'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:227
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:228'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:228
+                            ), '15.5.8 config-0-resolvedfeatures-extrude.srl:6'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:6
+                            ('class', 'moBBoxCenterData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:231'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:231
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:232'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:232
+                            ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.8 config-0-resolvedfeatures-extrude.srl:233'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:233
+                            ('rep', 8, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:234'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:234
+                            ('if', ('$', 'f.merge'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:236'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:236
+                            ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
+                            ), '15.5.8 config-0-resolvedfeatures-extrude.srl:235'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:235
+                            ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:238'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:238
+                            ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:239'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:239
+                            ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:240'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:240
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:241'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:241
+                            ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:242'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:242
+                            ('put', 'u32', (1, 65537), '15.5.8 config-0-resolvedfeatures-extrude.srl:243'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:243
+                            ('class', 'moPerBodyChooserData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:244'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:244
+                            ('hex', '02', '15.5.8 config-0-resolvedfeatures-extrude.srl:245'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:245
+                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:246'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:246
+                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:247'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:247
+                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:248'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:248
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:249'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:249
+                            ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:250'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:250
+                            ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:251'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:251
+                            ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:252'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:252
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:253'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:253
+                            ('objref', 'face_end1', '15.5.8 config-0-resolvedfeatures-extrude.srl:254'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:254
+                            ('objref', 'side1', '15.5.8 config-0-resolvedfeatures-extrude.srl:255'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:255
+                            ('objref', 'side2', '15.5.8 config-0-resolvedfeatures-extrude.srl:256'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:256
+                            ('objref', 'side3', '15.5.8 config-0-resolvedfeatures-extrude.srl:257'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:257
+                            ('objref', 'side4', '15.5.8 config-0-resolvedfeatures-extrude.srl:258'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:258
+                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:259'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:259
+                            ('put', 'u32', (17000, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:260'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:260
+                            ('class', 'moFaceRef_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:261'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:261
+                            ('put', 'u32', (1, 0, 6, 768), '15.5.8 config-0-resolvedfeatures-extrude.srl:262'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:262
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:263'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:263
+                            ('put', 'f32', (-253,), '15.5.8 config-0-resolvedfeatures-extrude.srl:264'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:264
+                            ('hex', '9425AD49B254', '15.5.8 config-0-resolvedfeatures-extrude.srl:265'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:265
+                            ('put', 'u64', (6103021453049119613,), '15.5.8 config-0-resolvedfeatures-extrude.srl:266'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:266
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:267'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:267
+                            ('objref', 'face_end2', '15.5.8 config-0-resolvedfeatures-extrude.srl:268'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:268
+                            ('objref', 'side5', '15.5.8 config-0-resolvedfeatures-extrude.srl:269'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:269
+                            ('objref', 'side6', '15.5.8 config-0-resolvedfeatures-extrude.srl:270'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:270
+                            ('objref', 'side7', '15.5.8 config-0-resolvedfeatures-extrude.srl:271'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:271
+                            ('objref', 'side8', '15.5.8 config-0-resolvedfeatures-extrude.srl:272'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:272
+                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:273'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:273
+                            ('put', 'u32', (17000,), '15.5.8 config-0-resolvedfeatures-extrude.srl:274'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:274
+                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:275'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:275
+                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:276'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:276
+                            ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:277'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:277
+                            ('class', 'moBBoxCenterData_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:278'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:278
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:279'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:279
+                            ('put', 'f64', (('$', 'f.centre.0'), ('$', 'f.centre.1'), ('$', 'f.centre.2'), ('$', 'f.diagonal')), '15.5.8 config-0-resolvedfeatures-extrude.srl:280'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:280
+                            ('rep', 8, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:281'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:281
+                            ('if', ('$', 'f.merge'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
+                                ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:283'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:283
+                            ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
+                            ), '15.5.8 config-0-resolvedfeatures-extrude.srl:282'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:282
+                            ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:285'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:285
+                            ('objref', ('$', 'f.name'), '15.5.8 config-0-resolvedfeatures-extrude.srl:286'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:286
+                            ('rep', 10, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:287'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:287
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:288'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:288
+                            ('class', 'moPMarkRecord_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:289'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:289
+                            ('put', 'u16', (('$', 'f.counter_marks'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:290'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:290
+                            ('rep', 64, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:291'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:291
+                            ('class', 'moEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:293'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:293
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:294'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:294
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:295'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:295
+                            ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:296'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:296
+                            ('class', 'moDisplayDistanceDim_c', 1, None, '15.5.8 config-0-macros.srl:206'),  # spec 15.5.8 config-0-macros.srl:206
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:207'),  # spec 15.5.8 config-0-macros.srl:207
+                            ('put', 'u32', (65535,), '15.5.8 config-0-macros.srl:208'),  # spec 15.5.8 config-0-macros.srl:208
+                            ('put', 'i32', (-253,), '15.5.8 config-0-macros.srl:209'),  # spec 15.5.8 config-0-macros.srl:209
+                            ('put', 'u32', (255,), '15.5.8 config-0-macros.srl:210'),  # spec 15.5.8 config-0-macros.srl:210
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:211'),  # spec 15.5.8 config-0-macros.srl:211
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:212'),  # spec 15.5.8 config-0-macros.srl:212
+                            ('rep', 14, 0, '15.5.8 config-0-macros.srl:213'),  # spec 15.5.8 config-0-macros.srl:213
+                            ('put', 'u32', (17000, 0, 524416), '15.5.8 config-0-macros.srl:214'),  # spec 15.5.8 config-0-macros.srl:214
+                            ('rep', 83, 0, '15.5.8 config-0-macros.srl:215'),  # spec 15.5.8 config-0-macros.srl:215
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:216'),  # spec 15.5.8 config-0-macros.srl:216
+                            ('put', 'u8', (0,), '15.5.8 config-0-macros.srl:217'),  # spec 15.5.8 config-0-macros.srl:217
+                            ('put', 'u32', (1, 200), '15.5.8 config-0-macros.srl:218'),  # spec 15.5.8 config-0-macros.srl:218
+                            ('rep', 19, 0, '15.5.8 config-0-macros.srl:219'),  # spec 15.5.8 config-0-macros.srl:219
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-macros.srl:220'),  # spec 15.5.8 config-0-macros.srl:220
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:221'),  # spec 15.5.8 config-0-macros.srl:221
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:222'),  # spec 15.5.8 config-0-macros.srl:222
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:223'),  # spec 15.5.8 config-0-macros.srl:223
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:224'),  # spec 15.5.8 config-0-macros.srl:224
+                            ('rep', 2, 0, '15.5.8 config-0-macros.srl:225'),  # spec 15.5.8 config-0-macros.srl:225
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:226'),  # spec 15.5.8 config-0-macros.srl:226
+                            ('rep', 12, 0, '15.5.8 config-0-macros.srl:227'),  # spec 15.5.8 config-0-macros.srl:227
+                            ('put', 'i32', (-1, -1), '15.5.8 config-0-macros.srl:228'),  # spec 15.5.8 config-0-macros.srl:228
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:229'),  # spec 15.5.8 config-0-macros.srl:229
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:230'),  # spec 15.5.8 config-0-macros.srl:230
+                            ('put', 'f32', (-1,), '15.5.8 config-0-macros.srl:231'),  # spec 15.5.8 config-0-macros.srl:231
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:232'),  # spec 15.5.8 config-0-macros.srl:232
+                            ('put', 'u32', (4,), '15.5.8 config-0-macros.srl:233'),  # spec 15.5.8 config-0-macros.srl:233
+                            ('rep', 96, 0, '15.5.8 config-0-macros.srl:234'),  # spec 15.5.8 config-0-macros.srl:234
+                            ('put', 'u32', (2, 0, 0), '15.5.8 config-0-macros.srl:235'),  # spec 15.5.8 config-0-macros.srl:235
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:236'),  # spec 15.5.8 config-0-macros.srl:236
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:237'),  # spec 15.5.8 config-0-macros.srl:237
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:238'),  # spec 15.5.8 config-0-macros.srl:238
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-macros.srl:239'),  # spec 15.5.8 config-0-macros.srl:239
+                            ('put', 'cstr', ('',), '15.5.8 config-0-macros.srl:240'),  # spec 15.5.8 config-0-macros.srl:240
+                            ('rep', 24, 0, '15.5.8 config-0-macros.srl:241'),  # spec 15.5.8 config-0-macros.srl:241
+                            ('put', 'u32', (18,), '15.5.8 config-0-macros.srl:242'),  # spec 15.5.8 config-0-macros.srl:242
+                            ('rep', 30, 0, '15.5.8 config-0-macros.srl:243'),  # spec 15.5.8 config-0-macros.srl:243
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:244'),  # spec 15.5.8 config-0-macros.srl:244
+                            ('rep', 16, 0, '15.5.8 config-0-macros.srl:245'),  # spec 15.5.8 config-0-macros.srl:245
+                            ('put', 'f64', (1e-06, 1e-06), '15.5.8 config-0-macros.srl:246'),  # spec 15.5.8 config-0-macros.srl:246
+                            ('rep', 18, 0, '15.5.8 config-0-macros.srl:247'),  # spec 15.5.8 config-0-macros.srl:247
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-macros.srl:248'),  # spec 15.5.8 config-0-macros.srl:248
+                            ('put', 'u32', (0, 1), '15.5.8 config-0-macros.srl:249'),  # spec 15.5.8 config-0-macros.srl:249
+                            ('class', 'moFeatureDimHandle_c', 1, None, '15.5.8 config-0-macros.srl:250'),  # spec 15.5.8 config-0-macros.srl:250
+                            ('rep', 42, 0, '15.5.8 config-0-macros.srl:251'),  # spec 15.5.8 config-0-macros.srl:251
+                            ('put', 'i32', (-1, -1, -1, -1), '15.5.8 config-0-macros.srl:252'),  # spec 15.5.8 config-0-macros.srl:252
+                            ('rep', 20, 0, '15.5.8 config-0-macros.srl:253'),  # spec 15.5.8 config-0-macros.srl:253
+                            ('put', 'u32', (17000,), '15.5.8 config-0-macros.srl:254'),  # spec 15.5.8 config-0-macros.srl:254
+                            ('rep', 15, 0, '15.5.8 config-0-macros.srl:255'),  # spec 15.5.8 config-0-macros.srl:255
+                            ('put', 'i32', (-1,), '15.5.8 config-0-macros.srl:256'),  # spec 15.5.8 config-0-macros.srl:256
+                            ('rep', 6, 0, '15.5.8 config-0-macros.srl:257'),  # spec 15.5.8 config-0-macros.srl:257
+                            ('class', 'ParallelPlaneDistanceDim_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:298'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:298
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:299'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:299
+                            ('class', 'moLengthParameter_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:300'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:300
+                            ('class', 'moNodeName_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:303'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:303
+                            ('put', 'cstr', ('D1',), '15.5.8 config-0-resolvedfeatures-extrude.srl:304'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:304
+                            ('put', 'f64', (2.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:305'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:305
+                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:306'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:306
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:307'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:307
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:308'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:308
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:309'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:309
+                            ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:310'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:310
+                            ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:311'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:311
+                            ('put', 'u32', (('=', '$f.sketch_id+1'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:312'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:312
+                            ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:313'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:313
+                            ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3')), '15.5.8 config-0-resolvedfeatures-extrude.srl:314'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:314
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:315'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:315
+                            ('put', 'f64', (('$', 'f.corners.2'), ('$', 'f.corners.3'), ('$', 'f.depth')), '15.5.8 config-0-resolvedfeatures-extrude.srl:316'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:316
+                            ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:317'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:317
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:318'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:318
+                            ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:319'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:319
+                            ('put', 'f64', (1.0, 1.0), '15.5.8 config-0-resolvedfeatures-extrude.srl:320'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:320
+                            ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:321'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:321
+                            ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:322'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:322
+                            ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:323'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:323
+                            ('put', 'f32', (1.875,), '15.5.8 config-0-resolvedfeatures-extrude.srl:324'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:324
+                            ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:325'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:325
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:326'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:326
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:327'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:327
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:328'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:328
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:329'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:329
+                            ('put', 'f64', (('=', '-$f.corners.2'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:330'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:330
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:331'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:331
+                            ('put', 'f64', (('=', '-$f.corners.3'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:332'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:332
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:333'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:333
+                            ('rep', 3, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:334'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:334
+                            ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:335'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:335
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:336'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:336
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:337'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:337
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:338'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:338
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:339'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:339
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:340'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:340
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:341'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:341
+                            ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:342'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:342
+                            ('put', 'f64', (0.5,), '15.5.8 config-0-resolvedfeatures-extrude.srl:343'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:343
+                            ('put', 'f64', (('$', 'f.cache_text'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:344'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:344
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:345'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:345
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:346'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:346
+                            ('rep', 56, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:347'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:347
+                            ('put', 'f64', (('=', '-$f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:348'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:348
+                            ('rep', 16, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:349'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:349
+                            ('put', 'f64', (('=', '-$f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:350'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:350
+                            ('rep', 42, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:351'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:351
+                            ('put', 'u32', (131077, 131075, 0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:352'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:352
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:353'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:353
+                            ('rep', 36, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:354'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:354
+                            ('put', 'u32', (131074,), '15.5.8 config-0-resolvedfeatures-extrude.srl:355'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:355
+                            ('hex', '27', '15.5.8 config-0-resolvedfeatures-extrude.srl:356'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:356
+                            ('put', 'u32', (8388612,), '15.5.8 config-0-resolvedfeatures-extrude.srl:357'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:357
+                            ('rep', 7, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:358'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:358
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:359'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:359
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:360'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:360
+                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:361'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:361
+                            ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:362'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:362
+                            ('put', 'u32', (8, 16, 1, 1), '15.5.8 config-0-resolvedfeatures-extrude.srl:363'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:363
+                            ('put', 'f64', (('$', 'f.depth'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:364'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:364
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:365'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:365
+                            ('class', 'moFavoriteHandle_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:366'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:366
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:367'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:367
+                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:368'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:368
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:369'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:369
+                            ('put', 'f64', (-1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:370'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:370
+                            ('put', 'u32', (65537,), '15.5.8 config-0-resolvedfeatures-extrude.srl:371'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:371
+                            ('hex', 'FD', '15.5.8 config-0-resolvedfeatures-extrude.srl:372'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:372
+                            ('put', 'u32', (14737985,), '15.5.8 config-0-resolvedfeatures-extrude.srl:373'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:373
+                            ('rep', 41, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:374'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:374
+                            ('put', 'u32', (114745, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:375'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:375
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:376'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:376
+                            ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:377'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:377
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:378'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:378
+                            ('rep', 24, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:379'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:379
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:380'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:380
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:381'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:381
+                            ('rep', 28, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:382'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:382
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:383'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:383
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:384'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:384
+                            ('put', 'f64', (1.0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:385'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:385
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:386'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:386
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:387'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:387
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:388'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:388
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:389'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:389
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:390'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:390
+                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:391'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:391
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:392'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:392
+                            ('rep', 6, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:393'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:393
+                            ('put', 'u32', (1002101,), '15.5.8 config-0-resolvedfeatures-extrude.srl:394'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:394
+                            ('rep', 18, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:395'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:395
+                            ('put', 'u32', (1, 1, 0, 0, 1), '15.5.8 config-0-resolvedfeatures-extrude.srl:396'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:396
+                            ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:397'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:397
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:398'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:398
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:399'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:399
+                            ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:400'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:400
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:401'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:401
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:402'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:402
+                            ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:403'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:403
+                            ('put', 'u32', (('$', 'f.counter_favorite'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:404'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:404
+                            ('rep', 32, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:405'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:405
+                            ('put', 'cstr', ('',), '15.5.8 config-0-resolvedfeatures-extrude.srl:406'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:406
+                            ('rep', 56, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:407'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:407
+                            ('hex', '01', '15.5.8 config-0-resolvedfeatures-extrude.srl:408'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:408
+                            ('rep', 2, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:409'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:409
+                            ('put', 'u32', (1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:410'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:410
+                            ('rep', 55, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:411'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:411
+                            ('put', 'u32', (('=', 'int($f.merge)'),), '15.5.8 config-0-resolvedfeatures-extrude.srl:412'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:412
+                            ('put', 'u32', (0, 0), '15.5.8 config-0-resolvedfeatures-extrude.srl:413'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:413
+                            ('if', ('$', 'f.first'), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
+                                ('class', 'moFromEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:415'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:415
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:416'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:416
+                                ('hex', '52', '15.5.8 config-0-resolvedfeatures-extrude.srl:417'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:417
+                                ('put', 'u32', (9808418,), '15.5.8 config-0-resolvedfeatures-extrude.srl:418'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:418
+                                ('put', 'u8', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:419'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:419
+                                ('put', 'f32', (137,), '15.5.8 config-0-resolvedfeatures-extrude.srl:420'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:420
+                                ('hex', 'FE4280', '15.5.8 config-0-resolvedfeatures-extrude.srl:421'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:421
+                                ('put', 'u32', (207138,), '15.5.8 config-0-resolvedfeatures-extrude.srl:422'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:422
+                                ('rep', 11, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:423'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:423
+                                ('put', 'i32', (-1,), '15.5.8 config-0-resolvedfeatures-extrude.srl:424'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:424
+                            ), (  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
+                                ('class', 'moFromEndSpec_c', 1, None, '15.5.8 config-0-resolvedfeatures-extrude.srl:426'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:426
+                                ('put', 'u32', (0,), '15.5.8 config-0-resolvedfeatures-extrude.srl:427'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:427
+                                ('hex', '401F6D48B1A833234C31969570FA', '15.5.8 config-0-resolvedfeatures-extrude.srl:428'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:428
+                                ('put', 'u32', (94813,), '15.5.8 config-0-resolvedfeatures-extrude.srl:429'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:429
+                                ('rep', 14, 0, '15.5.8 config-0-resolvedfeatures-extrude.srl:430'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:430
+                            ), '15.5.8 config-0-resolvedfeatures-extrude.srl:414'),  # spec 15.5.8 config-0-resolvedfeatures-extrude.srl:414
+                        ), '15.5.6 config-0-resolvedfeatures.srl:25'),  # spec 15.5.6 config-0-resolvedfeatures.srl:25
+                    ), '15.5.6 config-0-resolvedfeatures.srl:22'),  # spec 15.5.6 config-0-resolvedfeatures.srl:22
+                ), '15.5.6 config-0-resolvedfeatures.srl:15'),  # spec 15.5.6 config-0-resolvedfeatures.srl:15
+            ), '15.7.9 config-0-resolvedfeatures.srl:14'),  # spec 15.7.9 config-0-resolvedfeatures.srl:14
+        ), '15.7.9 config-0-resolvedfeatures.srl:14'),  # spec 15.7.9 config-0-resolvedfeatures.srl:14
         ('put', 'u32', (0,), '15.5.1 config-0-resolvedfeatures.srl:34'),  # spec 15.5.1 config-0-resolvedfeatures.srl:34
     ),  # spec 15.5 config-0-resolvedfeatures.srl
     'Contents/CusProps': (  # spec 15.2 cusprops.srl
@@ -6600,7 +7189,7 @@ LISTINGS = {
                 ('class', 'moCusPropStringElem_c', 1, None, '15.2.4 cusprops.srl:23'),  # spec 15.2.4 cusprops.srl:23
                 ('put', 'cstr', (('$', 'p.text'),), '15.2.4 cusprops.srl:24'),  # spec 15.2.4 cusprops.srl:24
                 ('put', 'u32', (('$', 'p_index'),), '15.2.4 cusprops.srl:25'),  # spec 15.2.4 cusprops.srl:25
-                ('put', 'u32', (9,), '15.2.4 cusprops.srl:26'),  # spec 15.2.4 cusprops.srl:26
+                ('put', 'u32', (('=', '9+32*int($p.imported)'),), '15.7.9 cusprops.srl:26'),  # spec 15.7.9 cusprops.srl:26
                 ('put', 'cstr', (('$', 'p.name'),), '15.2.4 cusprops.srl:27'),  # spec 15.2.4 cusprops.srl:27
                 ('put', 'u32', (('$', 'p.code'),), '15.2.4 cusprops.srl:28'),  # spec 15.2.4 cusprops.srl:28
                 ('put', 'cstr', (('$', 'p.text'),), '15.2.4 cusprops.srl:29'),  # spec 15.2.4 cusprops.srl:29
@@ -6638,7 +7227,9 @@ LISTINGS = {
         ('put', 'f64', (('$', 'def.view.zoom'),), '15.2.11.2 definition.srl:25'),  # spec 15.2.11.2 definition.srl:25
         ('put', 'u8', (0,), '15.2.11.2 definition.srl:26'),  # spec 15.2.11.2 definition.srl:26
         ('put', 'u16', (3, 1), '15.2.11.2 definition.srl:27'),  # spec 15.2.11.2 definition.srl:27
-        ('hex', '02FA8CA63F09140078', '15.2.11.2 definition.srl:30'),  # spec 15.2.11.2 definition.srl:30
+        ('hex', '02FA8CA63F', '15.7.9 definition.srl:30'),  # spec 15.7.9 definition.srl:30
+        ('put', 'u8', (('=', '9+128*int($model.imported)'),), '15.7.9 definition.srl:30'),  # spec 15.7.9 definition.srl:30
+        ('hex', '140078', '15.7.9 definition.srl:30'),  # spec 15.7.9 definition.srl:30
         ('archive', 'start', 1, '15.2.11.3 definition.srl:33'),  # spec 15.2.11.3 definition.srl:33
         ('class', 'moISO_c', 1, None, '15.2.11.3 definition.srl:34'),  # spec 15.2.11.3 definition.srl:34
         ('put', 'u32', (7,), '15.2.11.3 definition.srl:35'),  # spec 15.2.11.3 definition.srl:35
@@ -7024,7 +7615,7 @@ LISTINGS = {
         ('put', 'u16', (1,), '15.2.2.1 model-header.srl:12'),  # spec 15.2.2.1 model-header.srl:12
         ('put', 'cstr', ('',), '15.2.2.1 model-header.srl:13'),  # spec 15.2.2.1 model-header.srl:13
         ('class', 'suObList', 1, None, '15.2.2.2 model-header.srl:32'),  # spec 15.2.2.2 model-header.srl:32
-        ('put', 'u16', (('=', '24+len($features)'),), '15.2.2.2 model-header.srl:33'),  # spec 15.2.2.2 model-header.srl:33
+        ('put', 'u16', (('=', '24+len($features)+12*int($model.imported)'),), '15.7.9 model-header.srl:33'),  # spec 15.7.9 model-header.srl:33
         ('class', 'moLogs_c', 1, None, '15.2.2.2 model-header.srl:35'),  # spec 15.2.2.2 model-header.srl:35
         ('put', 'u16', (1,), '15.2.2.2 model-header.srl:36'),  # spec 15.2.2.2 model-header.srl:36
         ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
@@ -7266,7 +7857,118 @@ LISTINGS = {
         ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
         ('put', 'u32', (25,), '15.2.2.2 model-header.srl:159'),  # spec 15.2.2.2 model-header.srl:159
         ('put', 'cstr', ('Selection Sets',), '15.2.2.2 model-header.srl:160'),  # spec 15.2.2.2 model-header.srl:160
-        ('for', 'f', ('$', 'features'), False, (  # spec 15.2.2.2 model-header.srl:163
+        ('for', 'f', ('$', 'features'), False, (  # spec 15.7.9 model-header.srl:163
+            ('if', ('$', 'f.imported'), (  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-12'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Surface Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-11'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Solid Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-10'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Axes1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-9'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Axes1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-8'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Planes1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-7'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Planes1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-6'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Graphics Bodies1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-5'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Graphics Bodies1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-4'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Sketches1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-3'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Sketches1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-2'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Curves1',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moLogs_c', 1, None, '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'u16', (1,), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('class', 'moStamp_c', 1, None, '15.2.2.2 model-header.srl:19'),  # spec 15.2.2.2 model-header.srl:19
+                ('put', 'u16', (0,), '15.2.2.2 model-header.srl:20'),  # spec 15.2.2.2 model-header.srl:20
+                ('put', 'u32', (0,), '15.2.2.2 model-header.srl:21'),  # spec 15.2.2.2 model-header.srl:21
+                ('put', 'u32', (('$', 'f.created'),), '15.2.2.2 model-header.srl:22'),  # spec 15.2.2.2 model-header.srl:22
+                ('put', 'cstr', ('Created',), '15.2.2.2 model-header.srl:23'),  # spec 15.2.2.2 model-header.srl:23
+                ('put', 'u32', (('=', '$f.id-1'),), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+                ('put', 'cstr', ('Curves1___EndTag___',), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
+            ), (  # spec 15.7.9 model-header.srl:163
+            ), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
             ('class', 'moLogs_c', 1, None, '15.2.2.2 model-header.srl:164'),  # spec 15.2.2.2 model-header.srl:164
             ('if', ('$', 'f.log_modified'), (  # spec 15.2.2.2 model-header.srl:165
                 ('put', 'u16', (2,), '15.2.2.2 model-header.srl:166'),  # spec 15.2.2.2 model-header.srl:166
@@ -7290,10 +7992,30 @@ LISTINGS = {
             ), '15.2.2.2 model-header.srl:165'),  # spec 15.2.2.2 model-header.srl:165
             ('put', 'u32', (('$', 'f.id'),), '15.2.2.2 model-header.srl:173'),  # spec 15.2.2.2 model-header.srl:173
             ('put', 'cstr', (('$', 'f.name'),), '15.2.2.2 model-header.srl:174'),  # spec 15.2.2.2 model-header.srl:174
-        ), '15.2.2.2 model-header.srl:163'),  # spec 15.2.2.2 model-header.srl:163
+        ), '15.7.9 model-header.srl:163'),  # spec 15.7.9 model-header.srl:163
         ('put', 'u32', (('$', 'tpl.unix2'),), '15.2.2.2 model-header.srl:176'),  # spec 15.2.2.2 model-header.srl:176
         ('put', 'u32', (('$', 'hdr.next_id'),), '15.2.2.2 model-header.srl:177'),  # spec 15.2.2.2 model-header.srl:177
-        ('put', 'u16', (0,), '15.2.2.2 model-header.srl:178'),  # spec 15.2.2.2 model-header.srl:178
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 model-header.srl:178
+            ('class', 'moExtObjectList_c', 1, None, '15.7.5 imported/external-references.srl:4'),  # spec 15.7.5 imported/external-references.srl:4
+            ('put', 'u16', (1,), '15.7.5 imported/external-references.srl:5'),  # spec 15.7.5 imported/external-references.srl:5
+            ('class', 'moExtObject_c', 1, None, '15.7.5 imported/external-references.srl:6'),  # spec 15.7.5 imported/external-references.srl:6
+            ('class', 'moCStringHandle_c', 1, None, '15.7.5 imported/external-references.srl:7'),  # spec 15.7.5 imported/external-references.srl:7
+            ('put', 'cstr', (('$', 'import.path'),), '15.7.5 imported/external-references.srl:8'),  # spec 15.7.5 imported/external-references.srl:8
+            ('class', 'moCStringHandle_c', 1, None, '15.7.5 imported/external-references.srl:9'),  # spec 15.7.5 imported/external-references.srl:9
+            ('put', 'cstr', (('$', 'import.stem'),), '15.7.5 imported/external-references.srl:10'),  # spec 15.7.5 imported/external-references.srl:10
+            ('hex', '050000', '15.7.5 imported/external-references.srl:11'),  # spec 15.7.5 imported/external-references.srl:11
+            ('put', 'u32', (0,), '15.7.5 imported/external-references.srl:12'),  # spec 15.7.5 imported/external-references.srl:12
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:13'),  # spec 15.7.5 imported/external-references.srl:13
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:14'),  # spec 15.7.5 imported/external-references.srl:14
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:15'),  # spec 15.7.5 imported/external-references.srl:15
+            ('put', 'u16', (0,), '15.7.5 imported/external-references.srl:16'),  # spec 15.7.5 imported/external-references.srl:16
+            ('put', 'u32', (0, 0, 1, 0), '15.7.5 imported/external-references.srl:17'),  # spec 15.7.5 imported/external-references.srl:17
+            ('put', 'cstr', ('',), '15.7.5 imported/external-references.srl:18'),  # spec 15.7.5 imported/external-references.srl:18
+            ('put', 'i32', (-1,), '15.7.5 imported/external-references.srl:19'),  # spec 15.7.5 imported/external-references.srl:19
+            ('rep', 12, 0, '15.7.5 imported/external-references.srl:20'),  # spec 15.7.5 imported/external-references.srl:20
+        ), (  # spec 15.7.9 model-header.srl:178
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:178'),  # spec 15.7.9 model-header.srl:178
+        ), '15.7.9 model-header.srl:178'),  # spec 15.7.9 model-header.srl:178
         ('put', 'u32', (('$', 'doc.stamp'),), '15.2.2.2 model-header.srl:179'),  # spec 15.2.2.2 model-header.srl:179
         ('class', 'moExtObject_c', 1, None, '15.2.2.5 model-header.srl:182'),  # spec 15.2.2.5 model-header.srl:182
         ('class', 'moCStringHandle_c', 1, None, '15.2.2.5 model-header.srl:183'),  # spec 15.2.2.5 model-header.srl:183
@@ -7321,12 +8043,20 @@ LISTINGS = {
         ('rep', 18, 0, '15.2.2.5 model-header.srl:205'),  # spec 15.2.2.5 model-header.srl:205
         ('put', 'u32', (2,), '15.2.2.5 model-header.srl:206'),  # spec 15.2.2.5 model-header.srl:206
         ('if', ('=', 'len($features)>0'), (  # spec 15.2.2.5 model-header.srl:207
-            ('put', 'u32', (('$', 'doc.unix'),), '15.2.2.5 model-header.srl:208'),  # spec 15.2.2.5 model-header.srl:208
+            ('if', ('=', 'int($model.imported)>int($model.built)'), (  # spec 15.7.9 model-header.srl:208
+                ('put', 'u32', (('$', 'doc.created'),), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
+            ), (  # spec 15.7.9 model-header.srl:208
+                ('put', 'u32', (('$', 'doc.unix'),), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
+            ), '15.7.9 model-header.srl:208'),  # spec 15.7.9 model-header.srl:208
         ), (  # spec 15.2.2.5 model-header.srl:207
             ('put', 'u32', (('$', 'tpl.unix'),), '15.2.2.5 model-header.srl:210'),  # spec 15.2.2.5 model-header.srl:210
         ), '15.2.2.5 model-header.srl:207'),  # spec 15.2.2.5 model-header.srl:207
-        ('class', 'suObList', 1, None, '15.2.2.5 model-header.srl:212'),  # spec 15.2.2.5 model-header.srl:212
-        ('put', 'u16', (0,), '15.2.2.5 model-header.srl:213'),  # spec 15.2.2.5 model-header.srl:213
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 model-header.srl:212
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
+        ), (  # spec 15.7.9 model-header.srl:212
+            ('class', 'suObList', 1, None, '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
+            ('put', 'u16', (0,), '15.7.9 model-header.srl:213'),  # spec 15.7.9 model-header.srl:213
+        ), '15.7.9 model-header.srl:212'),  # spec 15.7.9 model-header.srl:212
         ('put', 'u32', (0, 0), '15.2.2.5 model-header.srl:214'),  # spec 15.2.2.5 model-header.srl:214
         ('if', ('$', 'model.solid'), (  # spec 15.2.2.6 model-header.srl:218
             ('put', 'u32', (1,), '15.2.2.6 model-header.srl:219'),  # spec 15.2.2.6 model-header.srl:219
@@ -7740,43 +8470,98 @@ LISTINGS = {
         ), '15.1.4 core.srl:4'),  # spec 15.1.4 core.srl:4
     ),  # spec 15.1 core.srl
     'docProps/custom.xml': (  # spec 15.1 custom.srl
-        ('text', 'utf8', 'crlf', False, False, (  # spec 15.1.4 custom.srl:10
-            ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',),  # spec 15.1.4 custom.srl:10
-            ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><propertySection xmlns="" name="DocumentSummaryInformation" fmtid="{D5CDD502-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><property name="" pid="22" TypeID="0"><vt:bool>No</vt:bool></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement></propertySection><propertySection xmlns="" name="UserDefinedProperties" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement>',),  # spec 15.1.4 custom.srl:10
-        ), '15.1.4 custom.srl:10'),  # spec 15.1.4 custom.srl:10
-        ('for', 'p', ('$', 'props_by_name'), False, (  # spec 15.1.4 custom.srl:14
-            ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:15
-                ('<propertyNameDictionaryElement name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '"></propertyNameDictionaryElement>'),  # spec 15.1.4 custom.srl:15
-            ), '15.1.4 custom.srl:15'),  # spec 15.1.4 custom.srl:15
-        ), '15.1.4 custom.srl:14'),  # spec 15.1.4 custom.srl:14
-        ('for', 'p', ('$', 'props'), False, (  # spec 15.1.4 custom.srl:19
-            ('if', ('=', '$p.code==0'), (  # spec 15.1.4 custom.srl:20
-                ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:21
-                    ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" IsEquation="False" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:21
-                ), '15.1.4 custom.srl:21'),  # spec 15.1.4 custom.srl:21
-            ), (  # spec 15.1.4 custom.srl:20
-                ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:25
-                    ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:25
-                ), '15.1.4 custom.srl:25'),  # spec 15.1.4 custom.srl:25
-            ), '15.1.4 custom.srl:20'),  # spec 15.1.4 custom.srl:20
-            ('put', 'utf8', (('$', 'p.xml_value'),), '15.1.4 custom.srl:29'),  # spec 15.1.4 custom.srl:29
-            ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:30
-                ('</vt:', ('$', 'p.vt'), '><FPVals><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:30
-            ), '15.1.4 custom.srl:30'),  # spec 15.1.4 custom.srl:30
-            ('put', 'utf8', (('$', 'p.xml_text'),), '15.1.4 custom.srl:33'),  # spec 15.1.4 custom.srl:33
-            ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:34
-                ('</vt:', ('$', 'p.vt'), '></FPVals></property>'),  # spec 15.1.4 custom.srl:34
-            ), '15.1.4 custom.srl:34'),  # spec 15.1.4 custom.srl:34
-        ), '15.1.4 custom.srl:19'),  # spec 15.1.4 custom.srl:19
-        ('text', 'utf8', 'crlf', True, False, (  # spec 15.1.4 custom.srl:38
-            ('</propertySection></Properties>',),  # spec 15.1.4 custom.srl:38
-        ), '15.1.4 custom.srl:38'),  # spec 15.1.4 custom.srl:38
+        ('if', ('=', 'len($props)>4'), (  # spec 15.7.9 custom.srl:10
+            ('text', 'utf8', 'crlf', False, False, (  # spec 15.7.6 imported/custom.srl:5
+                ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',),  # spec 15.7.6 imported/custom.srl:5
+                ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><propertySection xmlns="" name="DocumentSummaryInformation" fmtid="{D5CDD502-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><property name="" pid="22" TypeID="0"><vt:bool>No</vt:bool></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement></propertySection><propertySection xmlns="" name="UserDefinedProperties" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property>',),  # spec 15.7.6 imported/custom.srl:5
+            ), '15.7.6 imported/custom.srl:5'),  # spec 15.7.6 imported/custom.srl:5
+            ('for', 'p', ('$', 'props'), False, (  # spec 15.7.6 imported/custom.srl:9
+                ('if', ('=', '$p.code==0'), (  # spec 15.7.6 imported/custom.srl:10
+                    ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:11
+                        ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" IsEquation="False" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.7.6 imported/custom.srl:11
+                    ), '15.7.6 imported/custom.srl:11'),  # spec 15.7.6 imported/custom.srl:11
+                ), (  # spec 15.7.6 imported/custom.srl:10
+                    ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:15
+                        ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.7.6 imported/custom.srl:15
+                    ), '15.7.6 imported/custom.srl:15'),  # spec 15.7.6 imported/custom.srl:15
+                ), '15.7.6 imported/custom.srl:10'),  # spec 15.7.6 imported/custom.srl:10
+                ('put', 'utf8', (('$', 'p.xml_value'),), '15.7.6 imported/custom.srl:19'),  # spec 15.7.6 imported/custom.srl:19
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:20
+                    ('</vt:', ('$', 'p.vt'), '><FPVals><vt:', ('$', 'p.vt'), '>'),  # spec 15.7.6 imported/custom.srl:20
+                ), '15.7.6 imported/custom.srl:20'),  # spec 15.7.6 imported/custom.srl:20
+                ('put', 'utf8', (('$', 'p.xml_text'),), '15.7.6 imported/custom.srl:23'),  # spec 15.7.6 imported/custom.srl:23
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:24
+                    ('</vt:', ('$', 'p.vt'), '></FPVals></property>'),  # spec 15.7.6 imported/custom.srl:24
+                ), '15.7.6 imported/custom.srl:24'),  # spec 15.7.6 imported/custom.srl:24
+            ), '15.7.6 imported/custom.srl:9'),  # spec 15.7.6 imported/custom.srl:9
+            ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:28
+                ('<propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement>',),  # spec 15.7.6 imported/custom.srl:28
+            ), '15.7.6 imported/custom.srl:28'),  # spec 15.7.6 imported/custom.srl:28
+            ('for', 'p', ('$', 'props_by_name'), False, (  # spec 15.7.6 imported/custom.srl:31
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.7.6 imported/custom.srl:32
+                    ('<propertyNameDictionaryElement name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '"></propertyNameDictionaryElement>'),  # spec 15.7.6 imported/custom.srl:32
+                ), '15.7.6 imported/custom.srl:32'),  # spec 15.7.6 imported/custom.srl:32
+            ), '15.7.6 imported/custom.srl:31'),  # spec 15.7.6 imported/custom.srl:31
+            ('text', 'utf8', 'crlf', True, False, (  # spec 15.7.6 imported/custom.srl:36
+                ('</propertySection></Properties>',),  # spec 15.7.6 imported/custom.srl:36
+            ), '15.7.6 imported/custom.srl:36'),  # spec 15.7.6 imported/custom.srl:36
+        ), (  # spec 15.7.9 custom.srl:10
+            ('text', 'utf8', 'crlf', False, False, (  # spec 15.7.9 custom.srl:10
+                ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',),  # spec 15.7.9 custom.srl:10
+                ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><propertySection xmlns="" name="DocumentSummaryInformation" fmtid="{D5CDD502-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><property name="" pid="22" TypeID="0"><vt:bool>No</vt:bool></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement></propertySection><propertySection xmlns="" name="UserDefinedProperties" fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"><property name="" pid="1" TypeID="0"><vt:i2>65001</vt:i2></property><propertyNameDictionaryElement name="" pid="0"></propertyNameDictionaryElement>',),  # spec 15.7.9 custom.srl:10
+            ), '15.7.9 custom.srl:10'),  # spec 15.7.9 custom.srl:10
+            ('for', 'p', ('$', 'props_by_name'), False, (  # spec 15.1.4 custom.srl:14
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:15
+                    ('<propertyNameDictionaryElement name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '"></propertyNameDictionaryElement>'),  # spec 15.1.4 custom.srl:15
+                ), '15.1.4 custom.srl:15'),  # spec 15.1.4 custom.srl:15
+            ), '15.1.4 custom.srl:14'),  # spec 15.1.4 custom.srl:14
+            ('for', 'p', ('$', 'props'), False, (  # spec 15.1.4 custom.srl:19
+                ('if', ('=', '$p.code==0'), (  # spec 15.1.4 custom.srl:20
+                    ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:21
+                        ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" IsEquation="False" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:21
+                    ), '15.1.4 custom.srl:21'),  # spec 15.1.4 custom.srl:21
+                ), (  # spec 15.1.4 custom.srl:20
+                    ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:25
+                        ('<property name="', ('$', 'p.name'), '" pid="', ('$', 'p.pid'), '" TypeID="', ('$', 'p.type_id'), '"><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:25
+                    ), '15.1.4 custom.srl:25'),  # spec 15.1.4 custom.srl:25
+                ), '15.1.4 custom.srl:20'),  # spec 15.1.4 custom.srl:20
+                ('put', 'utf8', (('$', 'p.xml_value'),), '15.1.4 custom.srl:29'),  # spec 15.1.4 custom.srl:29
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:30
+                    ('</vt:', ('$', 'p.vt'), '><FPVals><vt:', ('$', 'p.vt'), '>'),  # spec 15.1.4 custom.srl:30
+                ), '15.1.4 custom.srl:30'),  # spec 15.1.4 custom.srl:30
+                ('put', 'utf8', (('$', 'p.xml_text'),), '15.1.4 custom.srl:33'),  # spec 15.1.4 custom.srl:33
+                ('text', 'utf8', 'lf', False, False, (  # spec 15.1.4 custom.srl:34
+                    ('</vt:', ('$', 'p.vt'), '></FPVals></property>'),  # spec 15.1.4 custom.srl:34
+                ), '15.1.4 custom.srl:34'),  # spec 15.1.4 custom.srl:34
+            ), '15.1.4 custom.srl:19'),  # spec 15.1.4 custom.srl:19
+            ('text', 'utf8', 'crlf', True, False, (  # spec 15.1.4 custom.srl:38
+                ('</propertySection></Properties>',),  # spec 15.1.4 custom.srl:38
+            ), '15.1.4 custom.srl:38'),  # spec 15.1.4 custom.srl:38
+        ), '15.7.9 custom.srl:10'),  # spec 15.7.9 custom.srl:10
     ),  # spec 15.1 custom.srl
     'swXmlContents/Features': (  # spec 15.1 features-xml.srl
-        ('text', 'utf8', 'crlf', True, False, (  # spec 15.1.5 features-xml.srl:5
-            ('<?xml version="1.0" encoding="UTF-8"?>',),  # spec 15.1.5 features-xml.srl:5
-            ('<swSolidWorks xmlns="http://www.solidworks.com/sw2003/schema" swObjCount="3" swVersion="17000"><swHeader swObjCount="1"><swFile id="3" swDocType="PART" swCreationTime="', ('$', 'doc.created'), '" swPath="', ('$', 'meta.file_stem'), '.sldprt"/></swHeader><swModelList swObjCount="1"><swModel id="2" swName="', ('$', 'meta.file_stem'), '" swConfigurationName="Default" swConfigurationId="0" swLastModifiedStamp="', ('$', 'doc.stamp'), '" swConfigurationFlags="-2143288960" swFileRef="3"/></swModelList><swConfigurationList swObjCount="1"><swConfiguration id="1" swName="Default" swID="0" swReference="', ('$', 'doc.name'), '" swMostRecentConfiguration="YES" swConfigurationNeedsUpdate="NO" swDefeatureConfiguration="NO" swModelRef="2"/></swConfigurationList><swExtFeatureList swObjCount="0"/></swSolidWorks>'),  # spec 15.1.5 features-xml.srl:5
-        ), '15.1.5 features-xml.srl:5'),  # spec 15.1.5 features-xml.srl:5
+        ('if', ('$', 'model.imported'), (  # spec 15.7.9 features-xml.srl:5
+            ('text', 'utf8', 'crlf', False, False, (  # spec 15.7.5 imported/features-xml.srl:5
+                ('<?xml version="1.0" encoding="UTF-8"?>',),  # spec 15.7.5 imported/features-xml.srl:5
+                ('<swSolidWorks xmlns="http://www.solidworks.com/sw2003/schema" swObjCount="6" swVersion="17000"><swHeader swObjCount="2"><swFile id="3" swDocType="PART" swCreationTime="', ('$', 'doc.created'), '" swPath="', ('$', 'meta.file_stem'), '.sldprt"/><swFile id="5" swDocType="PART" swCreationTime="', ('$', 'doc.unix'), '" swPath="', ('$', 'import.path'), '"/></swHeader><swModelList swObjCount="1"><swModel id="2" swName="', ('$', 'meta.file_stem'), '" swConfigurationName="Default" swConfigurationId="0" swLastModifiedStamp="', ('$', 'doc.stamp'), '" swConfigurationFlags="-2143288960" swFileRef="3"/><swModel id="6" swName="', ('$', 'import.path'), '" swConfigurationName="" swConfigurationId="-1" swFileRef="5"/></swModelList><swConfigurationList swObjCount="1"><swConfiguration id="1" swName="Default" swID="0" swReference="', ('$', 'doc.name'), '" swMostRecentConfiguration="YES" swConfigurationNeedsUpdate="NO" swDefeatureConfiguration="NO" swModelRef="2"/></swConfigurationList><swExtFeatureList swObjCount="1">'),  # spec 15.7.5 imported/features-xml.srl:5
+            ), '15.7.5 imported/features-xml.srl:5'),  # spec 15.7.5 imported/features-xml.srl:5
+            ('for', 'f', ('$', 'features'), False, (  # spec 15.7.5 imported/features-xml.srl:9
+                ('if', ('$', 'f.imported'), (  # spec 15.7.5 imported/features-xml.srl:10
+                    ('text', 'utf8', 'lf', False, False, (  # spec 15.7.5 imported/features-xml.srl:11
+                        ('<swExtFeature id="4" swName="', ('$', 'f.name'), '" swFeatureType="MBimport" swConfigurationName="Default" swSuppressed="0" swModelRef="6" swID="', ('$', 'f.id'), '"/>'),  # spec 15.7.5 imported/features-xml.srl:11
+                    ), '15.7.5 imported/features-xml.srl:11'),  # spec 15.7.5 imported/features-xml.srl:11
+                ), (  # spec 15.7.5 imported/features-xml.srl:10
+                ), '15.7.5 imported/features-xml.srl:10'),  # spec 15.7.5 imported/features-xml.srl:10
+            ), '15.7.5 imported/features-xml.srl:9'),  # spec 15.7.5 imported/features-xml.srl:9
+            ('text', 'utf8', 'crlf', True, False, (  # spec 15.7.5 imported/features-xml.srl:16
+                ('</swExtFeatureList></swSolidWorks>',),  # spec 15.7.5 imported/features-xml.srl:16
+            ), '15.7.5 imported/features-xml.srl:16'),  # spec 15.7.5 imported/features-xml.srl:16
+        ), (  # spec 15.7.9 features-xml.srl:5
+            ('text', 'utf8', 'crlf', True, False, (  # spec 15.7.9 features-xml.srl:5
+                ('<?xml version="1.0" encoding="UTF-8"?>',),  # spec 15.7.9 features-xml.srl:5
+                ('<swSolidWorks xmlns="http://www.solidworks.com/sw2003/schema" swObjCount="3" swVersion="17000"><swHeader swObjCount="1"><swFile id="3" swDocType="PART" swCreationTime="', ('$', 'doc.created'), '" swPath="', ('$', 'meta.file_stem'), '.sldprt"/></swHeader><swModelList swObjCount="1"><swModel id="2" swName="', ('$', 'meta.file_stem'), '" swConfigurationName="Default" swConfigurationId="0" swLastModifiedStamp="', ('$', 'doc.stamp'), '" swConfigurationFlags="-2143288960" swFileRef="3"/></swModelList><swConfigurationList swObjCount="1"><swConfiguration id="1" swName="Default" swID="0" swReference="', ('$', 'doc.name'), '" swMostRecentConfiguration="YES" swConfigurationNeedsUpdate="NO" swDefeatureConfiguration="NO" swModelRef="2"/></swConfigurationList><swExtFeatureList swObjCount="0"/></swSolidWorks>'),  # spec 15.7.9 features-xml.srl:5
+            ), '15.7.9 features-xml.srl:5'),  # spec 15.7.9 features-xml.srl:5
+        ), '15.7.9 features-xml.srl:5'),  # spec 15.7.9 features-xml.srl:5
     ),  # spec 15.1 features-xml.srl
     'swXmlContents/KeyWords': (  # spec 15.1 keywords.srl
         ('hex', '86', '15.1.5 keywords.srl:7'),  # spec 15.1.5 keywords.srl:7
@@ -7827,4 +8612,25 @@ LISTINGS = {
             ('</Keywords>',),  # spec 15.1.5 keywords.srl:55
         ), '15.1.5 keywords.srl:55'),  # spec 15.1.5 keywords.srl:55
     ),  # spec 15.1 keywords.srl
+    'Config-0-FeatureBodies/LocalBodies': (  # spec 15.7.3 imported/localbodies.srl
+        ('put', 'u32', (1,), '15.7.3 imported/localbodies.srl:5'),  # spec 15.7.3 imported/localbodies.srl:5
+        ('for', 'f', ('$', 'features'), False, (  # spec 15.7.3 imported/localbodies.srl:6
+            ('if', ('$', 'f.imported'), (  # spec 15.7.3 imported/localbodies.srl:7
+                ('put', 'cstr', (('$', 'f.name'),), '15.7.3 imported/localbodies.srl:8'),  # spec 15.7.3 imported/localbodies.srl:8
+                ('put', 'u32', (0,), '15.7.3 imported/localbodies.srl:9'),  # spec 15.7.3 imported/localbodies.srl:9
+                ('put', 'u32', (1,), '15.7.3 imported/localbodies.srl:10'),  # spec 15.7.3 imported/localbodies.srl:10
+                ('put', 'u32', (('=', 'int($f.used_up)'),), '15.7.3 imported/localbodies.srl:11'),  # spec 15.7.3 imported/localbodies.srl:11
+                ('put', 'u8', (0,), '15.7.3 imported/localbodies.srl:12'),  # spec 15.7.3 imported/localbodies.srl:12
+                ('sized', 'u32', 'body_size', (  # spec 15.7.3 imported/localbodies.srl:13
+                    ('put', 'u8', (0,), '15.7.3 imported/localbodies.srl:14'),  # spec 15.7.3 imported/localbodies.srl:14
+                    ('sized', 'u32', 'block_size', (  # spec 15.7.3 imported/localbodies.srl:15
+                        ('zlb', 1, (  # spec 15.7.3 imported/localbodies.srl:16
+                            ('put', 'bytes', (('$', 'f.transmit'),), '15.7.3 imported/localbodies.srl:17'),  # spec 15.7.3 imported/localbodies.srl:17
+                        ), '15.7.3 imported/localbodies.srl:16'),  # spec 15.7.3 imported/localbodies.srl:16
+                    ), '15.7.3 imported/localbodies.srl:15'),  # spec 15.7.3 imported/localbodies.srl:15
+                ), '15.7.3 imported/localbodies.srl:13'),  # spec 15.7.3 imported/localbodies.srl:13
+            ), (  # spec 15.7.3 imported/localbodies.srl:7
+            ), '15.7.3 imported/localbodies.srl:7'),  # spec 15.7.3 imported/localbodies.srl:7
+        ), '15.7.3 imported/localbodies.srl:6'),  # spec 15.7.3 imported/localbodies.srl:6
+    ),  # spec 15.7.3 imported/localbodies.srl
 }
