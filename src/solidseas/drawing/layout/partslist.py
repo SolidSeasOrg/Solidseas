@@ -9,7 +9,10 @@ title block, with DWG NO. after the part number, so the reader goes from an item
 to its own drawing: ITEM, PART NO., DWG NO., DESCRIPTION and QTY., lettered at the
 notes' height, in capitals when the Settings letter notes so. ITEM and QTY. are as
 wide as their headings; the others share the rest by what they hold, and a text
-too long for its cell is cut with an ellipsis.
+too long for its cell is cut with an ellipsis. DWG NO. is left out when it would
+only repeat each line's part number (:func:`default_columns`): parts whose file name
+is their part number and that have no drawing number property of their own, as most
+do, would otherwise have the list twice as wide for nothing.
 
 **A long parts list** (:func:`shape`) grows leftward past the title block's width
 when its texts need the room, to :data:`MAX_GROW` times that width, and, when it
@@ -60,6 +63,26 @@ CLEAR = 1.5  # millimetres a leader runs clear of its view before the balloon
 PARTS_SHARE = 0.6  # the most of the field's height above the title block one column takes
 MAX_GROW = 1.6  # the widest a parts list grows, as a share of the title block's width
 MOST_ACROSS = 0.75  # the most of the border's width the columns together take
+
+
+DRAWING = COLUMNS.index("DWG NO.")
+PART_NUMBER = COLUMNS.index("PART NO.")
+
+
+def default_columns(rows) -> tuple[tuple[str, ...], None, tuple[tuple[str, ...], ...]]:
+    """The default parts list's headings, narrow columns (None: ITEM and QTY.) and
+    ``rows`` (:func:`cells`): :data:`COLUMNS`, without DWG NO. when no line's drawing
+    number says more than its part number (the same, case ignored, or empty)."""
+    rows = tuple(rows)
+
+    def says_more(row) -> bool:
+        number = row[DRAWING].strip()
+        return bool(number) and number.casefold() != row[PART_NUMBER].strip().casefold()
+
+    if not rows or any(says_more(r) for r in rows):
+        return COLUMNS, None, rows
+    keep = [k for k in range(len(COLUMNS)) if k != DRAWING]
+    return tuple(COLUMNS[k] for k in keep), None, tuple(tuple(r[k] for k in keep) for r in rows)
 
 
 def row_height(h: float) -> float:
@@ -485,6 +508,7 @@ def paint_balloon(
 
 __all__ = [
     "COLUMNS",
+    "default_columns",
     "Shape",
     "cells",
     "continued",

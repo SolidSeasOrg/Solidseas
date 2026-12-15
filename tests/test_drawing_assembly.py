@@ -250,9 +250,12 @@ def test_an_assembly_drawing_has_views_a_parts_list_and_balloons():
     iso = next(s.id for s in plan.views if s.kind == "isometric")
     assert {b.view for b in plan.balloons} == {iso}
     (parts,) = annotations(d, D.PartsList)
-    assert parts.columns == ("ITEM", "PART NO.", "DWG NO.", "DESCRIPTION", "QTY.")
-    assert parts.rows[0] == ("1", "O02_BOXA", "O02_BOXA", "", "2") and parts.rows[1][3] == "ORACLE TEST BOX"
-    assert parts.rows[6][:3] == ("7", "PART12^O16_ASM_FEATURES", "")  # a virtual part: no drawing of its own
+    # every drawing number would repeat its part number (or be empty, for the virtual
+    # part, which has no drawing of its own), so DWG NO. is left out
+    assert [line.drawing for line in plan.bom][:1] == ["o02_boxA"] and plan.bom[6].drawing == ""
+    assert parts.columns == ("ITEM", "PART NO.", "DESCRIPTION", "QTY.")
+    assert parts.rows[0] == ("1", "O02_BOXA", "", "2") and parts.rows[1][2] == "ORACLE TEST BOX"
+    assert parts.rows[6][:2] == ("7", "PART12^O16_ASM_FEATURES")
     assert [r[0] for r in parts.rows] == ["1", "2", "3", "4", "5", "6", "7"]
     f = frame(d.sheet.name, d.settings, parts_height=parts.height)
     # it stands on the title block, its right edge the title block's, grown leftward to
@@ -264,12 +267,24 @@ def test_an_assembly_drawing_has_views_a_parts_list_and_balloons():
 
     need = PL.natural_width(parts.rows, text_height(run.plan.done.planned.detail.ctx.unit), parts.columns)
     assert parts.width == pytest.approx(min(max(f.title.width, need), f.title.width * PL.MAX_GROW))
-    assert parts.width > f.title.width
     assert [b.item for b in annotations(d, D.Balloon)] == ["1", "3", "4", "5", "6", "7"]
     assert [c for c in d.checks if c.level != "information"] == [
         c for c in d.checks if c.code in ("ASM.balloons", "R10.text") and c.level != "information"
     ]
     assert any(c.code == "ASM.balloons" and c.item == "balloon-2" for c in d.checks)
+
+
+def test_dwg_no_is_left_out_only_when_it_repeats_the_part_numbers():
+    from solidseas.drawing.layout import partslist as PL
+
+    same = (("1", "BRACKET", "bracket", "", "2"), ("2", "PLATE", "", "", "1"))
+    heads, narrow, rows = PL.default_columns(same)
+    assert heads == ("ITEM", "PART NO.", "DESCRIPTION", "QTY.") and narrow is None
+    assert rows == (("1", "BRACKET", "", "2"), ("2", "PLATE", "", "1"))
+    # one line with a drawing number of its own keeps the column for every line
+    own = (*same, ("3", "SHAFT", "D-1042", "", "1"))
+    assert PL.default_columns(own) == (PL.COLUMNS, None, own)
+    assert PL.default_columns(()) == (PL.COLUMNS, None, ())
 
 
 def test_the_overall_size_is_three_reference_dimensions():
@@ -343,9 +358,9 @@ def test_an_assembly_drawing_is_saved_and_written():
     write_pdf(d, pdf)
     write_dxf(d, dxf)
     text = dxf.getvalue().decode("ascii", "replace")
-    assert "DWG NO." in text and "O09_IMPORT_STEP" in text
+    assert "PART NO." in text and "O09_IMPORT_STEP" in text
     words = [r.text for r in PdfDocument(pdf.getvalue()).text_runs()]
-    assert "DWG NO." in words and "O09_IMPORT_STEP" in words and "7" in words
+    assert "PART NO." in words and "O09_IMPORT_STEP" in words and "7" in words
 
 
 def test_a_parts_list_set_in_the_bom_editor_is_drawn_and_kept():
@@ -725,7 +740,6 @@ def _lists(sheet):
 
 
 def test_a_parts_list_too_long_for_its_sheet_goes_on_to_more_sheets():
-    from solidseas.drawing.layout import partslist as PL
 
     d = long_list().drawing
     sheets = D.sheets_of(d.sheet)
@@ -735,7 +749,8 @@ def test_a_parts_list_too_long_for_its_sheet_goes_on_to_more_sheets():
     # every line of the list once, in order, across the sheets; each column with its headings
     rows = [r for s in sheets for pl in _lists(s) for r in pl.rows]
     assert [r[0] for r in rows] == [str(n) for n in range(1, 71)]
-    assert all(pl.columns == PL.COLUMNS for s in sheets for pl in _lists(s))
+    # each plate's drawing number would repeat its part number: no DWG NO. column
+    assert all(pl.columns == ("ITEM", "PART NO.", "DESCRIPTION", "QTY.") for s in sheets for pl in _lists(s))
     assert 0 < sum(len(pl.rows) for pl in _lists(sheets[0])) < 70
     # the sheets after the first: the list, the title block, the border and the stamps; no views
     for s in sheets[1:]:
@@ -889,7 +904,7 @@ def test_a_drawing_of_several_sheets_writes_a_page_each():
     numbered = [e for e in texts if e.text.endswith(" OF 3")]
     assert [e.text for e in numbered] == ["1 OF 3", "2 OF 3", "3 OF 3"]
     for n in range(1, 71):
-        assert [e.text for e in texts].count(f"PLATE{n:03d}") == 2, n  # its part number and drawing's
+        assert [e.text for e in texts].count(f"PLATE{n:03d}") == 1, n  # its part number
     k = d.sheet.scale[1] / d.sheet.scale[0]  # model millimetres a sheet millimetre
     assert float(doc.var("$EXTMAX")) == pytest.approx((3 * 279.4 + 2 * SHEET_GAP) * k, abs=1e-6)
     stamps = [e for e in texts if e.text == "PRELIMINARY - NOT FOR MANUFACTURE"]

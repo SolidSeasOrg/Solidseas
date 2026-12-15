@@ -6,6 +6,11 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Changed
+
+- An Express drawing now shows a Making a Drawing window while it is made, with the stage it has reached (reading the part, drawing the views, placing the dimensions, saving it, opening the editor) and a Cancel button. Before, only a line in the status bar said anything was happening. The pointer also shows that the viewer is busy while a large drawing opens in the editor.
+- An assembly drawing's parts list leaves out the DWG NO. column when every item's drawing number would just repeat its part number, as it does when the part numbers are the file names. The list is then about half as wide and stays within the title block's width. A drawing number of its own on any item keeps the column, and a parts list set in the BOM editor keeps the columns it names.
+
 ## [0.2.652] - 2026-12-15
 
 ### Added

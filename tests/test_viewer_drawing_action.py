@@ -822,9 +822,13 @@ class ExpressStandIn:
         class Signals(QObject):
             done = Signal(str)
             failed = Signal(str)
+            cancelled = Signal()
+            progress = Signal(object)
 
         self.signals = Signals()
         self.done, self.failed = self.signals.done, self.signals.failed
+        self.cancelled, self.progress = self.signals.cancelled, self.signals.progress
+        self.cancel_asked = False
         self.parent, self.worker, self.part = parent, worker, part
         self.configuration, self.settings, self.folder = configuration, settings, folder
         self.started = False
@@ -833,6 +837,9 @@ class ExpressStandIn:
 
     def start(self) -> None:
         self.started = True
+
+    def cancel(self) -> None:
+        self.cancel_asked = True
 
 
 def test_the_chooser_offers_express_guided_and_expert(app):
@@ -904,6 +911,93 @@ def test_express_makes_the_drawing_and_opens_it_in_the_editor(viewer, models, tm
     second.finished = True
     second.failed.emit("the part could not be read")
     assert "Express drawing was not made: the part could not be read" in v.messages[-1]
+
+
+def test_an_express_drawing_shows_its_progress_until_the_editor_opens(viewer, models, tmp_path):
+    from solidseas_app.viewer.drawingmode import PROGRESS_TITLE
+
+    v = viewer()
+    c = v.controller
+    c.make_express = ExpressStandIn
+    ExpressStandIn.made = []
+    v.open(models, PART)
+    v.mode_answers = [("express", False)] * 2
+    c.new_action.trigger()
+    (run,) = ExpressStandIn.made
+    window = c.express_progress
+    assert window is not None and window.isVisible() and window.windowTitle() == PROGRESS_TITLE
+    assert window.labelText() == f"Making a drawing of {PART}\nReading the part..."
+    assert not window.isModal(), "the viewer stays usable while it works"
+    run.progress.emit({"stage": "views"})
+    assert window.labelText().endswith("Drawing the views...") and window.value() == 28
+    run.progress.emit({"stage": "write"})
+    assert window.labelText().endswith("Saving the drawing...") and window.value() == 97
+    run.progress.emit({"stage": "no such stage"})
+    assert window.stage == "write"
+    path = str(tmp_path / "out" / "O02.ssdrw")
+    run.finished = True
+    run.done.emit(path)
+    assert c.express_progress is None and not window.isVisible()
+    assert len(v.editors) == 1
+    # Cancel: the run is asked to stop, and once it has, the window closes and says so.
+    c.new_action.trigger()
+    second = ExpressStandIn.made[-1]
+    window = c.express_progress
+    window.canceled.emit()
+    assert second.cancel_asked and window.labelText() == "Cancelling..."
+    second.finished = True
+    second.cancelled.emit()
+    assert c.express_progress is None and "cancelled" in v.window.statusBar().currentMessage()
+    assert len(v.messages) == 0 or "not made" not in v.messages[-1]
+
+
+def test_express_cancel_stops_the_run_and_reports_cancelled(app, models):
+    from solidseas.drawing import settings as drawing_settings
+    from solidseas_app.viewer.drawingmode import ExpressRun
+
+    class SlowWorker:
+        """Reads the part only once told to go, and is cancelled like the real one."""
+
+        def __init__(self) -> None:
+            import threading
+
+            self.go = threading.Event()
+            self.cancels = 0
+
+        def probe(self, part, configuration):
+            self.go.wait(10)
+            raise RuntimeError("the request was ended")
+
+        def cancel(self) -> bool:
+            self.cancels += 1
+            self.go.set()
+            return True
+
+    worker = SlowWorker()
+    run = ExpressRun(
+        None,
+        worker,
+        str(models / PART),
+        configuration=None,
+        settings=drawing_settings.DrawingSettings(),
+        folder=None,
+    )
+    said: list = []
+    run.cancelled.connect(lambda: said.append("cancelled"))
+    run.failed.connect(lambda words: said.append(f"failed: {words}"))
+    run.progress.connect(lambda info: said.append(info["stage"]))
+    run.start()
+    import time
+
+    deadline = time.monotonic() + 10
+    while not run.running.is_set() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    run.cancel()
+    assert run.wait(10000)
+    deadline = time.monotonic() + 5
+    while "cancelled" not in said and time.monotonic() < deadline:
+        app.processEvents()
+    assert said == ["source", "cancelled"] and worker.cancels == 1 and run.finished
 
 
 def test_remember_my_choice_skips_the_chooser_and_the_setting_is_on_the_drawings_page(viewer, models):
@@ -985,9 +1079,13 @@ def test_express_draws_a_part_with_a_hole_through_the_drawing_process(app, model
     before = source.read_bytes()
     worker = DrawingWorker()
     try:
-        written = make_express(worker, str(source), None, settings, str(models))
+        heard: list = []
+        written = make_express(worker, str(source), None, settings, str(models), progress=heard.append)
     finally:
         worker.close()
+    stages = [h["stage"] for h in heard]
+    assert stages[0] == "source" and stages[-1] == "write", stages
+    assert {"model", "views", "plan", "assemble"} <= set(stages), stages
     assert os.path.dirname(written.path) == str(models) and written.path.endswith(".ssdrw")
     assert written.files == (written.path,), "no PDF or DXF: the editor exports them"
     with open(written.path, "rb") as fh:

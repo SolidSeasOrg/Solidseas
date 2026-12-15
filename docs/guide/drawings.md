@@ -22,7 +22,8 @@ built, including [the viewer's entries](../drawings/viewer.md) and
   menus and draws what that entry would print.
 
 An assembly's drawing has its views, a parts list on the title block giving
-each item's own drawing number, and an item balloon on each part, and no
+each item's own drawing number (the DWG NO. column is left out when it would
+only repeat the part numbers), and an item balloon on each part, and no
 dimensions ([assemblies.md](../drawings/assemblies.md)). A parts list too long
 for the first sheet goes on to more sheets of the same size, each with the list's
 headings and a short title block giving the drawing number, revision, size and
@@ -67,6 +68,9 @@ When you press Drawing, SolidSeas asks how you would like to make it:
   Settings folder) and opens in the editor, where you can export the PDF and
   DXF, add dimensions, or fill in anything left empty. An assembly's Express
   drawing has its overall size, its views and its parts list with balloons.
+  While it is made, a Making a Drawing window shows how far it has got (reading
+  the part, drawing the views, placing the dimensions, saving it, opening the
+  editor), and Cancel stops it. You can go on using the viewer meanwhile.
 - **Guided**: a few plain questions, one at a time, each with a sentence on
   why it matters. The preview beside the questions shows the drawing as your
   answers shape it. See [Guided drawings](#guided-drawings) below.

@@ -242,7 +242,11 @@ headings at the bottom, next to the title block, and the items above them from
 1 upward. Its columns are ITEM, PART NO., DWG NO., DESCRIPTION and QTY.: SOLIDWORKS' default
 BOM table's, their headings shortened to fit an A sheet's title block, with the
 drawing number after the part number, so the reader goes from an item to its
-own drawing. It is lettered at the notes' height, in capitals when Drawing
+own drawing. DWG NO. is left out when no line's drawing number says more than its
+part number (the same, case ignored, or empty), as when every part's file name is
+its part number and none has a drawing number property: the column would repeat
+PART NO. and make the list about twice as wide (`partslist.default_columns`). A
+parts list set in the BOM editor keeps the columns it names. It is lettered at the notes' height, in capitals when Drawing
 Settings letter notes so, each row twice the text height. ITEM and QTY. are as
 wide as their headings; the others share the rest by what they hold. The list is
 as wide as the title block, or wider, growing leftward, when its texts need the

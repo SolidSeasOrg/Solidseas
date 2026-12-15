@@ -18,6 +18,11 @@ the part (``DrawingWorker.probe``), makes the drawing with
 folder the wizard would offer (Drawing Settings' folder, else the part's own), under
 the same rules (``drawingwizard.write_drawing``). It writes no PDF or DXF: the editor
 exports them. The UI thread never waits on the drawing process.
+
+:class:`ExpressProgress` is the small window shown while it works: the part's name,
+the stage the drawing is at (the wizard's :data:`.drawingwizard.STAGE_WORDS`, then
+saving it and opening the editor) on a progress bar, and Cancel, which ends the
+drawing process's request. It closes once the editor is open or the drawing failed.
 """
 
 from __future__ import annotations
@@ -27,13 +32,14 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QObject, QThreadPool, Signal
+from PySide6.QtCore import QObject, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QCommandLinkButton,
     QDialog,
     QDialogButtonBox,
     QLabel,
+    QProgressDialog,
     QVBoxLayout,
     QWidget,
 )
@@ -53,6 +59,10 @@ REMEMBER_TEXT = "Remember my choice"
 REMEMBER_TIP = "Start this kind of drawing straight away from now on. Settings > Drawings changes it."
 MIN_WIDTH = 460  # pixels: each choice's words on one line or two
 EXPRESS_BUSY = "An Express drawing is being made. Wait for it to open in the editor."
+PROGRESS_TITLE = "Making a Drawing"
+PROGRESS_WIDTH = 420  # pixels: the part's name and the stage on a line each
+# The stages after the drawing process's (drawingwizard.STAGE_START), per cent and words
+LATER_STAGES = {"write": (97, "Saving the drawing"), "editor": (99, "Opening it in the editor")}
 
 
 class ModeDialog(QDialog):
@@ -142,10 +152,13 @@ def make_express(
     opened: str | None,
     cancelled: Callable[[], bool] = lambda: False,
     running: threading.Event | None = None,
+    progress: Callable[[dict], None] | None = None,
 ) -> Any:
     """Read ``part``, make its Express drawing and write it: the
     :class:`.drawingwizard.Written`. Raises what reading, making or writing raised; a
-    part SolidSeas refuses raises ``InvalidArgumentError`` with the reason."""
+    part SolidSeas refuses raises ``InvalidArgumentError`` with the reason.
+    ``progress``, when given, hears each stage start (``{"stage": ...}``): ``source``
+    as the part is read, the drawing process's stages, then ``write``."""
     from solidseas.errors import ConfigurationNotFoundError, InvalidArgumentError
 
     from .drawingwizard import build_drawing, write_drawing
@@ -159,6 +172,11 @@ def make_express(
             if running is not None:
                 running.clear()
 
+    def say(stage: str) -> None:
+        if progress is not None:
+            progress({"stage": stage})
+
+    say("source")
     try:
         probe = ask(worker.probe, part, configuration)
     except ConfigurationNotFoundError:
@@ -168,17 +186,21 @@ def make_express(
     if probe.refused is not None:
         raise InvalidArgumentError(probe.refused, detail={"rule": probe.refused_rule or "refused"})
     request = express_request(part, probe, settings)
-    answer = build_drawing(worker, request, cancelled, running)
+    answer = build_drawing(worker, request, cancelled, running, progress)
+    say("write")
     return write_drawing(answer, express_folder(part, settings), {}, part, opened)
 
 
 class ExpressRun(QObject):
     """One Express drawing in progress, in a pool thread of its own. ``done(path)`` is
     emitted once it is written; ``failed(words)`` when it could not be made or
-    written."""
+    written; ``cancelled()`` once :meth:`cancel` has stopped it; ``progress(info)``
+    as each stage starts (see :func:`make_express`)."""
 
     done = Signal(str)
     failed = Signal(str)
+    cancelled = Signal()
+    progress = Signal(object)
 
     def __init__(
         self,
@@ -200,14 +222,16 @@ class ExpressRun(QObject):
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.job: Any = None
+        self.running = threading.Event()
+        self.stopped = False
 
     def start(self) -> None:
         from .drawingwizard import error_words
         from .workers import Job
 
-        running = threading.Event()
+        running = self.running
 
-        def work(_emit: Any, cancelled: Callable[[], bool]) -> dict:
+        def work(emit: Any, cancelled: Callable[[], bool]) -> dict:
             try:
                 written = make_express(
                     self.worker,
@@ -217,14 +241,28 @@ class ExpressRun(QObject):
                     self.opened,
                     cancelled,
                     running,
+                    emit,
                 )
             except Exception as exc:  # said to the user, never raised in the pool
+                if cancelled():
+                    return {"cancelled": True}
                 return {"error": error_words(exc)}
             return {"path": written.path}
 
         self.job = Job(work)
+        self.job.signals.progress.connect(self.progress)
         self.job.signals.finished.connect(self._finished)
         self.pool.start(self.job)
+
+    def cancel(self) -> None:
+        """Stop the drawing: before its next request, and the drawing process's request in
+        progress ended. ``cancelled`` is emitted when the thread has finished."""
+        if self.finished or self.job is None:
+            return
+        self.stopped = True
+        self.job.cancel()
+        if self.running.is_set():
+            self.worker.cancel()
 
     def wait(self, ms: int = 600000) -> bool:
         """Wait for the pool (tests)."""
@@ -232,11 +270,52 @@ class ExpressRun(QObject):
 
     def _finished(self, result: Any) -> None:
         self.finished = True
-        if isinstance(result, dict) and result.get("path"):
+        if self.stopped:
+            self.cancelled.emit()
+        elif isinstance(result, dict) and result.get("path"):
             self.done.emit(result["path"])
         else:
             error = result.get("error") if isinstance(result, dict) else None
             self.failed.emit(str(error or "the drawing could not be made"))
+
+
+class ExpressProgress(QProgressDialog):
+    """The window shown while an Express drawing of ``name`` is made (see the module
+    notes): not modal, so the viewer stays usable, and closed by its owner."""
+
+    def __init__(self, parent: QWidget | None, name: str) -> None:
+        super().__init__(parent)
+        self.name = name
+        self.setWindowTitle(PROGRESS_TITLE)
+        self.setWindowModality(Qt.WindowModality.NonModal)
+        self.setRange(0, 100)
+        self.setMinimumDuration(0)
+        self.setAutoClose(False)
+        self.setAutoReset(False)
+        self.setCancelButtonText("Cancel")
+        self.setMinimumWidth(PROGRESS_WIDTH)
+        self.stage = ""
+        self.show_stage("source")
+
+    def show_stage(self, stage: str) -> None:
+        """The bar at ``stage`` and its words under the part's name; a stage it does not
+        know leaves it as it is."""
+        from .drawingwizard import STAGE_START, STAGE_WORDS
+
+        if stage in STAGE_START:
+            value, words = STAGE_START[stage], STAGE_WORDS[stage]
+        elif stage in LATER_STAGES:
+            value, words = LATER_STAGES[stage]
+        else:
+            return
+        self.stage = stage
+        self.setValue(max(value, 1))
+        self.setLabelText(f"Making a drawing of {self.name}\n{words}...")
+
+    def heard(self, info: Any) -> None:
+        """A stage started in the drawing (``{"stage": ...}``)."""
+        if isinstance(info, dict):
+            self.show_stage(str(info.get("stage", "")))
 
 
 __all__ = [
@@ -244,9 +323,12 @@ __all__ = [
     "EXPERT",
     "EXPRESS",
     "GUIDED",
+    "LATER_STAGES",
     "MODES",
     "MODE_TITLES",
     "MODE_WORDS",
+    "PROGRESS_TITLE",
+    "ExpressProgress",
     "ExpressRun",
     "ModeDialog",
     "ask_mode",

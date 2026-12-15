@@ -415,7 +415,7 @@ class _Run:
         if self.plan.bom_columns:  # the BOM editor's columns
             heads = tuple(c.upper() for c in self.plan.bom_columns) if capitals else self.plan.bom_columns
             return heads, self.plan.bom_narrow, rows
-        return PL.COLUMNS, None, rows
+        return PL.default_columns(rows)
 
     def parts_shape(self, f) -> PL.Shape:
         """How the parts list stands on sheet frame ``f`` (:func:`.partslist.shape`)."""

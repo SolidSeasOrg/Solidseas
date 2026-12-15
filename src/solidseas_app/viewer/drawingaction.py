@@ -76,9 +76,9 @@ import weakref
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QStandardPaths, Signal
+from PySide6.QtCore import QEvent, QObject, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QStyle, QToolBar
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QStyle, QToolBar
 
 from solidseas.errors import SolidSeasError
 
@@ -321,6 +321,7 @@ class DrawingController(QObject):
         self.choose_mode: Callable[[str], tuple[str | None, bool]] = self._choose_mode
         self.make_express: Callable[..., Any] | None = None
         self.express: Any = None  # the Express drawing being made, while it is
+        self.express_progress: Any = None  # its progress window, while it is shown
         self.settings_path: str | None = None
         self.pick_drawing: Callable[[str], str] = self._pick_drawing
         self.message: Callable[[QMessageBox.Icon, str], None] = self._message
@@ -662,7 +663,9 @@ class DrawingController(QObject):
         run.done.connect(self._express_done)
         run.failed.connect(self._express_failed)
         self.express = run
-        self._status(f"Making an Express drawing of {os.path.basename(part)}...", 0)
+        name = os.path.basename(part)
+        self._status(f"Making an Express drawing of {name}...", 0)
+        self._show_express_progress(run, name)
         run.start()
         return self._done(
             {
@@ -675,12 +678,61 @@ class DrawingController(QObject):
             }
         )
 
+    def _show_express_progress(self, run: Any, name: str) -> None:
+        """The progress window of the Express drawing ``run`` of ``name``: the stage it is
+        at, and Cancel (:class:`.drawingmode.ExpressProgress`). None in the dry run."""
+        if self.dry_run:
+            return
+        from .drawingmode import ExpressProgress
+
+        self._close_express_progress()
+        window = ExpressProgress(self.window, name)
+        progress = getattr(run, "progress", None)
+        if progress is not None:
+            progress.connect(window.heard)
+        stopped = getattr(run, "cancelled", None)
+        if stopped is not None and hasattr(stopped, "connect"):
+            stopped.connect(self._express_cancelled)
+        window.canceled.connect(lambda: self._cancel_express(run))
+        self.express_progress = window
+        window.show()
+
+    def _close_express_progress(self) -> None:
+        window, self.express_progress = self.express_progress, None
+        if window is not None:
+            window.close()
+            window.deleteLater()
+
+    def _cancel_express(self, run: Any) -> None:
+        """Cancel pressed in the progress window: the drawing stops, and the window says
+        so until it has."""
+        cancel = getattr(run, "cancel", None)
+        if callable(cancel):
+            cancel()
+        if self.express_progress is not None:
+            self.express_progress.setLabelText("Cancelling...")
+            self.express_progress.setCancelButton(None)
+            self.express_progress.show()
+
+    def _express_cancelled(self) -> None:
+        self._close_express_progress()
+        if not self._closed:
+            self._status("The Express drawing was cancelled.", 8000)
+
     def _express_done(self, path: str) -> None:
         if self._closed:
+            self._close_express_progress()
             return
-        self._written(path, True)
+        if self.express_progress is not None:
+            self.express_progress.show_stage("editor")
+            self.express_progress.repaint()
+        try:
+            self._written(path, True)
+        finally:
+            self._close_express_progress()
 
     def _express_failed(self, words: str) -> None:
+        self._close_express_progress()
         if self._closed:
             return
         self._cannot(f"The Express drawing was not made: {words}")
@@ -778,13 +830,17 @@ class DrawingController(QObject):
             return None
         settings, _problems = self.load_settings()
         try:
-            editor = factory(
-                self.ensure_worker(settings),
-                path,
-                settings=settings,
-                settings_path=self.settings_file(),
-                parent=None,
-            )
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # a large drawing takes a moment
+            try:
+                editor = factory(
+                    self.ensure_worker(settings),
+                    path,
+                    settings=settings,
+                    settings_path=self.settings_file(),
+                    parent=None,
+                )
+            finally:
+                QApplication.restoreOverrideCursor()
         except (OSError, ValueError, SolidSeasError) as exc:  # a file the editor refuses
             reason = getattr(exc, "strerror", None) or str(exc)
             self._cannot(f"The drawing could not be opened: {reason}\n\n{path}")
@@ -896,6 +952,7 @@ class DrawingController(QObject):
         or an editor's thread waiting on it gets ``ProcessStopped``) and take no more
         drawings."""
         self._closed = True
+        self._close_express_progress()
         self.new_action.setEnabled(False)
         if self.worker is not None:
             self.worker.close()
