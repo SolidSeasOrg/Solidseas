@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.661] - 2026-12-15
+
 ### Fixed
 
 - Drawings no longer mistake an almost flat curved face for a fillet with an impossible radius: a part could show R2254000 with its leader running off the sheet, and that face is now left to the model. Laying out a drawing is also a little quicker, so a few crowded parts that used to hit the planning time limit now get their drawing.
