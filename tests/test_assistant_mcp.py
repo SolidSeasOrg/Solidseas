@@ -20,12 +20,16 @@ from automatic_support import DEPTH, DOCUMENT, FILLET, FINISH, WindowLive, block
 from solidseas import __version__, policy
 from solidseas.ai.factory import AISettings
 from solidseas.mcpwire import LEGACY_VERSIONS
+from solidseas.swapi.bridge import BridgeRequestError
 from solidseas_app.assistant import mcp_server
 from solidseas_app.assistant.mcp_server import (
     AUTOMATIC_OFF,
+    CONFIRM_CHARS,
     LOCAL_ONLY,
+    NOTES_LEFT_OUT,
     PROTOCOL_VERSIONS,
     READ_FIRST,
+    TOO_LONG_TO_CONFIRM,
     McpServer,
 )
 from solidseas_app.assistant.run import differences
@@ -231,6 +235,75 @@ def test_sessions_name_documents_by_ids_and_send_no_titles_unless_allowed():
     assert named["sessions"][0]["documents"][0]["title"] == "block.SLDPRT" and "titles" not in named
 
 
+def test_a_refusal_names_the_document_by_its_id_unless_names_may_be_sent():
+    live = WindowLive(block())
+    live.info["active"] = False
+    s = server_on(live)
+    ready(s)
+    text = refused(call(s, "run_plan", {"document": "d1", "plan": plan_of(FILLET)}))
+    assert text.startswith("d1 is not the active document") and "block" not in text
+    named = server_on(live, send_names=True)
+    ready(named)
+    text = refused(call(named, "run_plan", {"document": "d1", "plan": plan_of(FILLET)}))
+    assert text.startswith("block.SLDPRT is not the active document")
+
+
+def test_a_run_names_the_document_by_its_id_unless_names_may_be_sent():
+    def run_on(**kwargs) -> dict:
+        live = WindowLive(block())
+        live.after_operation = lambda fake: fake.info.update(active=False)  # the person switches away
+        s = server_on(live, **kwargs)
+        ready(s)
+        run = data(call(s, "run_plan", {"document": "d1", "plan": plan_of(FILLET, FILLET)}))
+        s.close()  # the run is kept, and the session is free for the next server
+        return run
+
+    run = run_on()
+    assert run["status"] == "changed" and run["steps"][0]["status"] == "done"
+    assert run["message"] == "d1 is no longer the active document; nothing more was done."
+    assert "block" not in json.dumps({k: v for k, v in run.items() if k != "summary"})
+    named = run_on(send_names=True)
+    assert named["message"].startswith("block.SLDPRT is no longer the active document")
+
+
+BRIDGE_WORDS = "live_operation: SOLIDWORKS made no fillet on Boss-Extrude1 of C:\\work\\block.SLDPRT"
+
+
+@pytest.mark.parametrize("send_names", [False, True])
+def test_a_step_the_bridge_failed_sends_its_code_and_keeps_its_words_in_the_journal(send_names):
+    def refused_by_the_bridge(state, args):
+        raise BridgeRequestError(BRIDGE_WORDS, code="failed")
+
+    live = WindowLive(block(), {"fillet": refused_by_the_bridge})
+    s = server_on(live, send_names=send_names)
+    ready(s)
+    run = data(call(s, "run_plan", {"document": "d1", "plan": plan_of(FILLET)}))
+    said = "the CAD Bridge reported an error (failed); its own words are in the run's journal on this PC"
+    assert run["status"] == "failed" and run["message"] == f"Step 1 (fillet) failed: {said}"
+    assert run["steps"][0]["problems"] == [said]
+    text = json.dumps({k: v for k, v in run.items() if k != "summary"})
+    for private in ("Boss-Extrude1", "work", "block", "made no fillet"):
+        assert private not in text, private  # the bridge's words can hold a path and typed names
+    with open(os.path.join(s._runs[run["run"]].start.folder, "journal.jsonl"), encoding="utf-8") as f:
+        lines = [json.loads(line) for line in f]
+    [failed] = [line for line in lines if line["event"] == "step_failed"]
+    assert failed["problems"] == [BRIDGE_WORDS]
+
+
+def test_a_call_the_bridge_failed_sends_its_code_and_logs_its_words(capsys):
+    class Failing(WindowLive):
+        def snapshot(self, session, document):
+            raise BridgeRequestError(BRIDGE_WORDS, code="Not a code: " + BRIDGE_WORDS)
+
+    s = server_on(Failing(block()))
+    data(call(s, "cad_sessions"))
+    text = refused(call(s, "read_part", {"document": "d1"}))
+    assert text == (
+        "The CAD Bridge reported an error (unknown); its own words are in the server's log on this PC."
+    )
+    assert BRIDGE_WORDS in capsys.readouterr().err
+
+
 def test_no_solidworks_running_says_why():
     class Nothing(WindowLive):
         def list(self):
@@ -324,6 +397,61 @@ def test_a_plan_that_overwrites_waits_for_the_person_on_this_pc():
     confirmation = lines[2]
     assert confirmation["waited"] is True and confirmation["answer"] == "yes"
     assert len(confirmation["reasons"]) == 2  # the model's 9 mm, and the property it writes
+
+
+def _noted(step: dict, k: int) -> dict:
+    """``step`` with a note of the most a note may hold, as a padded plan would send."""
+    return {**step, "note": f"step {k} " + "x" * 300}
+
+
+def test_the_confirmation_box_lists_every_step_however_long_the_notes():
+    asked = []
+    s = server_on(
+        WindowLive(block()),
+        confirm=lambda title, text: asked.append(text) or False,
+        settings=lambda: AISettings(always_confirm=True),
+    )
+    ready(s)
+    steps = [_noted(FILLET, k) for k in range(1, 11)] + [_noted(DEPTH, 11)]
+    plan = {**plan_of(*steps), "notes": "n" * 2_000}
+    assert data(call(s, "run_plan", {"document": "d1", "plan": plan}))["status"] == "declined"
+    text = asked[0]
+    listing = text.split("in SOLIDWORKS:\n\n", 1)[1].split("\n\n" + NOTES_LEFT_OUT, 1)[0]
+    assert len(listing) <= CONFIRM_CHARS
+    for k in range(1, 11):
+        assert f"{k}. fillet: edges E1, E2, E3, E4 (from the model)" in listing
+    assert "11. set_dimension: dimension D3 (from the model); value 9 mm (from the model)" in listing
+    assert "expected: step 1 xxx" in listing and "expected: step 11" not in listing  # in step order
+    assert "Notes:" not in listing and NOTES_LEFT_OUT in text
+    assert "a value you did not say" in text  # the reasons stay listed under the plan
+
+
+def test_the_confirmation_box_shows_every_note_that_fits():
+    asked = []
+    s = server_on(WindowLive(block()), confirm=lambda title, text: asked.append(text) or False)
+    ready(s)
+    plan = {**plan_of(_noted(DEPTH, 1)), "notes": "Deeper by a millimetre."}
+    assert data(call(s, "run_plan", {"document": "d1", "plan": plan}))["status"] == "declined"
+    assert "expected: step 1 xxx" in asked[0] and "Notes: Deeper by a millimetre." in asked[0]
+    assert NOTES_LEFT_OUT not in asked[0]
+
+
+def test_a_plan_too_long_to_show_in_the_box_is_declined_unasked(monkeypatch):
+    monkeypatch.setattr(mcp_server, "CONFIRM_CHARS", 200)
+    asked = []
+    live = WindowLive(block())
+    s = server_on(
+        live,
+        confirm=lambda title, text: asked.append(text) or False,
+        settings=lambda: AISettings(always_confirm=True),
+    )
+    ready(s)
+    declined = data(call(s, "run_plan", {"document": "d1", "plan": plan_of(FILLET, FILLET, FILLET)}))
+    assert declined == {"status": "declined", "message": TOO_LONG_TO_CONFIRM} and asked == []
+    assert not [c for c in live.calls if c[0] in ("operation", "checkpoint")]
+    # one step fits, so the person is asked about it
+    assert data(call(s, "run_plan", {"document": "d1", "plan": plan_of(FILLET)}))["status"] == "declined"
+    assert len(asked) == 1
 
 
 def test_the_saved_always_confirm_setting_makes_every_plan_ask():

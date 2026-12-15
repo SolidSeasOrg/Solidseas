@@ -183,6 +183,40 @@ def test_stop_ends_the_run_between_steps(app):
         w.close()
 
 
+def test_closing_the_window_during_a_step_keeps_the_run_and_lets_the_session_go(app):
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    live = WindowLive(block())
+    w = _window(app, ScriptedProvider([plan_reply(FILLET, FINISH)]), live)
+    in_step, go_on = threading.Event(), threading.Event()
+
+    def hold(fake):  # step 1 is running in SOLIDWORKS when the person closes the window
+        in_step.set()
+        go_on.wait(30)
+
+    try:
+        w.request.setPlainText("Round the edges 1 mm and make it black")
+        live.after_operation = hold
+        w.draft()
+        _wait(app, lambda: w.plan_run.isEnabled())  # set_property waits
+        w.run_plan()
+        _wait(app, lambda: in_step.is_set() and w._run is not None)
+        run = w._run
+    finally:
+        w.close()
+    w.deleteLater()  # as the viewer does once the window has closed: its slots go with it
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert not shiboken6.isValid(w)
+    go_on.set()
+    # kept by the run's own thread, which gives the session back (held for good before the fix)
+    _wait(app, lambda: run.ended and not run.start.writer.held)
+    assert run.outcome.status == "stopped" and run.outcome.steps_done == 1
+    assert [c[1] for c in live.calls if c[0] == "operation"] == ["fillet"]  # no step after it
+    assert [line["event"] for line in _journal(run)][-2:] == ["run_ended", "kept"]
+    assert [f.type for f in live.state.features][-1] == "Fillet"  # the part stays as the run left it
+
+
 def test_a_refused_start_says_why_and_changes_nothing(app):
     live = WindowLive(block())
     live.info["active"] = False

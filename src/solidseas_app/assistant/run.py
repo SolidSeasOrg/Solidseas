@@ -51,7 +51,7 @@ from typing import Any
 from solidseas.ai.context import Dimension, Edge, Face, Feature, PartSnapshot
 from solidseas.ai.http import Cancel
 from solidseas.ai.prompts import Angle, Handles, Plan, Profile, Step
-from solidseas.swapi.bridge import BridgeRequestError
+from solidseas.swapi.bridge import BridgeError, BridgeRequestError
 
 from .automatic import RunStart
 from .live_sessions import bridge_arguments
@@ -676,9 +676,13 @@ class AutomaticRun:
         self.deadline = math.inf  # set by __init__; a recovered run carries nothing out
         self.journal = Journal(start.folder)
         self.records: list[StepRecord] = []
+        # (words, code) of each failure the bridge described in its own words that a message
+        # of the run repeats: the MCP server sends the code in their place
+        self.bridge_words: list[tuple[str, str]] = []
         self.outcome: RunOutcome | None = None
         self.ended = False
         self._stop = threading.Event()
+        self._ending = threading.Lock()  # Keep from the run's thread and from a closing window
 
     @classmethod
     def recovered(
@@ -725,6 +729,14 @@ class AutomaticRun:
 
     def _snapshot(self) -> PartSnapshot:
         return self.live.snapshot(self.session, self.document)
+
+    def _words(self, exc: BaseException) -> str:
+        """What ``exc`` says, for a message of the run, noted in :attr:`bridge_words` when the
+        bridge wrote it. Its text can hold a path or a name the person typed."""
+        words = str(exc)
+        if isinstance(exc, BridgeError) and words:
+            self.bridge_words.append((words, str(exc.code)))
+        return words
 
     def _note(self, event: str, **data: Any) -> None:
         """Write how the run ended or was stopped to the journal. A journal that cannot be
@@ -800,8 +812,8 @@ class AutomaticRun:
             self._note("interrupted", error=f"{type(exc).__name__}: {exc}")
             return self._end(
                 "interrupted",
-                f"The run was interrupted: {exc}. The part may be partly changed; the safety copy is "
-                f"{self.start.checkpoint}.",
+                f"The run was interrupted: {self._words(exc)}. The part may be partly changed; the safety "
+                f"copy is {self.start.checkpoint}.",
             )
 
     def _carry_out(self, record: StepRecord) -> RunOutcome | None:
@@ -817,7 +829,8 @@ class AutomaticRun:
             # SOLIDWORKS or the bridge refused or failed the step: whatever it left is taken off
             # again. A bridge that ended mid-step raises something else, and the run is interrupted.
             record.status = "failed"
-            record.problems = [str(exc)]
+            words = self._words(exc)
+            record.problems = [words]
             after = self._snapshot()
             if step.op in MAKES:
                 record.made = [f.ref for f in after.features[len(record.before.features) :]][-1:]
@@ -825,7 +838,7 @@ class AutomaticRun:
             self._take_back(record)
             self.journal.write("step_failed", index=step.index, problems=record.problems)
             self._emit("step_failed", index=step.index, problems=record.problems)
-            return self._end("failed", f"{label} failed: {exc}")
+            return self._end("failed", f"{label} failed: {words}")
         elapsed = self.clock() - t0
         after = self._snapshot()
         record.after = after
@@ -865,7 +878,7 @@ class AutomaticRun:
         try:
             look = look_after(record, self.cancel, max(0.0, self.deadline - self.clock()))
         except Exception as exc:  # no picture, the model failed or Stop: said, never a step's failure
-            why = str(exc) or type(exc).__name__
+            why = self._words(exc) or type(exc).__name__
             self.journal.write("look_failed", index=step.index, error=why)
             self._emit("look_failed", index=step.index, message=why)
             return None
@@ -900,7 +913,7 @@ class AutomaticRun:
                     "after taking the step back the part still differs in " + ", ".join(left)
                 )
         except Exception as exc:
-            record.problems.append(f"taking the step back failed: {exc}")
+            record.problems.append(f"taking the step back failed: {self._words(exc)}")
             self.journal.write("take_back_failed", index=record.step.index, error=str(exc))
 
     def _apply(self, record: StepRecord) -> None:
@@ -961,7 +974,9 @@ class AutomaticRun:
                         f"After reverting step {record.step.index} the part differs in {', '.join(left)}."
                     )
         except Exception as exc:
-            messages.append(f"Revert was interrupted: {exc}. The safety copy is {self.start.checkpoint}.")
+            messages.append(
+                f"Revert was interrupted: {self._words(exc)}. The safety copy is {self.start.checkpoint}."
+            )
             self._note("revert_interrupted", error=str(exc))
         self._finish("reverted")
         return messages
@@ -971,9 +986,10 @@ class AutomaticRun:
         self._finish("kept")
 
     def _finish(self, how: str) -> None:
-        if self.ended:
-            return
-        self.ended = True
+        with self._ending:
+            if self.ended:
+                return
+            self.ended = True
         try:
             self._note(how)
         finally:

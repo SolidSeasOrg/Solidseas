@@ -625,6 +625,10 @@ none of its code is used.
   verified or rolled back, and no other step starts. A call from another
   process into SOLIDWORKS cannot be cancelled once it is running, and the
   window says "Stopping after the current step".
+- Closing the window during a step stops the run the same way. Once the step
+  has finished and been checked, the run's own thread keeps it, as closing
+  keeps a finished run, and gives the SOLIDWORKS session back, so the part
+  stays as the run left it and the next window or chat can start a run there.
 - A step that runs past its soft limit (60 seconds by default) is marked
   overdue in the log. When it returns, it is rolled back and the run ends.
 - A single call that runs past the hard limit (10 minutes by default) makes the
@@ -688,7 +692,8 @@ of them arrive from another process's changes while the bridge was idle
 The journal is synced at every event. A run is left open when its process
 ends before the person chooses Keep or Revert: SolidSeas crashed or was ended,
 during the steps or after them. (Closing the window or ending an MCP chat
-keeps a finished run, so that does not leave one open.) Its journal then has
+keeps a finished run, and a run that is carrying out a step once that step
+has finished, so that does not leave one open.) Its journal then has
 no `kept` or `reverted` line, and the lock on `run.lock` went with the
 process.
 
@@ -809,8 +814,11 @@ shell and pattern operations.
 client over standard input and output: the chat lists the SOLIDWORKS sessions, reads a
 part's summary and hands over plans, which SolidSeas validates and carries out as Automatic
 runs, with every rule above. A plan that would overwrite something the person has waits for
-them in a box of SolidSeas' own on their PC. `docs/MCP.md` has how to connect a client, the
-tools and what each returns.
+them in a box of SolidSeas' own on their PC. The box lists every step and argument before
+any of the chat's notes, and a plan too long to list in full is declined without asking.
+Without `--send-names` no answer names a document by its title, and a failure the CAD Bridge
+describes in its own words reaches the chat only as its error code, the words staying in the
+run's journal. `docs/MCP.md` has how to connect a client, the tools and what each returns.
 
 ## What leaves the machine
 

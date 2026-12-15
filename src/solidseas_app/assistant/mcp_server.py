@@ -40,8 +40,10 @@ from photos of tools on a sheet of paper, made by the person's Tracefinity.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import os
+import re
 import sys
 import threading
 import traceback
@@ -65,12 +67,13 @@ from solidseas.mcpwire import (
     legacy_version,
     request_version,
 )
+from solidseas.swapi.bridge import BridgeError
 
 from ..extensions import BRIDGE
 from ..gridfinity import connector as gridfinity
 from .aisettings import ADMIN, AISettingsStore
 from .automatic import Gate, RunRefused, clean_old_runs_later, confirmation, start_run
-from .run import AutomaticRun, SessionTarget, differences, plan_text
+from .run import AutomaticRun, SessionTarget, differences, step_text
 from .session import LiveDocument, LiveSession
 
 FLAG = "--mcp"
@@ -81,7 +84,7 @@ SERVER_INFO = {"name": SERVER_NAME, "title": "SolidSeas", "version": __version__
 # 2026-07-28 one named in each request's _meta, and the legacy ones agreed by initialize.
 MAX_LINE = 8 << 20  # bytes in one message
 SUMMARY_CHARS = 100_000  # a summary the chat's model reads; the assistant's own cap is 20,000
-CONFIRM_CHARS = 3_000  # of a plan shown in the confirmation box
+CONFIRM_CHARS = 3_000  # of a plan's steps, arguments and notes shown in the confirmation box
 EXIT_WAIT_S = 60.0  # for runs to finish their step once the client has gone
 MAX_CALLS = 4  # tool calls running at once
 MAX_WAITING = 32  # tool calls waiting for a turn; more are refused until one ends
@@ -103,6 +106,13 @@ AUTOMATIC_OFF = f"{ADMIN}: SolidSeas does not carry out plans on this PC (Automa
 READ_FIRST = "Read the part with read_part first: a plan names entities by the handles its summary gives."
 READ_AGAIN = "Read it again with read_part and plan from its new handles; nothing ran."
 NOTHING_SAVED = "Nothing is saved: the person saves the part in SOLIDWORKS when they are ready."
+TOO_LONG_TO_CONFIRM = (
+    "The plan waits for the person, but its steps and their arguments are too long to show in "
+    "full in SolidSeas' confirmation box, so the person was not asked and nothing ran. Send the "
+    "change as smaller plans, with fewer steps or fewer edges in each."
+)
+BRIDGE_CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")  # a protocol error code, as the bridge names them
+NOTES_LEFT_OUT = "Claude's notes on the later steps are left out, so that every step fits in this box."
 
 INSTRUCTIONS = f"""SolidSeas reaches the SOLIDWORKS running on this PC and builds in parts there for you.
 
@@ -309,6 +319,48 @@ def _without_path(exc: OSError) -> str:
     file names an ``OSError`` carries, which hold the user's own folders (``docs/MCP.md``)."""
     reason = exc.strerror or type(exc).__name__
     return f"A file or system call failed: {reason}."
+
+
+def confirmation_listing(plan: Plan, cap: int | None = None) -> str | None:
+    """The plan as the confirmation box lists it, in at most ``cap`` characters (default
+    :data:`CONFIRM_CHARS`), or None when its steps and their arguments alone are longer.
+    Every step is listed with every argument first; the model's note on each step follows
+    it while the notes still fit, in step order, and the plan's own notes only when all of
+    them do. A note left out is said under the listing. Cutting the text at the cap instead
+    would let long notes push a later step out of the box, to be approved unseen."""
+    cap = CONFIRM_CHARS if cap is None else cap
+    bare = [step_text(dataclasses.replace(step, note="")) for step in plan.steps]
+    used = len("\n".join(bare))
+    if used > cap:
+        return None
+    lines = list(bare)
+    whole = True
+    for k, step in enumerate(plan.steps):
+        if not step.note:
+            continue
+        noted = step_text(step)
+        if used + len(noted) - len(bare[k]) > cap:
+            whole = False
+            break
+        used += len(noted) - len(bare[k])
+        lines[k] = noted
+    if whole and plan.notes:
+        notes = ["", f"Notes: {plan.notes}"]
+        if used + len("\n".join(["", *notes])) <= cap:
+            lines += notes
+        else:
+            whole = False
+    if not whole:
+        lines += ["", NOTES_LEFT_OUT]
+    return "\n".join(lines)
+
+
+def bridge_failed(code: Any, kept_in: str) -> str:
+    """A fixed sentence for a failure the bridge described in its own words, which can hold a
+    path or a name the person typed: only its error code reaches the chat, and the words are
+    ``kept_in`` a file on this PC."""
+    code = code if isinstance(code, str) and BRIDGE_CODE.fullmatch(code) else "unknown"
+    return f"the CAD Bridge reported an error ({code}); its own words are in {kept_in} on this PC"
 
 
 def ask_the_person(title: str, text: str) -> bool:
@@ -649,6 +701,10 @@ class McpServer:
             data = getattr(self, f"_tool_{name}")(args, rid)
         except ToolRefused as exc:
             return _text_result({"message": str(exc)}, error=True)
+        except BridgeError as exc:  # its own words stay in the server's log on this PC
+            print(f"{name}: the CAD Bridge reported {exc.code}: {exc}", file=sys.stderr)
+            said = bridge_failed(exc.code, "the server's log")
+            return _text_result({"message": f"{said[0].upper()}{said[1:]}."}, error=True)
         except OSError as exc:
             return _text_result({"message": _without_path(exc)}, error=True)
         except (AIError, RunRefused, RuntimeError) as exc:
@@ -835,11 +891,15 @@ class McpServer:
         except AIError as exc:
             raise ToolRefused(str(exc)) from None
         gate = confirmation(plan, always_confirm=settings.always_confirm)
-        if gate.waits and not self._ask(document, plan, gate):
-            return {
-                "status": "declined",
-                "message": "The person did not confirm the plan in SolidSeas; nothing ran.",
-            }
+        if gate.waits:
+            shown = confirmation_listing(plan)
+            if shown is None:  # a step the person could not see would be approved unseen
+                return {"status": "declined", "message": TOO_LONG_TO_CONFIRM}
+            if not self._ask(document, shown, gate):
+                return {
+                    "status": "declined",
+                    "message": "The person did not confirm the plan in SolidSeas; nothing ran.",
+                }
         if rid in self._cancelled or self._closing.is_set():  # nobody is there to hear about a run
             return {
                 "status": "cancelled",
@@ -847,7 +907,10 @@ class McpServer:
             }
         kept = self._keep_open_runs()
         check = SessionTarget(self.sessions, session, document)
-        start = start_run(check, plan, confirmed=True, always_confirm=settings.always_confirm)
+        try:
+            start = start_run(check, plan, confirmed=True, always_confirm=settings.always_confirm)
+        except RunRefused as exc:
+            raise ToolRefused(self._untitled(str(exc), doc_id, document)) from None
         changed = differences(part[0], check.snapshot) if check.snapshot is not None else []
         if changed:  # the person changed it in SOLIDWORKS after the chat read it
             start.release()
@@ -937,10 +1000,8 @@ class McpServer:
         data["summary"] = self._read(doc_id, session, document)
         return data
 
-    def _ask(self, document: LiveDocument, plan: Plan, gate: Gate) -> bool:
-        shown = plan_text(plan)
-        if len(shown) > CONFIRM_CHARS:
-            shown = shown[:CONFIRM_CHARS] + "\n..."
+    def _ask(self, document: LiveDocument, shown: str, gate: Gate) -> bool:
+        """Ask the person on this PC about the plan ``shown`` (:func:`confirmation_listing`)."""
         why = "\n".join(f"- {r}" for r in gate.reasons)
         text = (
             f"Claude asks SolidSeas to carry out this plan on {document.title} in SOLIDWORKS:\n\n{shown}\n\n"
@@ -951,15 +1012,25 @@ class McpServer:
         )
         return bool(self.confirm("SolidSeas: a plan from Claude", text))
 
-    @staticmethod
-    def _local(text: str, run: AutomaticRun) -> str:
-        """``text`` without the run's paths on this PC, which stay in its journal."""
+    def _untitled(self, text: str, doc_id: str, document: LiveDocument) -> str:
+        """``text`` naming the document by its id in place of its title, unless names may be
+        sent (``--send-names``)."""
+        if self.send_names or not document.title:
+            return text
+        return text.replace(document.title, doc_id)
+
+    def _local(self, text: str, run: AutomaticRun) -> str:
+        """``text`` of a run as the chat may read it, with what stays on this PC in the run's
+        journal: the bridge's own words replaced by its error code, the run's paths by what
+        they are, and the document's title by its id unless names may be sent."""
+        for words, code in run.bridge_words:
+            text = text.replace(words, bridge_failed(code, "the run's journal"))
         for path, word in (
             (run.start.checkpoint, "the run's safety copy"),
             (run.start.folder, "the run's folder"),
         ):
             text = text.replace(path, word)
-        return text
+        return self._untitled(text, self._id_for(run.session, run.document), run.document)
 
     def _run(self, args: dict) -> tuple[str, AutomaticRun]:
         self._only(args, "run")

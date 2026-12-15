@@ -956,7 +956,15 @@ class AssistantWindow(QWidget):
                 self.sig.run_ended.emit(f"The run did not start: {type(exc).__name__}: {exc}")
                 return
             self.sig.run_started.emit(run)
-            self.sig.run_ended.emit(self._sw_call(run.run))
+            if self._closed:  # the window closed while the run was starting: it stops before step 1
+                run.stop()
+            outcome = self._sw_call(run.run)
+            if self._closed:
+                # The window closed during a step, and may be gone with its slots: nobody is
+                # there to choose, so the run is kept here, as closing keeps a finished run,
+                # and the session is given back.
+                self._sw_call(run.keep)
+            self.sig.run_ended.emit(outcome)
 
         self._thread(work)
 
@@ -994,6 +1002,9 @@ class AssistantWindow(QWidget):
         self.say(outcome.message)
         run = self._run
         if run is None:
+            return
+        if self._closed:  # the run's thread kept it: nobody is there to choose
+            run.keep()
             return
         if outcome.steps_done:
             self.plan_note.setText(
@@ -1305,7 +1316,7 @@ class AssistantWindow(QWidget):
         run = self._run
         if run is not None:
             if run.outcome is None:
-                run.stop()
+                run.stop()  # the step in hand finishes, and the run's thread keeps the run
             elif not run.ended:
                 run.keep()  # closing without a choice keeps the part as it is
         close = getattr(self.sessions, "close", None)

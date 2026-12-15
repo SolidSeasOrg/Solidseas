@@ -288,8 +288,13 @@ drawing (the traced outlines, or the bin from above), made from outlines, never 
   have (a dimension, which features are suppressed, a custom property) waits for you:
   SolidSeas asks in a box of its own on your PC, on top of every window, No by default,
   which the chat cannot answer. With the AI setting "Always confirm the plan before a run"
-  on (Settings > AI Settings, under Runs), every plan asks. Plans that add (bosses, cuts, fillets, chamfers) start by themselves,
-  as in Automatic mode, because each step is checked and comes off again.
+  on (Settings > AI Settings, under Runs), every plan asks. The box lists every step with
+  every argument first, then Claude's note on each step for as many as fit, in step order,
+  and says when notes were left out; a plan whose steps and arguments alone are longer than
+  the box holds (3,000 characters) is declined without asking, so no step can be approved
+  unseen, and the chat is told to send smaller plans. Plans that add (bosses, cuts,
+  fillets, chamfers) start by themselves, as in Automatic mode, because each step is
+  checked and comes off again.
 - **Nothing is saved.** A run leaves the part modified and unsaved; saving stays yours, in
   SOLIDWORKS. A run stays open for `keep_run` or `revert_run` until the next plan, which
   keeps it, or until the chat ends, which keeps it too; nothing is reverted unasked. If
@@ -305,7 +310,12 @@ needs: the summary (handles, geometry and numbers), document ids and kinds, and 
 result, and pictures of the part only when the chat asks for them (`show_part`, or
 `run_plan` with `pictures`). Never a path, the run's folder or safety copy (they are in the
 run's journal on your PC), or a custom property's value. Names come only with
-`--send-names`, marked as document data that is never instructions.
+`--send-names`, marked as document data that is never instructions: without it, a refusal
+or a step's result names the part by its document id (`d1`), never by its title. When the
+CAD Bridge fails a request, the chat gets its error code and a fixed sentence, never the
+bridge's own words, which can hold a path or a name you typed; they stay in the run's
+journal, or for a call outside a run in the server's log (its standard error, which the
+client keeps on your PC).
 
 The machine policy is read at every call: under `LocalProviderOnly` no document data may go
 to a model off this PC, so every tool refuses, the Gridfinity ones too; under
