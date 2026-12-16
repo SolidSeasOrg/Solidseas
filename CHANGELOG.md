@@ -6,7 +6,7 @@ while the project takes shape.
 
 ## [Unreleased]
 
-## [0.2.662] - 2026-12-16
+## [0.2.663] - 2026-12-16
 
 ### Added
 
