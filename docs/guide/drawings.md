@@ -56,8 +56,10 @@ When you press Drawing, SolidSeas asks how you would like to make it:
 - **Express**: a simple drawing with the key sizes, straight to the editor. It
   asks no questions. You get the views the part needs and an isometric, the
   overall length, width and height, each hole by size (with a count such as 4X
-  for a pattern), and where the holes are: measured from the part's edges, or a
-  pitch circle for a bolt pattern. There are no tolerances beyond the title
+  for a pattern), and where the holes are: measured from the part's edges, or
+  from each other when the part has no straight edge to measure from (round
+  ends, say), or a pitch circle for a bolt pattern. A boss that a hole runs
+  through gets its diameter. There are no tolerances beyond the title
   block's general ones, no GD&T, and no chamfer, fillet or other small feature
   sizes. The title block is filled from what is known: the part number,
   description and material from the part's properties, the finish NONE when the

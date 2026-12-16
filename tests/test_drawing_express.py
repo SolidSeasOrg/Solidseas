@@ -113,12 +113,18 @@ def test_a_bolt_circle_is_given_by_its_pitch_circle():
 
 
 def test_bosses_chamfers_and_fillets_are_left_to_the_model():
+    """All but the diameter of a boss a hole runs through, which
+    test_a_boss_a_hole_runs_through_is_given_its_diameter covers."""
     for name in ("boss_block", "groove_plate", "pocket_tab_block"):
         run, _stage = express(name, getattr(drawing_parts, name)())
         roles = {d.role for d in run.drawing.dimensions}
         assert roles <= {"envelope", "feature_size", "pattern", "feature_location"}, (name, roles)
         assert not [d for d in run.drawing.dimensions if d.kind in ("chamfer", "radius")], name
-        keys = [d.key for d in run.drawing.dimensions if d.role != "envelope"]
+        keys = [
+            d.key
+            for d in run.drawing.dimensions
+            if d.role != "envelope" and not (name == "boss_block" and d.kind == "diameter")
+        ]
         assert all(k.split("/")[0] in ("callout", "loc", "pitch", "pcd", "angle") for k in keys), (name, keys)
 
 
@@ -219,3 +225,38 @@ def test_update_from_model_keeps_the_mode_and_locates_a_new_hole():
     )
     assert all(k.split("/")[0] in ("callout", "loc", "size") for k in got)
     assert [c for c in new.checks if c.level == "error"] == []
+
+
+def test_a_boss_a_hole_runs_through_is_given_its_diameter():
+    """With the holes' locations, the diameter of the boss round a hole sets out a part
+    whose ends are round, where no flat faces give an overall size."""
+    run, _stage = express("boss_block", drawing_parts.boss_block())
+    sizes = sorted(round(d.value / MM, 3) for d in run.drawing.dimensions if d.key.startswith("size/"))
+    assert 30.0 in sizes, sizes  # the boss, Ø30, round the Ø10 hole
+    assert [c for c in run.drawing.checks if c.level == "error"] == []
+
+
+def test_holes_are_located_from_each_other_when_the_datum_edge_is_inside_the_part():
+    """Express shows no datums: locations run from an outside edge of the part, and
+    otherwise from the first hole, never from a face in the middle of it."""
+    from solidseas.drawing.plan import _express_origin
+    from solidseas.drawing.plan.requirements import Pos
+
+    outside = Pos(0, "x", 0.0, "face")
+    inside = Pos(1, "x", 40 * MM, "face")
+    holes = [
+        Pos(2, "x", 5 * MM, "centre", ("f-1",), radius=5 * MM),
+        Pos(3, "x", 90 * MM, "centre", ("f-2",), radius=5 * MM),
+    ]
+    everything = [outside, inside, *holes]
+    assert _express_origin(everything, [outside, *holes], 0) == 0
+    assert _express_origin(everything, [inside, *holes], 1) == 2  # the first hole
+    # a part whose ends are round: the outside edges are the bosses' sides, no face
+    assert _express_origin([inside, *holes], [inside, *holes], 1) == 2
+
+
+def test_a_step_files_header_description_is_not_the_title():
+    """A STEP file's FILE_DESCRIPTION says how it was written ("STEP AP203", "Open
+    CASCADE Model"), not what the part is: the title falls back to the file's name."""
+    d = pipeline.make_drawing(str(FIXTURES / "o02_boxA.step"), options=express_options(), settings=settings())
+    assert dict(d.title)["title"].text == "O02_BOXA"

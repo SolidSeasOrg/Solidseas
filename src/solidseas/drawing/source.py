@@ -123,6 +123,24 @@ class DrawingSource:
         return None
 
 
+# Properties of a format's file header that say how the file was written, not what the
+# part is, so the title block never takes them: a STEP file's FILE_DESCRIPTION holds the
+# exporter's words ("STEP AP203", "Open CASCADE Model"), which a title source named
+# Description would otherwise match.
+HEADER_FIELDS = {"step": frozenset({"description"})}
+
+
+def _file_properties(doc, limits: DrawingLimits, warnings: list[str]) -> tuple[tuple[str, str], ...]:
+    """A model or mesh file's properties for the title block, bounded, without the
+    header fields of :data:`HEADER_FIELDS`."""
+    skip = HEADER_FIELDS.get(doc.format, frozenset())
+    return _bounded(
+        ((p.name, p.text if p.text is not None else "") for p in doc.properties if p.name not in skip),
+        limits,
+        warnings,
+    )
+
+
 def _refuse(rule: str, message: str, value: str) -> UnsupportedOperationError:
     return UnsupportedOperationError(message, detail={"rule": rule, "value": value})
 
@@ -461,9 +479,7 @@ def _model_source(
     stated_raw = (doc.units or {}).get("length") if (doc.units or {}).get("source") == "file" else None
     stated = LENGTH_UNITS.get(stated_raw) if isinstance(stated_raw, str) else None
     unit_info = _unit_info(units, stated, sizes)
-    props = _bounded(
-        ((p.name, p.text if p.text is not None else "") for p in doc.properties), limits, warnings
-    )
+    props = _file_properties(doc, limits, warnings)
     sha = _sha256(path) if path else None
     name = os.path.basename(path) if path else (getattr(doc, "name", "") or "part")
     return DrawingSource(
@@ -551,9 +567,7 @@ def _mesh_source(
     stated_raw = (doc.units or {}).get("length") if (doc.units or {}).get("source") == "file" else None
     stated = LENGTH_UNITS.get(stated_raw) if isinstance(stated_raw, str) else None
     unit_info = _unit_info(units, stated, found)
-    props = _bounded(
-        ((p.name, p.text if p.text is not None else "") for p in doc.properties), limits, warnings
-    )
+    props = _file_properties(doc, limits, warnings)
     sha = _sha256(path) if path else None
     name = os.path.basename(path) if path else (getattr(doc, "name", "") or "part")
     return DrawingSource(
@@ -583,6 +597,7 @@ def is_mesh(source) -> bool:
 __all__ = [
     "MESH_FORMATS",
     "MODEL_FORMATS",
+    "HEADER_FIELDS",
     "DrawingSource",
     "SourceBody",
     "SourceUnits",

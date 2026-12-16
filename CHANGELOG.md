@@ -8,6 +8,8 @@ while the project takes shape.
 
 ### Fixed
 
+- An Express drawing of a part whose ends are round, such as a bracket with a mounting boss at each end, now shows its major dimensions: each hole is located even where it shares its centre with a boss, the holes are located from each other when the part has no straight outside edge to measure from, and a boss a hole runs through gets its diameter. Before, such a drawing showed only the thickness and the hole callout.
+- A drawing of a STEP file no longer takes its title from the file header's description, which holds the exporter's words ("STEP AP203", "Open CASCADE Model") rather than the part's: the title falls back to the file's name.
 - A file opened from File Explorer's right-click menu, or by opening a file in the viewer, is now selected as soon as the listing of its folder reaches it, instead of once the whole folder is listed. Make Drawing, 3D Print and the other right-click entries on a file in a large folder, such as Documents, started only after every file below it had been listed, which could take minutes.
 
 ## [0.2.663] - 2026-12-16

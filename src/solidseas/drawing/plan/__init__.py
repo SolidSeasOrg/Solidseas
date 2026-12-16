@@ -306,13 +306,17 @@ def simplified_keeps(ctx: Context, need: Any) -> bool:
 
 def express_keeps(ctx: Context, need: Any) -> bool:
     """Whether an Express drawing gives ``need``: the part's overall size, the sizes of
-    its holes and hole patterns (with their counts), and a pattern's own pitches, pitch
-    circle and clocking angle. Bosses, slots, steps, chamfers and fillets are left to
+    its holes and hole patterns (with their counts), a pattern's own pitches, pitch
+    circle and clocking angle, and the diameter of a boss a hole runs through, which
+    with the holes' locations sets out a part whose ends are round (where no flat faces
+    give an overall size). Other bosses, slots, steps, chamfers and fillets are left to
     the model."""
     if need.role == "envelope":
         return True
     found = ctx.features.features
     kinds = [found[k] for k in need.features if 0 <= k < len(found)]
+    if kinds and all(isinstance(f, Boss) for f in kinds):  # one boss, or equal ones stated once
+        return need.req.kind == "size" and all(_holed(f, found) for f in kinds)
     if not kinds or not all(isinstance(f, (Hole, Pattern)) for f in kinds):
         return False
     if isinstance(kinds[0], Pattern):
@@ -329,6 +333,24 @@ def none_finish(ctx: Context) -> str:
     return ""
 
 
+def _holed(boss: Boss, found) -> bool:
+    """Whether a hole of ``found`` runs along ``boss``'s axis (the same line, within a
+    micrometre), as the hole through a mounting boss does."""
+    d, p = boss.axis.direction, boss.axis.point
+    for f in found:
+        if not isinstance(f, Hole):
+            continue
+        e, q = f.axis.direction, f.axis.point
+        if abs(abs(d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) - 1.0) > 1e-6:
+            continue
+        w = (q[0] - p[0], q[1] - p[1], q[2] - p[2])
+        along = w[0] * d[0] + w[1] * d[1] + w[2] * d[2]
+        off = (w[0] - along * d[0], w[1] - along * d[1], w[2] - along * d[2])
+        if (off[0] ** 2 + off[1] ** 2 + off[2] ** 2) ** 0.5 <= 1e-6:
+            return True
+    return False
+
+
 def hole_ids(ctx: Context) -> frozenset[str]:
     """The ids of the part's holes and hole patterns."""
     found = ctx.features.features
@@ -339,7 +361,8 @@ def hole_ids(ctx: Context) -> frozenset[str]:
 
 def express_graphs(ctx: Context, req: Requirements) -> dict[str, Graph]:
     """Each axis's graph of what an Express drawing locates: the origin (the datum edge
-    the locations run from) and the centres of the holes, joined by the links the
+    the locations run from) and the centres of the holes (a boss's too when a hole runs
+    along it), joined by the links the
     patterns imply, so a pattern is located once, by its first member or its centre,
     and its pitches give the rest."""
     holes = hole_ids(ctx)
@@ -350,12 +373,37 @@ def express_graphs(ctx: Context, req: Requirements) -> dict[str, Graph]:
         kept = [
             p
             for p in positions
-            if p.id == origin or (p.kind == "centre" and p.features and set(p.features) <= holes)
+            # a hole's centre, also where a boss round the hole shares it
+            if p.id == origin or (p.kind == "centre" and p.features and set(p.features) & holes)
         ]
         if len(kept) < 2 or origin is None or not any(p.id == origin for p in kept):
             continue
-        out[ax] = Graph(ax, kept, req.links.get(ax, []), origin)
+        start = _express_origin(positions, kept, origin)
+        if start != origin:  # the datum edge is not shown: nothing is located to it
+            kept = [p for p in kept if p.id != origin]
+        out[ax] = Graph(ax, kept, req.links.get(ax, []), start)
     return out
+
+
+def _express_origin(positions: list[Pos], kept: list[Pos], origin: int) -> int:
+    """Where an Express drawing's locations along an axis run from: the datum edge when
+    it is an outside edge of the part, else the first hole along the axis, so the holes
+    are located from each other. Express shows no datums, and a zero on a face in the
+    middle of the part (a rib's side, the edge of a bar between round ends) reads as
+    no dimension a person would give."""
+
+    def ends(p: Pos) -> tuple[float, float]:
+        r = p.radius if p.kind == "centre" else 0.0
+        return p.value - r, p.value + r
+
+    spans = [ends(p) for p in positions]
+    lo, hi = min(a for a, _ in spans), max(b for _, b in spans)
+    at = next(p for p in kept if p.id == origin)
+    tol = max(1e-6, (hi - lo) * 1e-4)
+    if at.kind != "centre" and (abs(at.value - lo) <= tol or abs(at.value - hi) <= tol):
+        return origin
+    centres = [p for p in kept if p.kind == "centre"]
+    return min(centres, key=lambda p: p.value).id if centres else origin
 
 
 def _frame_of(ctx: Context, need: Need):

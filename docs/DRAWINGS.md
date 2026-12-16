@@ -1157,12 +1157,18 @@ An Express drawing is the simplified level with `DrawingOptions.mode` set to
 - the views the part needs for what it states, and the isometric;
 - the overall length, width and height;
 - each hole and hole pattern by size, with its count (`express_keeps`);
+- the diameter of a boss a hole runs through, which with the holes' locations
+  sets out a part whose ends are round, where no flat faces give an overall
+  size;
 - a pattern's pitches, pitch circle and clocking angle;
 - each hole, and each pattern by its first member or its centre, located from
-  the datum edges (`express_graphs`: the location graph cut down to the origin
-  and the hole centres, joined by the links the patterns imply).
+  the datum edge when it is an outside edge of the part, else from the first
+  hole along that axis, so the holes are located from each other and no
+  location runs from a face in the middle of the part (`express_graphs`: the
+  location graph cut down to the origin and the hole centres, a boss's centre
+  with them when a hole runs along it, joined by the links the patterns imply).
 
-It has no datums or GD&T, no sizes of bosses, slots, steps, chamfers or
+It has no datums or GD&T, no sizes of other bosses, slots, steps, chamfers or
 fillets, and no notes but the model-governs note of 10.10, which names the
 model in capitals (and, on a printed part, the process note its tolerance block
 points at). Its title fields come from the part (`notes.title_fields`), with
