@@ -327,6 +327,47 @@ stops when the tag and the version differ.
    `SHA256SUMS.txt.minisig`. A package built by hand joins a release only when
    the list at the tag pins it (below); one it does not pin goes out with the
    next release.
+9. List the release on winget, the Windows Package Manager. With the
+   published release's `SHA256SUMS.txt`, the one signed in step 7, write the
+   manifests:
+
+   ```text
+   python scripts/write-winget-manifests.py SHA256SUMS.txt
+   ```
+
+   The script writes, below `dist/winget/manifests`, the three files winget
+   asks of each package: `SolidSeas.Viewer`, the full edition, which winget
+   installs for the current user or for all users, and `SolidSeas.Viewer.Lite`,
+   for all users. Each names its installer by the release's versioned file
+   name, with the SHA-256 the list gives it. The version comes from the list,
+   and the release date from `CHANGELOG.md` unless `--date` gives another.
+   On a Windows PC, check each package's folder and try an install from it:
+
+   ```text
+   winget validate --manifest <folder>
+   winget settings --enable LocalManifestFiles
+   winget install --manifest <folder>
+   winget uninstall --manifest <folder>
+   ```
+
+   `winget settings --enable` needs an administrator's terminal, once on that
+   PC, and `--scope machine` on the install line tries the install for all
+   users. Run the install at the PC's own desktop, not over SSH: winget treats
+   an installer it fetched for a manifest in a folder as a download from the
+   internet, so while the installers are not code signed, Windows SmartScreen
+   asks about each one ([Installing SolidSeas](installing.md#when-windows-smartscreen-warns-you)),
+   and over SSH nobody sees that window and the install waits for good. Then copy the `manifests` folder into a fork of
+   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) and open
+   one pull request for each package, each from a branch of its own. A
+   package's first is titled `New package: SolidSeas.Viewer version X.Y.Z`,
+   and every later one `New version: SolidSeas.Viewer version X.Y.Z`. The
+   account that opens it agrees to Microsoft's contributor licence agreement
+   once, in a comment the repository's bot asks for. Its checks download each
+   installer, compare it with the SHA-256 in the manifest and install it, and
+   a moderator merges the pull request; `winget install SolidSeas.Viewer`
+   finds the release soon after. When the workflow is run again for the tag
+   (step 8), the installers' SHA-256s change: write the manifests again from
+   the new list and correct the package with a new pull request.
 
 The manual path is the fallback, for a package the workflow cannot build: the
 CAD Bridge, which needs SOLIDWORKS, or any package while the workflow's build

@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/write-winget-manifests.py` writes the winget manifests of a published release from its `SHA256SUMS.txt`: `SolidSeas.Viewer`, for the current user or for all users, and `SolidSeas.Viewer.Lite`, ready for a pull request to the Windows Package Manager's community repository. SolidSeas is not listed there yet, so `winget install` does not find it; [Building SolidSeas](docs/guide/building.md#making-a-release) says how a release gets listed.
+
 ### Fixed
 
 - Export STL from File Explorer's right-click menu, and File > Export for 3D Printing, no longer say they refuse the model's own folder: they write there, as a new file with _SSC in its name that never replaces one, and the dialog now says so.
