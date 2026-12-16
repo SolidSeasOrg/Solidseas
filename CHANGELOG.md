@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.666] - 2026-12-16
+
 ### Fixed
 
 - An Express drawing of a part whose ends are round, such as a bracket with a mounting boss at each end, now shows its major dimensions: each hole is located even where it shares its centre with a boss, the holes are located from each other when the part has no straight outside edge to measure from, and a boss a hole runs through gets its diameter. Before, such a drawing showed only the thickness and the hole callout.
