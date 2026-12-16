@@ -224,9 +224,9 @@ to compare with the list.
 
 - **Not code signed yet.** Neither edition is code signed, so SmartScreen may
   warn about the installer, and on a PC with Smart App Control on, Windows
-  blocks it. The project is applying to the SignPath Foundation, which signs
-  open-source projects for free. Until then, allow Lite in AppLocker or WDAC
-  by its hash or by its administrator-only folder.
+  blocks it. Each release's list of checksums is signed with minisign
+  instead (see above). Allow Lite in AppLocker or WDAC by its hash or by its
+  administrator-only folder.
 - **No MSI.** The installer is an Inno Setup `.exe`; there is no MSI package
   yet. Intune deploys it as a Win32 app, and SCCM and scripts run it with the
   switches above.
