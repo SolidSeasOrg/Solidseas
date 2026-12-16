@@ -507,6 +507,21 @@ def export_failed_text(result: dict[str, Any], *, out_dir: str = "", path: str |
     return "The export failed.\n\n" + error_message(err, path=path)
 
 
+# What the export dialog says of where it writes. Export for 3D Printing may write in the
+# model's own folder, as a new file (PRINT_EXPORT_NOTE); the other exports refuse it.
+EXPORT_NOTE = (
+    "SolidSeas writes only into the folder you choose here. It refuses the folder you "
+    "opened and the document's own folder, never writes a SOLIDWORKS file and replaces "
+    "an existing file only when you tick Overwrite."
+)
+PRINT_EXPORT_NOTE = (
+    "SolidSeas writes only into the folder you choose here. In the model's own folder it "
+    "writes a new file with _SSC in its name and never replaces one; in another folder it "
+    "replaces an existing file only when you tick Overwrite. It never writes a SOLIDWORKS "
+    "file."
+)
+
+
 class ExportDialog(QDialog):
     """Where to write an export, and whether an existing file may be replaced."""
 
@@ -519,6 +534,7 @@ class ExportDialog(QDialog):
         text_option: bool,
         pick: Callable[[QWidget, str, str], str] | None = None,
         formats: dict[str, str] | None = None,
+        note: str | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -537,11 +553,7 @@ class ExportDialog(QDialog):
         for key, label in (formats or {}).items():
             self.format.addItem(label, key)
         self.overwrite = QCheckBox("Overwrite existing files")
-        note = QLabel(
-            "SolidSeas writes only into the folder you choose here. It refuses the folder you "
-            "opened and the document's own folder, never writes a SOLIDWORKS file and replaces "
-            "an existing file only when you tick Overwrite."
-        )
+        note = QLabel(note or EXPORT_NOTE)
         note.setWordWrap(True)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -3734,6 +3746,7 @@ class MainWindow(QMainWindow):
             text_option=False,
             pick=self.pick_folder,
             formats=PRINT_FORMATS,
+            note=PRINT_EXPORT_NOTE,
         )
         if fmt is not None and dialog.format.findData(fmt) >= 0:
             dialog.format.setCurrentIndex(dialog.format.findData(fmt))

@@ -89,6 +89,7 @@ from .wording import error_message, plural
 
 EXIT_DONE, EXIT_NOT_DONE = 0, 1
 DELAY_MS = 1000  # a job's progress window shows once it has run this long
+FILE_DIALOG_SIZE = (960, 540)  # about the size Windows opens a Save As at
 NOTICE_MS = 5000  # how long a confirmation stays
 LONG_NOTICE_MS = 10000  # one the viewer's status line would keep longer (a print in the temporary folder)
 LONG_STATUS_MS = 12000  # a status line message kept longer than this is a long one
@@ -303,6 +304,29 @@ def show_alone(widget: QWidget) -> None:
 
 
 # --------------------------------------------------------------------------- the job
+def centred_owner(title: str) -> QWidget:
+    """An invisible window, shown, with ``title``: the owner of a native file dialog.
+    Windows opens a file dialog with its top-left corner at its owner's, so the owner
+    has the size of a usual Save As (:data:`FILE_DIALOG_SIZE`), centred on the screen the
+    pointer is on, and the dialog opens centred there. It is a window of its own, so the
+    dialog keeps a taskbar button named ``title``."""
+    from PySide6.QtCore import QRect, QSize
+    from PySide6.QtGui import QCursor, QGuiApplication
+
+    owner = QWidget(None, Qt.WindowType.FramelessWindowHint)
+    owner.setWindowTitle(title)
+    owner.setWindowOpacity(0.0)
+    screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+    if screen is not None:
+        area = screen.availableGeometry()
+        size = QSize(min(FILE_DIALOG_SIZE[0], area.width()), min(FILE_DIALOG_SIZE[1], area.height()))
+        box = QRect(area.topLeft(), size)
+        box.moveCenter(area.center())
+        owner.setGeometry(box)
+    owner.show()
+    return owner
+
+
 class QuickJob(QObject):
     """One right-click job (see the module notes): :meth:`start` runs it, ``finished``
     carries its exit code once it has ended, and :meth:`close` ends what it started.
@@ -353,15 +377,22 @@ class QuickJob(QObject):
         show_alone(box)
 
     def ask_step_path(self, suggested: str) -> str:
-        """Export STEP's Save As dialog (:func:`.stepaction.save_path`)."""
+        """Export STEP's Save As dialog (:func:`.stepaction.save_path`), over an owner of
+        its own (:func:`centred_owner`): Windows puts a file dialog with no owner in the
+        screen's top-left corner, and centres one over its owner."""
         from .stepaction import save_path
 
-        return save_path(None, self.title(), suggested)
+        owner = centred_owner(self.title())
+        try:
+            return save_path(owner, self.title(), suggested)
+        finally:
+            owner.close()
+            owner.deleteLater()
 
     def ask_export_folder(self, first: str) -> tuple[str, str, bool] | None:
         """Export for 3D Printing's dialog (:class:`.window.ExportDialog`), STL chosen, at
         ``first``: the folder, the format and whether to overwrite; None when cancelled."""
-        from .window import PRINT_FORMATS, ExportDialog, pick_folder
+        from .window import PRINT_EXPORT_NOTE, PRINT_FORMATS, ExportDialog, pick_folder
 
         remember = self.host.settings.remember_session if self.host is not None else True
         dialog = ExportDialog(
@@ -371,6 +402,7 @@ class QuickJob(QObject):
             text_option=False,
             pick=lambda parent, title, start: pick_folder(parent, title, start, remember=remember),
             formats=PRINT_FORMATS,
+            note=PRINT_EXPORT_NOTE,
         )
         if dialog.format.findData("stl") >= 0:
             dialog.format.setCurrentIndex(dialog.format.findData("stl"))
@@ -738,6 +770,7 @@ def run(request: Request, store: Any) -> int:
 
 
 __all__ = [
+    "centred_owner",
     "DELAY_MS",
     "EXIT_DONE",
     "EXIT_NOT_DONE",

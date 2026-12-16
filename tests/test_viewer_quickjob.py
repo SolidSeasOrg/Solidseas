@@ -357,7 +357,7 @@ def test_export_stl_asks_for_the_folder_with_stl_chosen_and_writes_there(app, mo
 
 
 def test_export_stl_s_dialog_is_the_viewer_s_with_stl_chosen(app, models, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QDialog
+    from PySide6.QtWidgets import QDialog, QLabel
 
     from solidseas_app.viewer import window
 
@@ -366,6 +366,7 @@ def test_export_stl_s_dialog_is_the_viewer_s_with_stl_chosen(app, models, tmp_pa
     def exec_(dialog):
         seen["title"], seen["format"] = dialog.windowTitle(), dialog.format.currentData()
         seen["folder"], seen["parent"] = dialog.folder.text(), dialog.parent()
+        seen["note"] = " ".join(w.text() for w in dialog.findChildren(QLabel) if w.wordWrap())
         return QDialog.DialogCode.Rejected
 
     monkeypatch.setattr(window.ExportDialog, "exec", exec_)
@@ -376,8 +377,45 @@ def test_export_stl_s_dialog_is_the_viewer_s_with_stl_chosen(app, models, tmp_pa
         "format": "stl",
         "folder": str(models),
         "parent": None,
+        # the model's folder is allowed here, as a new _SSC file: the words say so
+        "note": window.PRINT_EXPORT_NOTE,
     }
     assert job.codes == [quickjob.EXIT_NOT_DONE] and job.messages == []
+
+
+def test_export_step_s_save_dialog_opens_over_an_owner_centred_on_the_screen(
+    app, models, tmp_path, monkeypatch
+):
+    """Windows puts a file dialog with no owner in the screen's top-left corner and opens
+    one with its top-left at its owner's: the owner is a Save As's size, centred, shown,
+    titled for the taskbar, and gone once the dialog closes."""
+    from solidseas_app.viewer import stepaction
+
+    seen = {}
+
+    def save_path(parent, title, suggested):
+        area = parent.screen().availableGeometry()
+        seen["shown"], seen["title"] = parent.isVisible(), parent.windowTitle()
+        seen["centred"] = parent.geometry().center() == area.center()
+        width, height = quickjob.FILE_DIALOG_SIZE  # narrowed to a smaller screen
+        seen["fits"] = (parent.width(), parent.height()) == (
+            min(width, area.width()),
+            min(height, area.height()),
+        )
+        seen["owner"] = parent
+        return ""
+
+    monkeypatch.setattr(stepaction, "save_path", save_path)
+    job = _job("export-step", models / PART, _store(tmp_path))  # with the job's own dialog
+    _run(app, job)
+    owner = seen.pop("owner")
+    assert seen == {
+        "shown": True,
+        "title": f"Export STEP - {PART}",
+        "centred": True,
+        "fits": True,
+    }
+    assert not owner.isVisible()
 
 
 # -- Make Drawing -----------------------------------------------------------------------------

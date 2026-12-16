@@ -6,6 +6,11 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- Export STL from File Explorer's right-click menu, and File > Export for 3D Printing, no longer say they refuse the model's own folder: they write there, as a new file with _SSC in its name that never replaces one, and the dialog now says so.
+- Export STEP from File Explorer's right-click menu opens its Save As dialog in the middle of the screen instead of in the top-left corner.
+
 ## [0.2.666] - 2026-12-16
 
 ### Fixed
