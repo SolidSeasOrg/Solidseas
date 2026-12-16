@@ -6,6 +6,8 @@ while the project takes shape.
 
 ## [Unreleased]
 
+## [0.2.662] - 2026-12-16
+
 ### Added
 
 - SolidSeas Viewer adds a SolidSeas submenu to File Explorer's right-click menu of the 3D files it reads: Open, 3D Print, Export STEP, Export STL, Make Drawing and Copy BOM, each only on the file types it works for. An entry opens the viewer, or hands the file to the one already open, and runs the viewer's own command; choosing an entry for several files gives one window that takes them in turn. The installer adds the menu unless "Add SolidSeas to the right-click menu" is unticked (`/MERGETASKS="!contextmenu"` in a silent install), changes no file association, and removes the menu when uninstalled. SolidSeas Viewer Lite has its own SolidSeas Lite submenu, shown when one file is selected, and still carries no networking code.
