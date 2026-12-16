@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the version-bump pre-commit hook by chaining onto whatever hook is
-# already active. Safe to run more than once.
+# already active, and the attribution check (.githooks/commit-msg and
+# .githooks/pre-push). Safe to run more than once.
 #
 # Respects core.hooksPath, so an existing hook keeps running and ours is
 # appended inside marker lines. Re-running replaces only the block between the
@@ -37,7 +38,9 @@ if [ -n "$TRACKED" ]; then
   for tracked_hook in "$ROOT/$TRACKED"/*; do
     [ -f "$tracked_hook" ] || continue
     name="$(basename "$tracked_hook")"
-    [ "$name" = "pre-commit" ] && continue  # written below, with the version bump after it
+    case "$name" in
+      pre-commit|commit-msg|pre-push) continue ;;  # written below, with this repository's checks
+    esac
     printf '%s\n' '#!/usr/bin/env sh' \
       "# Written by scripts/install-git-hooks.sh: runs the tracked hook $TRACKED/$name." \
       "exec \"\$(git rev-parse --show-toplevel)/$TRACKED/$name\" \"\$@\"" >"$HOOKS_PATH/$name"
@@ -72,16 +75,66 @@ if [ ! -f "$HOOK" ]; then
   printf '#!/usr/bin/env bash\n\n%s\n' "$BLOCK" >"$HOOK"
   chmod +x "$HOOK"
   echo "installed $HOOK"
-  exit 0
+else
+  TMP="$(mktemp)"
+  awk -v begin="$BEGIN" -v end="$END" '
+    $0 == begin { skip = 1; next }
+    $0 == end { skip = 0; next }
+    !skip { print }
+  ' "$HOOK" >"$TMP"
+  printf '\n%s\n' "$BLOCK" >>"$TMP"
+  mv "$TMP" "$HOOK"
+  chmod +x "$HOOK"
+  echo "updated $HOOK"
 fi
 
-TMP="$(mktemp)"
-awk -v begin="$BEGIN" -v end="$END" '
-  $0 == begin { skip = 1; next }
-  $0 == end { skip = 0; next }
-  !skip { print }
-' "$HOOK" >"$TMP"
-printf '\n%s\n' "$BLOCK" >>"$TMP"
-mv "$TMP" "$HOOK"
-chmod +x "$HOOK"
-echo "updated $HOOK"
+# The attribution check: commit-msg and pre-push run the tracked hooks in .githooks, which call
+# scripts/attribution-check.sh, and then the tracked hook of the same name when there is one.
+# A hook this installer wrote (or none) is written again; one that already runs the check is
+# kept; any other is left alone, with the line to add printed.
+ABEGIN="# --- BEGIN SOLIDSEAS ATTRIBUTION CHECK ---"
+AEND="# --- END SOLIDSEAS ATTRIBUTION CHECK ---"
+for name in commit-msg pre-push; do
+  hook="$HOOKS_PATH/$name"
+  if [ -f "$hook" ] && grep -qF "$ABEGIN" "$hook"; then
+    echo "kept $hook (it already runs the attribution check)"
+    continue
+  fi
+  if [ -f "$hook" ] && ! { [ "$(wc -l <"$hook")" -le 3 ] \
+      && grep -q '^# Written by scripts/install-git-hooks.sh: runs the tracked hook' "$hook"; }; then
+    echo "left $hook alone: it is not one this installer wrote. Add to it:" >&2
+    if [ "$name" = pre-push ]; then
+      echo "  sh \"\$(git rev-parse --show-toplevel)/.githooks/pre-push\" \"\$@\"   (it reads the hook's stdin)" >&2
+    else
+      echo "  sh \"\$(git rev-parse --show-toplevel)/.githooks/commit-msg\" \"\$1\" || exit 1" >&2
+    fi
+    continue
+  fi
+  {
+    echo '#!/usr/bin/env sh'
+    echo "# Written by scripts/install-git-hooks.sh: runs the attribution check, then any tracked $name."
+    echo 'top="$(git rev-parse --show-toplevel)"'
+    if [ "$name" = pre-push ]; then
+      echo 'lines=$(cat)'
+      echo "$ABEGIN"
+      echo 'if [ -f "$top/.githooks/pre-push" ]; then'
+      echo '  printf '"'"'%s\n'"'"' "$lines" | sh "$top/.githooks/pre-push" "$@" || exit $?'
+      echo 'fi'
+      echo "$AEND"
+      if [ -n "$TRACKED" ]; then
+        echo "tracked=\"\$top/$TRACKED/pre-push\""
+        echo 'if [ -x "$tracked" ]; then printf '"'"'%s\n'"'"' "$lines" | "$tracked" "$@" || exit $?; fi'
+      fi
+    else
+      echo "$ABEGIN"
+      echo 'if [ -f "$top/.githooks/commit-msg" ]; then sh "$top/.githooks/commit-msg" "$1" || exit 1; fi'
+      echo "$AEND"
+      if [ -n "$TRACKED" ]; then
+        echo "tracked=\"\$top/$TRACKED/commit-msg\""
+        echo 'if [ -x "$tracked" ]; then "$tracked" "$@" || exit $?; fi'
+      fi
+    fi
+  } >"$hook"
+  chmod +x "$hook"
+  echo "installed $hook"
+done

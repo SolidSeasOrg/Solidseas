@@ -23,8 +23,15 @@ phase order.
 - Commits are authored as `solidground34321` with that account's GitHub
   noreply address. The repository config sets this; do not change it.
 - The repository lives at github.com/SolidSeasOrg/Solidseas.
-- Never add Co-Authored-By trailers, AI attribution or session links to commit
-  messages.
+- No AI attribution anywhere: no co-author trailer naming an assistant, no
+  "Generated with" footer, no session link or session trailer, in commit
+  messages, pull request, issue and release text, or code and workflow
+  comments. Commits use a GitHub noreply address, never a personal one.
+- `scripts/install-git-hooks.sh` turns on the guard in each clone: this clone's
+  commit-msg and pre-push hooks run `.githooks/commit-msg` and
+  `.githooks/pre-push`, which call `scripts/attribution-check.sh`. The
+  Attribution workflow (`.github/workflows/attribution.yml`) runs the same check
+  on every push and pull request.
 - Subjects are plain English sentences in sentence case, with no trailing
   period and no conventional-commit prefixes.
 - Bodies are narrative: what was measured, what changed, what was deliberately

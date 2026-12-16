@@ -41,6 +41,12 @@ commit, which is how this project numbers its versions. If the hook gives you
 trouble, skip it and say so in your pull request; a maintainer will set the
 version when merging.
 
+The same installer turns on the attribution check (`.githooks/commit-msg` and
+`.githooks/pre-push`, which run `scripts/attribution-check.sh`). It refuses a
+commit message that credits an AI tool and a commit made with an address that
+is not a GitHub noreply one. The Attribution workflow runs the same check on
+every push and pull request.
+
 ## Running the checks
 
 ```bash
@@ -76,6 +82,10 @@ and a maintainer will run them.
   deliberately left alone. A last line with the test count and lint state is
   appreciated, for example `1,204 tests, ruff clean.`
 - Keep each commit to one change where you can.
+- Commit with your GitHub noreply address (Settings, Emails on GitHub).
+- No AI attribution: no co-author trailer for an assistant, no "Generated
+  with" footer and no session link, in commits, pull requests, issues, release
+  notes or code comments.
 
 ## Changelog
 

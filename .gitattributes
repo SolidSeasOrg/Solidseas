@@ -5,6 +5,7 @@
 *.sh text eol=lf
 scripts/git-hooks/* text eol=lf
 .beads/hooks/* text eol=lf
+.githooks/* text eol=lf
 # A patch the OCCT package carries applies to its source as it is, with LF endings
 packaging/occt/*.patch text eol=lf
 

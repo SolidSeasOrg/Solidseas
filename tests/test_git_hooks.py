@@ -65,7 +65,7 @@ def test_a_tracked_hooks_folder_is_wrapped_never_edited(tmp_path):
     assert _git(repo, "status", "--porcelain") == ""  # nothing tracked changed
     own = Path(_git(repo, "config", "--get", "core.hooksPath"))
     assert own.name == "solidseas-hooks" and own.parent == (repo / ".git").resolve()
-    assert sorted(p.name for p in own.iterdir()) == ["pre-commit", "pre-push"]
+    assert sorted(p.name for p in own.iterdir()) == ["commit-msg", "pre-commit", "pre-push"]
     # a commit runs the tracked hook, then bumps the version
     (repo / "a.txt").write_text("a\n")
     _git(repo, "add", "a.txt")
@@ -77,7 +77,7 @@ def test_a_tracked_hooks_folder_is_wrapped_never_edited(tmp_path):
     _git(repo, "add", ".beads/hooks/post-merge")
     _git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "Add a hook")
     _install(repo)
-    assert sorted(p.name for p in own.iterdir()) == ["post-merge", "pre-commit", "pre-push"]
+    assert sorted(p.name for p in own.iterdir()) == ["commit-msg", "post-merge", "pre-commit", "pre-push"]
     assert (own / "pre-commit").read_text().count("BEGIN SOLIDSEAS VERSION BUMP") == 1
     assert _git(repo, "status", "--porcelain") == ""
 
@@ -101,3 +101,61 @@ def test_committing_the_release_s_package_list_keeps_the_release_s_version(tmp_p
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "Add a")
     assert _git(repo, "show", "HEAD:src/solidseas/__init__.py") == '__version__ = "1.2.4"'
+
+
+def _with_attribution_check(repo: Path) -> None:
+    """Add the tracked attribution check and its hooks, as this repository has them."""
+    (repo / ".githooks").mkdir()
+    for rel in (".githooks/commit-msg", ".githooks/pre-push", "scripts/attribution-check.sh"):
+        shutil.copy2(ROOT / rel, repo / rel)
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "Add the attribution check")
+
+
+@needs_shell
+def test_the_attribution_check_runs_before_the_tracked_hooks(tmp_path):
+    repo = _repo(tmp_path)
+    _with_attribution_check(repo)
+    _install(repo)
+    _git(repo, "config", "user.name", "t")  # the address rule judges this clone's own commits
+    own = Path(_git(repo, "config", "--get", "core.hooksPath"))
+    assert (own / "commit-msg").read_text().count("BEGIN SOLIDSEAS ATTRIBUTION CHECK") == 1
+    assert ".beads/hooks/pre-push" in (own / "pre-push").read_text()
+    # _git commits as t@example.com, which is not a noreply address: commit-msg refuses it
+    (repo / "a.txt").write_text("a\n")
+    _git(repo, "add", "a.txt")
+    with pytest.raises(subprocess.CalledProcessError) as refused:
+        _git(repo, "commit", "-q", "-m", "Add a")
+    assert "noreply" in refused.value.stderr
+    address = "1+t@users.noreply.github.com"
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_COMMITTER_NAME": "t"}
+    env |= {"GIT_AUTHOR_EMAIL": address, "GIT_COMMITTER_EMAIL": address}
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-q", "-m", "Add a"], check=True, capture_output=True, env=env
+    )
+    # pre-push checks what goes out, then hands the same lines to the tracked hook
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    with pytest.raises(subprocess.CalledProcessError):
+        _git(repo, "push", "-q", str(remote), "HEAD:refs/heads/main")  # the earlier commits are t's
+    tracked_push = repo / ".beads" / "hooks" / "pre-push"
+    tracked_push.write_text('#!/bin/sh\ncat >"$(git rev-parse --git-dir)/tracked-push"\n')
+    _git(repo, "-c", "attribution.email-pattern=.", "push", "-q", str(remote), "HEAD:refs/heads/main")
+    assert "refs/heads/main" in (repo / ".git" / "tracked-push").read_text()
+    # run again: kept, not doubled
+    assert "kept" in _install(repo)
+    assert (own / "pre-push").read_text().count("BEGIN SOLIDSEAS ATTRIBUTION CHECK") == 1
+
+
+@needs_shell
+def test_a_hook_the_installer_did_not_write_is_left_alone(tmp_path):
+    repo = _repo(tmp_path)
+    _install(repo)
+    own = Path(_git(repo, "config", "--get", "core.hooksPath"))
+    custom = "#!/bin/sh\n# a guard of this clone's own\nexit 0\n"
+    (own / "pre-push").write_text(custom)
+    result = subprocess.run(
+        ["bash", str(repo / "scripts" / "install-git-hooks.sh")], check=True, capture_output=True, text=True
+    )
+    assert (own / "pre-push").read_text() == custom
+    assert "left" in result.stderr and ".githooks/pre-push" in result.stderr
