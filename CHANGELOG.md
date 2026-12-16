@@ -6,6 +6,10 @@ while the project takes shape.
 
 ## [Unreleased]
 
+### Fixed
+
+- A file opened from File Explorer's right-click menu, or by opening a file in the viewer, is now selected as soon as the listing of its folder reaches it, instead of once the whole folder is listed. Make Drawing, 3D Print and the other right-click entries on a file in a large folder, such as Documents, started only after every file below it had been listed, which could take minutes.
+
 ## [0.2.663] - 2026-12-16
 
 ### Added

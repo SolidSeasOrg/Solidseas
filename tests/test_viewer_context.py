@@ -222,6 +222,25 @@ def test_a_request_handed_over_by_another_launch_runs_in_this_window(menu):
             pass
 
 
+def test_a_file_opened_from_file_explorer_is_selected_as_soon_as_its_row_is_listed(menu, monkeypatch):
+    """The file is selected when the listing has its row, not when the whole folder is
+    listed: in a folder of thousands of files that is minutes later, and the right-click
+    menu's commands wait for the selection."""
+    w = menu.window
+    at_finish = []
+    finish = w._finish_listing
+
+    def record(result):
+        at_finish.append((w._pending_select, w._entry is not None))
+        return finish(result)
+
+    monkeypatch.setattr(w, "_finish_listing", record)
+    w.show_file(menu.path(PART))
+    _wait(menu.app, lambda: at_finish and not w.busy)
+    assert at_finish[0] == (None, True)  # already selected and shown when the listing ended
+    assert menu.actions._shown(menu.path(PART))
+
+
 def test_make_drawing_from_file_explorer_starts_as_express_whatever_the_setting(menu):
     from solidseas_app.viewer.drawingaction import DrawingController
 

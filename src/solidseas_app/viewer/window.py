@@ -1871,15 +1871,33 @@ class MainWindow(QMainWindow):
 
     def _add_rows(self, batch: list) -> None:
         """Rows for a listing's ``batch``: new rows, and the documents read since their
-        names were listed (pending rows, replaced in place)."""
+        names were listed (pending rows, replaced in place). The document waiting to be
+        selected is selected as soon as its own row is in (:meth:`_select_pending_now`)."""
         rows, replaced = self.model.merge(batch)
         self._listed += len(rows)
         self._count_rows(rows, replaced)
+        self._select_pending_now()
         if self._not_started is None:  # said once for the listing, with the first reason
             for row in (*rows, *(new for _, new in replaced)):
                 self._not_started = workers_not_started(row.entry.get("error"))
                 if self._not_started is not None:
                     break
+
+    def _select_pending_now(self) -> None:
+        """Select the document waiting to be selected (a file opened from File Explorer,
+        its right-click menu or the command line) once the listing has its row, by its
+        exact path below the folder, rather than when the whole folder is listed: in a
+        folder of thousands of files that is minutes later, and the right-click menu's
+        commands wait for the selection (:mod:`.contextactions`). A name that matches
+        no path, as Back's selection may, still waits for the end of the listing."""
+        pending = self._pending_select
+        if not pending or self._staged is not None:
+            return
+        row = self.model.find_path(pending)
+        if row is None:
+            return
+        self._pending_select = None
+        self.select_document(pending)
 
     def _count_rows(self, rows: list, replaced: list) -> None:
         """The folder tree's counts for ``rows`` added and the ``(old, new)`` rows ``replaced``."""
