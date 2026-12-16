@@ -322,7 +322,9 @@ def write_drawing(
     The folder is checked again first (``document.folder_problem``, ``opened`` the
     folder the viewer has open); a refused one raises ``OutputRefusedError`` and
     nothing is written. A name taken by any file gets the next free one, so nothing is
-    ever replaced."""
+    ever replaced; one another drawing takes between the choice of the name and the
+    write (two made at once from File Explorer, of parts of one name) is chosen again,
+    up to :data:`NAME_TRIES` times."""
     problem = document.folder_problem(folder, opened)
     if problem is not None:
         raise OutputRefusedError(f"{problem}: {folder}", detail={"rule": "output_folder"})
@@ -333,20 +335,41 @@ def write_drawing(
         data = exported.get(kind)
         if data is None:
             continue
-        target = document.export_target(drawing, folder, kind)
-        saved = document.write_output(
-            target.path, lambda fh, d=data: fh.write(d), replaces=target.replaces, opened=opened
-        )
+        for tries_left in range(NAME_TRIES - 1, -1, -1):
+            target = document.export_target(drawing, folder, kind)
+            try:
+                saved = document.write_output(
+                    target.path, lambda fh, d=data: fh.write(d), replaces=target.replaces, opened=opened
+                )
+                break
+            except OutputRefusedError as exc:
+                if not (tries_left and _taken_meanwhile(exc, target)):
+                    raise
         drawing = document.record_output(drawing, kind, os.path.basename(saved.path), saved.sha256)
         files.append(saved.path)
         if target.renamed:
             words.append(target.words)
-    target = document.save_target(drawing, os.path.join(folder, document.drawing_file_name(drawing)))
-    drawing = locate.with_model_path(drawing, part, target.path)
-    saved = document.save(drawing, target.path, replaces=target.replaces, opened=opened)
+    for tries_left in range(NAME_TRIES - 1, -1, -1):
+        target = document.save_target(drawing, os.path.join(folder, document.drawing_file_name(drawing)))
+        located = locate.with_model_path(drawing, part, target.path)
+        try:
+            saved = document.save(located, target.path, replaces=target.replaces, opened=opened)
+            break
+        except OutputRefusedError as exc:
+            if not (tries_left and _taken_meanwhile(exc, target)):
+                raise
     if target.renamed:
         words.insert(0, target.words)
     return Written(saved.path, (*files, saved.path), tuple(words), saved.drawing)
+
+
+NAME_TRIES = 20  # names chosen for one file of a drawing, when others take them meanwhile
+
+
+def _taken_meanwhile(exc: OutputRefusedError, target: Any) -> bool:
+    """Whether the write to ``target``, a new name, was refused because a file came there
+    after the name was chosen."""
+    return target.replaces is None and (getattr(exc, "detail", None) or {}).get("rule") == "exists"
 
 
 # --------------------------------------------------------------------------- words (no Qt)

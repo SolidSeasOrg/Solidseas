@@ -195,7 +195,8 @@ class ExpressRun(QObject):
     """One Express drawing in progress, in a pool thread of its own. ``done(path)`` is
     emitted once it is written; ``failed(words)`` when it could not be made or
     written; ``cancelled()`` once :meth:`cancel` has stopped it; ``progress(info)``
-    as each stage starts (see :func:`make_express`)."""
+    as each stage starts (see :func:`make_express`), the last kept in :attr:`heard` for
+    a progress window shown later."""
 
     done = Signal(str)
     failed = Signal(str)
@@ -224,6 +225,7 @@ class ExpressRun(QObject):
         self.job: Any = None
         self.running = threading.Event()
         self.stopped = False
+        self.heard: Any = None  # the last stage that started
 
     def start(self) -> None:
         from .drawingwizard import error_words
@@ -250,9 +252,13 @@ class ExpressRun(QObject):
             return {"path": written.path}
 
         self.job = Job(work)
-        self.job.signals.progress.connect(self.progress)
+        self.job.signals.progress.connect(self._heard)
         self.job.signals.finished.connect(self._finished)
         self.pool.start(self.job)
+
+    def _heard(self, info: Any) -> None:
+        self.heard = info
+        self.progress.emit(info)
 
     def cancel(self) -> None:
         """Stop the drawing: before its next request, and the drawing process's request in

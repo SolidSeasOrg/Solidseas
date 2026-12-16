@@ -69,6 +69,7 @@ PRINT_TIP = "Export the selected part or assembly for 3D printing and open it in
 CANCEL_TEXT = "Cancel &3D Print"
 CANCEL_ITEM = "Cancel 3D Print"  # a menu's entry while an export runs
 CANCEL_TIP = "Stop preparing the 3D print; nothing is sent to the program"
+CANCEL_HINT = " (Cancel 3D Print stops it)"  # ends the status line while an export runs
 MENU_TITLE = "3D Print Pro&gram"
 CHOOSE_OTHER = "Choose Another Program..."
 WHERE_TO_CHANGE = "Settings > 3D Print Program changes it."
@@ -191,11 +192,26 @@ class ChooseProgramDialog(QDialog):
             self.accept()
 
 
+def choose_program(
+    parent, detected: list[printing.Program], pick, title: str | None = None
+) -> printing.Program | None:
+    """Ask which program 3D Print sends to (:class:`ChooseProgramDialog`, ``title`` its
+    window's title when given); None when it was cancelled."""
+    dialog = ChooseProgramDialog(parent, detected, pick)
+    if title:
+        dialog.setWindowTitle(title)
+    try:
+        return dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
+    finally:
+        dialog.deleteLater()
+
+
 class PrintController(QObject):
     """The 3D Print action, its menu of programs and formats, and the print itself.
 
-    ``detect``, ``pick_file`` (a program's file, or "" when cancelled) and ``ask``
-    (the chooser dialog) are attributes so tests can stand in for them, and so are
+    ``detect``, ``pick_file`` (a program's file, or "" when cancelled), ``ask`` (the
+    chooser dialog) and ``_message`` (a message box) are attributes so tests and File
+    Explorer's 3D Print (:mod:`.quickjob`) can stand in for them, and so are
     ``launch`` and ``export`` (None: :func:`.printing.launch` and
     :func:`.printing.export_in_process`, looked up each time) and ``today`` (the date
     a print file is named with); ``out_base`` is the folder under which the temporary
@@ -334,11 +350,7 @@ class PrintController(QObject):
             self.set_program(program)
 
     def _ask(self, detected: list[printing.Program]) -> printing.Program | None:
-        dialog = ChooseProgramDialog(self.window, detected, self.pick_file)
-        try:
-            return dialog.chosen if dialog.exec() == QDialog.DialogCode.Accepted else None
-        finally:
-            dialog.deleteLater()
+        return choose_program(self.window, detected, self.pick_file)
 
     def fill_menu(self) -> None:
         """The detected programs and the one chosen, Choose Another Program..., and the
@@ -556,8 +568,8 @@ class PrintController(QObject):
         self.busy = True
         self._show_busy(True)
         self.window.statusBar().showMessage(
-            f"Preparing the {printing.FORMAT_LABELS[made]} of {target.name} for {program.name}... "
-            "(Cancel 3D Print stops it)"
+            f"Preparing the {printing.FORMAT_LABELS[made]} of {target.name} for {program.name}..."
+            + CANCEL_HINT
         )
         self._job = Job(work)
         self.window._start(

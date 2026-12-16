@@ -118,6 +118,7 @@ from .menus import relay_status_tips
 from .modelview import is_internal
 from .preview import PreviewPane, files_text
 from .reading import (
+    BOM_TYPE_SHOWN,
     DOC_TYPES,
     ROOT_ID,
     date_text,
@@ -833,7 +834,7 @@ class DetailsPanel(QWidget):
         self.bom_type = QComboBox()
         for t in BOM_TYPES:
             self.bom_type.addItem(BOM_TYPE_NAMES[t].capitalize(), t)
-        self.bom_type.setCurrentIndex(BOM_TYPES.index("indented"))
+        self.bom_type.setCurrentIndex(BOM_TYPES.index(BOM_TYPE_SHOWN))
         self.bom_type.activated.connect(lambda _i: self._show_bom())
         self.bom_counts = QLabel()
         self.bom_counts.setTextFormat(Qt.TextFormat.PlainText)

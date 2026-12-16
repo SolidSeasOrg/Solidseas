@@ -12,6 +12,10 @@ while the project takes shape.
 - A drawing of a STEP file no longer takes its title from the file header's description, which holds the exporter's words ("STEP AP203", "Open CASCADE Model") rather than the part's: the title falls back to the file's name.
 - A file opened from File Explorer's right-click menu, or by opening a file in the viewer, is now selected as soon as the listing of its folder reaches it, instead of once the whole folder is listed. Make Drawing, 3D Print and the other right-click entries on a file in a large folder, such as Documents, started only after every file below it had been listed, which could take minutes.
 
+### Changed
+
+- File Explorer's right-click entries 3D Print, Export STEP..., Export STL..., Make Drawing and Copy BOM no longer open the viewer window. Each runs on its own, showing only the dialog it needs, a progress window when it takes more than a second, and a short confirmation when it is done. Copy BOM says how many rows it copied, and the BOM stays on the clipboard. Choosing an entry for several files runs it once for each file, and two drawings made at once of parts with the same name each get a name of their own. Open works as before.
+
 ## [0.2.663] - 2026-12-16
 
 ### Added

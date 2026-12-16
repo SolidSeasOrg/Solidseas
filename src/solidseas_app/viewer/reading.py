@@ -50,6 +50,7 @@ from solidseas.resolve import IndexCache, resolve_references
 ROOT_ID = "folder"  # the root id the opened folder gets for reference resolution
 SECTIONS = ("summary", "preview", "components", "references", "bom", "paths")
 BOM_FORMATS = {"csv": ("text/csv", ".csv"), "json": ("application/json", ".json")}
+BOM_TYPE_SHOWN = "indented"  # the BOM type the BOM tab shows first, which File Explorer's Copy BOM copies
 DOC_TYPES = {"part": "Part", "assembly": "Assembly", "drawing": "Drawing"}
 _EXTENSION_TYPES = {".sldprt": "part", ".sldasm": "assembly", ".slddrw": "drawing"}
 
@@ -457,6 +458,37 @@ def read_section_pooled(
     if isinstance(got, dict):
         return got
     return got[0][1]
+
+
+def read_bom_pooled(
+    path: str,
+    folder: str,
+    pool,
+    *,
+    within: str | None = None,
+    outside: bool = True,
+) -> Section:
+    """The ``bom`` section of the assembly at ``path`` in its active configuration, as the
+    details panel reads it once the document is selected (:func:`read_document_pooled`'s
+    second call, :data:`LATER_SECTIONS`, whose references give the BOM their resolution),
+    in a worker of ``pool``. A document that does not open, or a call that fails, is the
+    section's error."""
+    from .listingpool import DETAILS_SECONDS
+
+    params = {
+        "path": path,
+        "folder": folder,
+        "within": within or folder,
+        "nested": [],
+        "outside": outside,
+        "cache_key": None,
+        "index_file": None,
+    }
+    got = _pooled(pool, params, LATER_SECTIONS, DETAILS_SECONDS)
+    if isinstance(got, dict):
+        return got
+    sections = dict(got)
+    return sections.get("bom") or sections["open"]
 
 
 # --------------------------------------------------------------------------- exports

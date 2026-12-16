@@ -53,11 +53,13 @@ Options:
 
 File Explorer's right-click menu (:mod:`.contextmenu`) starts the viewer with one of
 ``--open FILE``, ``--print FILE``, ``--export-to-step FILE``, ``--export-to-stl FILE``,
-``--make-drawing FILE`` and ``--copy-bom FILE``, alone: a viewer already running is
-handed the request and this launch exits (:mod:`.handoff`); otherwise this one becomes
-that viewer. Either way the request runs through the viewer's own command
-(:mod:`.contextactions`), after its file is checked. Every launch but a self-test takes the
-requests of later ones when no viewer is running yet.
+``--make-drawing FILE`` and ``--copy-bom FILE``, alone. With ``--open`` a viewer already
+running is handed the file and this launch exits (:mod:`.handoff`); otherwise this one
+becomes that viewer, lists the file's folder and selects it (:mod:`.contextactions`).
+Every launch that opens the window, but a self-test, takes the files of later ones when
+no viewer is running yet. Each of the others runs its one job in this process with no
+viewer window and exits (:mod:`.quickjob`): it never hands anything over or takes
+anything.
 
 Settings come from ``SolidSeas\\Viewer.ini`` in the roaming application-data
 folder (:mod:`.settings`), and each document's looks in the 3D view from
@@ -67,8 +69,9 @@ the looks it makes in memory.
 
 The packaged viewer has no console, so a usage error is shown in a message box,
 and an unexpected exception in the window is shown instead of ending the program.
-Exit codes: 0 success, 1 a self-test failed, 2 a usage error, 3 a self-test
-output refused by a write guard (the library's code for a refusal).
+Exit codes: 0 success, 1 a self-test failed or a right-click job was not done (refused,
+failed or cancelled), 2 a usage error, 3 a self-test output refused by a write guard (the
+library's code for a refusal).
 """
 
 import argparse
@@ -260,13 +263,14 @@ class _Request(argparse.Action):
 
 
 REQUEST_HELP = {
-    "open": "open FILE: its folder is listed and the file selected",
+    "open": "open FILE: its folder is listed and the file selected; a viewer already running is handed it",
     "print": "3D Print FILE, as the 3D Print button does",
     "export-step": "export FILE as STEP, as File > Export STEP does, to a file you choose",
     "export-stl": "export FILE as STL, as File > Export for 3D Printing does, to a folder you choose",
     "drawing": "make an Express drawing of FILE and open it in the drawing editor",
     "copy-bom": "copy the BOM of the assembly FILE to the clipboard, as Edit > Copy BOM does",
 }
+ALONE = ", with no viewer window, then exit"  # how each option but --open runs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -283,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
             metavar="FILE",
             const=entry.action,
             action=_Request,
-            help=f"{REQUEST_HELP[entry.action]}; a viewer already running is handed the request (the "
+            help=f"{REQUEST_HELP[entry.action]}{'' if entry.action == 'open' else ALONE} (the "
             "right-click menu's options: one of them, alone)",
         )
     p.set_defaults(request=None)
@@ -685,6 +689,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         store = SettingsStore(default_path())
         looks_path = path_beside(default_path())  # each document's looks in 3D, kept between runs
+        if args.request is not None and args.request[0] != "open":
+            # A right-click job: no window, no folder listed, no hand-off (.quickjob).
+            from .contextmenu import Request
+            from .quickjob import run as run_job
+
+            action, path = args.request
+            return run_job(Request(action, os.path.abspath(path)), store)
 
     with caches:
         code, stopped = _show(args, store, looks_path)
@@ -708,13 +719,13 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(window_icon())
     request, claim = None, None
-    if args.request is not None and not args.self_test:
+    if args.request is not None and not args.self_test:  # --open: main() runs the others
         from .contextmenu import Request
 
         action, path = args.request
         request = Request(action, os.path.abspath(path))
     if not args.self_test and not edition.LITE:
-        # One viewer for many files (.handoff): hand the request to the viewer running, or
+        # One viewer for many files (.handoff): hand the file to the viewer running, or
         # become that viewer. The self-test never does either, and Lite, which carries no
         # QtNetwork, has no hand-off: its menu is offered for one file at a time.
         from . import handoff
@@ -778,7 +789,7 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
     else:
         from .contextactions import ContextActions
 
-        actions = ContextActions(window)  # the right-click menu's requests, this one's and later ones
+        actions = ContextActions(window)  # Open from the right-click menu, this launch's and later ones
         window.context_actions = actions
         if claim is not None and claim.server is not None:
             actions.serve(claim.server)

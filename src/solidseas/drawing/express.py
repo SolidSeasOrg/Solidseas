@@ -10,15 +10,16 @@ of Drawing Settings' People list, and nothing else, so the part's own properties
 the part number, description and material and the finish is NONE where the part
 names none (``plan.notes.title_fields``).
 
-What the planner draws for it (``plan.express_keeps`` and ``plan.express_graphs``):
-the overall length, width and height; each hole and hole pattern by size, with its
-count (such as 4X); a pattern's pitches, pitch circle and clocking angle; and each hole
+What the planner draws for it (``plan.express_keeps`` and ``plan.express_graphs``): the
+overall length, width and height; each hole and hole pattern by size, with its count
+(such as 4X); a pattern's pitches, pitch circle and clocking angle; and each hole
 located from an outside datum edge, or from the first hole where the datum edge lies
 inside the part; and the diameter of a boss a hole runs through. No datums or GD&T, no
-chamfers, fillets, other bosses, slots or steps, and no notes but the model-governs note (and a printed part's process note,
-which its general tolerances are). The checks treat what Express leaves out on purpose
-as information (``checks.EXPRESS_INFORMATION``). An assembly's Express drawing is its
-usual one: the overall size, the views and the parts list with balloons.
+chamfers, fillets, other bosses, slots or steps, and no notes but the model-governs note
+(and a printed part's process note, which its general tolerances are). The checks treat
+what Express leaves out on purpose as information (``checks.EXPRESS_INFORMATION``). An
+assembly's Express drawing is its usual one: the overall size, the views and the parts
+list with balloons.
 """
 
 from __future__ import annotations

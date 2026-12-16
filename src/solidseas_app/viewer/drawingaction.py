@@ -76,7 +76,7 @@ import weakref
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QStandardPaths, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QStyle, QToolBar
 
@@ -322,6 +322,10 @@ class DrawingController(QObject):
         self.make_express: Callable[..., Any] | None = None
         self.express: Any = None  # the Express drawing being made, while it is
         self.express_progress: Any = None  # its progress window, while it is shown
+        # make_progress(name) -> the progress window (None: ExpressProgress on the window),
+        # shown once the drawing has run progress_delay_ms (File Explorer's Make Drawing)
+        self.make_progress: Callable[[str], Any] | None = None
+        self.progress_delay_ms = 0
         self.settings_path: str | None = None
         self.pick_drawing: Callable[[str], str] = self._pick_drawing
         self.message: Callable[[QMessageBox.Icon, str], None] = self._message
@@ -685,19 +689,38 @@ class DrawingController(QObject):
 
     def _show_express_progress(self, run: Any, name: str) -> None:
         """The progress window of the Express drawing ``run`` of ``name``: the stage it is
-        at, and Cancel (:class:`.drawingmode.ExpressProgress`). None in the dry run."""
+        at, and Cancel (:class:`.drawingmode.ExpressProgress`), at once, or once the
+        drawing has run :attr:`progress_delay_ms` when it has not finished by then. None
+        in the dry run."""
         if self.dry_run:
             return
-        from .drawingmode import ExpressProgress
-
         self._close_express_progress()
-        window = ExpressProgress(self.window, name)
-        progress = getattr(run, "progress", None)
-        if progress is not None:
-            progress.connect(window.heard)
         stopped = getattr(run, "cancelled", None)
         if stopped is not None and hasattr(stopped, "connect"):
             stopped.connect(self._express_cancelled)
+        if self.progress_delay_ms <= 0:
+            self._open_express_progress(run, name)
+            return
+
+        def due() -> None:
+            if self.express is run and not getattr(run, "finished", False) and not self._closed:
+                self._open_express_progress(run, name)
+
+        QTimer.singleShot(self.progress_delay_ms, self, due)
+
+    def _open_express_progress(self, run: Any, name: str) -> None:
+        if self.make_progress is not None:
+            window = self.make_progress(name)
+        else:
+            from .drawingmode import ExpressProgress
+
+            window = ExpressProgress(self.window, name)
+        progress = getattr(run, "progress", None)
+        if progress is not None:
+            progress.connect(window.heard)
+        heard = getattr(run, "heard", None)
+        if heard is not None:
+            window.heard(heard)  # the stage it is at, when the window comes later
         window.canceled.connect(lambda: self._cancel_express(run))
         self.express_progress = window
         window.show()

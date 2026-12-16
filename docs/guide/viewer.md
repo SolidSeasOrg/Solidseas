@@ -276,30 +276,46 @@ assembly, or one that was not found, has it greyed with the reason.
 
 The installer adds a **SolidSeas** submenu to File Explorer's right-click menu
 of the 3D files the viewer reads. On Windows 11 it is under **Show more
-options**. Each entry opens the viewer, or uses the one already open, and runs
-the viewer's own command on the file:
+options**. Open opens the viewer, or uses the one already open. The other
+entries run the viewer's own command on the file without opening the viewer
+window: each shows only the dialog it needs, a progress window when it takes
+more than a second, and a short confirmation when it is done.
 
 | Entry | Does | For |
 |---|---|---|
 | Open | lists the file's folder and selects the file | every format the viewer reads |
 | 3D Print | sends the file to your slicer, as the 3D Print button does | parts and assemblies, not drawings |
-| Export STEP... | File > Export STEP, with its save dialog | SOLIDWORKS parts and assemblies, Parasolid files and mesh files |
-| Export STL... | File > Export for 3D Printing, with STL chosen | parts and assemblies, not drawings |
+| Export STEP... | File > Export STEP: its save dialog, then the export | SOLIDWORKS parts and assemblies, Parasolid files and mesh files |
+| Export STL... | File > Export for 3D Printing, with STL chosen: its folder dialog, then the export | parts and assemblies, not drawings |
 | Make Drawing | makes an Express drawing and opens it in the drawing editor | parts and assemblies SolidSeas makes drawings of (see [Drawings](drawings.md)) |
-| Copy BOM | copies the BOM to the clipboard, as Edit > Copy BOM does | SOLIDWORKS assemblies |
+| Copy BOM | copies the BOM to the clipboard, as Edit > Copy BOM does, and says how many rows it copied | SOLIDWORKS assemblies |
 
-Choosing an entry for several files at once (up to 15, File Explorer's limit)
-gives one window: the viewer takes the files one after another. A second 3D
-Print waits for the first to finish rather than stopping it, and an export
-waits while a dialog is open. When the viewer cannot run an entry on a file
-(the file has gone, or the entry is not for that type), it says why.
+Each entry uses the viewer's settings: the slicer and where the 3D print file
+goes (next to the model, or the temporary folder with a note saying why),
+Drawing Settings, and whether drawings are switched on. The export dialogs
+start in the model's own folder, as they do in the viewer. The first Make Drawing asks for the Drawing Settings a drawing needs, as it
+does in the viewer. The drawing editor opens as a window of its own and stays
+open until you close it. Copy BOM copies the indented BOM of the active
+configuration, which is what the BOM tab shows first; the BOM stays on the
+clipboard after the confirmation closes.
+
+Each small window has the viewer's icon and a title naming the job and the
+file, such as "Exporting STEP - bracket.sldprt", so it is easy to find on the
+taskbar. Cancel in a progress window stops the job.
+
+Choosing Open for several files at once (up to 15, File Explorer's limit)
+gives one window: the viewer takes the files one after another, and waits
+while a dialog is open. Any other entry for several files runs once for each
+file, side by side: two 3D prints or drawings of parts with the same name each
+get a name of their own. When an entry cannot run on a file (the file has
+gone, or the entry is not for that type), it says why.
 
 The menu does not change which program opens a file on a double-click:
 SOLIDWORKS documents still open in SOLIDWORKS. To leave the menu out, untick
 "Add SolidSeas to the right-click menu" when installing. SolidSeas Viewer Lite
 has its own submenu, **SolidSeas Lite**, so a PC with both editions shows both.
-Lite's submenu shows when one file is selected, and each entry opens a window
-of its own.
+Lite's submenu shows when one file is selected, and Open opens a window of its
+own.
 
 **Edit > Copy BOM**, in the viewer itself, copies the BOM the BOM tab shows (its
 configuration and type) as a table with a tab between columns, which Excel and

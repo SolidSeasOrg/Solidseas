@@ -811,18 +811,30 @@ it, on the catalog it already indexes.
   file; the window looks the two functions up each time, so a session-wide
   test guard replaces them.
 - **File Explorer's right-click menu** (`viewer.contextmenu`, which imports no
-  Qt, `viewer.handoff` and `viewer.contextactions`). The installer's static
-  verbs (`packaging/ContextMenu.iss`, written from `contextmenu.iss_text`) start
-  the viewer with one option (`--open`, `--print`, `--export-to-step`,
-  `--export-to-stl`, `--make-drawing`, `--copy-bom`) and the file. The launch
-  first hands the request to a viewer already running, over a `QLocalServer`
-  pipe named per user, session and edition and open to the signed-in user
-  alone, and exits; with none running it becomes the viewer, a lock file
-  making one viewer of launches that start together. The window's queue
-  checks each request (`contextmenu.refusal`), shows the file, waits while a
-  command or a modal dialog is busy, and runs the command the window's own menu
-  runs. Which entries a file type gets follows from what those commands accept,
-  so the menu, the refusals and the installer's keys come from one list.
+  Qt, `viewer.handoff`, `viewer.contextactions` and `viewer.quickjob`). The
+  installer's static verbs (`packaging/ContextMenu.iss`, written from
+  `contextmenu.iss_text`) start the viewer with one option (`--open`,
+  `--print`, `--export-to-step`, `--export-to-stl`, `--make-drawing`,
+  `--copy-bom`) and the file. An `--open` launch first hands the request to a
+  viewer already running, over a `QLocalServer` pipe named per user, session
+  and edition and open to the signed-in user alone, and exits; with none
+  running it becomes the viewer, a lock file making one viewer of launches that
+  start together. The window's queue checks each request
+  (`contextmenu.refusal`), waits while a modal dialog is open, and shows the
+  file. Every other option runs a quick job (`quickjob.run`) in its own
+  process: it never imports `handoff` or QtNetwork and makes no main window.
+  The job checks the request with the same `refusal`, then drives the
+  window's own controllers (`PrintController`, `StepController`,
+  `DrawingController`, the export of `ExportDialog`, `reading.read_bom_pooled`)
+  through a hidden stand-in for the window that gives them the settings, the
+  store and a status line. Their dialogs are parentless, so each has a taskbar
+  button, and a progress window shows past one second. The job returns 0 when
+  done and 1 when refused, failed or cancelled, and the process ends through
+  Qt's normal teardown, so Windows keeps a copied BOM on the clipboard. A
+  request of another option still handed over by a launch of an earlier
+  version runs as the same job inside the window's process. Which entries a
+  file type gets follows from what those commands accept, so the menu, the
+  refusals and the installer's keys come from one list.
 - **Drawings** (being built, `docs/DRAWINGS.md`). `solidseas.drawing`, a
   library module with no Qt, recognises a part's features from its B-rep, draws
   its hidden-line views, dimensions them on datums and writes the SolidSeas

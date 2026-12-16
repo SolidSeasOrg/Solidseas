@@ -491,8 +491,9 @@ listens on the network. The chat server speaks over standard input and output
 only, and the script child and the bridge over pipes. Added after this review,
 not yet reviewed: the viewer listens on a named pipe of its own
 (`solidseas_app.viewer.handoff`), Qt's `QLocalServer` with `UserAccessOption`,
-so that a launch from File Explorer's right-click menu can hand its file to the
-viewer already running; the pipe's name is per user and session, and only the
+so that Open on File Explorer's right-click menu can hand its file to the
+viewer already running (the menu's other entries run in a process of their own
+and never use it); the pipe's name is per user and session, and only the
 signed-in user may connect (2.5). SolidSeas Viewer Lite has no such pipe and
 carries no QtNetwork.
 
@@ -630,7 +631,9 @@ the chat's confirmation box; and on Linux `prctl` in libc. No `pickle`,
   The window then checks that the path is a file of a type the action is for
   before it does anything (`solidseas_app.viewer.contextmenu.refusal`), and runs
   only the viewer's own commands, whose dialogs and write guards apply as when
-  the person chooses them in the window. A program of the same user could
+  the person chooses them in the window: Open shows the file, and any other
+  action, which only a launch of an earlier version sends, runs as the job a
+  launch of this version runs in its own process (`solidseas_app.viewer.quickjob`). A program of the same user could
   already start the viewer with the same options, so the pipe gives it nothing
   new. Another account cannot connect. On Windows a pipe name can be taken by
   another program first: one of another account that took the name would

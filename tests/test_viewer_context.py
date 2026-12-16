@@ -1,11 +1,13 @@
 """The viewer's side of File Explorer's right-click menu: its command-line options
-(``solidseas_app.viewer.app``), and the requests run one after another through the
-viewer's own commands (``solidseas_app.viewer.contextactions``). The commands that would
-write a file or start a program are stood in for, so each test sees which code path the
-request took; Copy BOM runs as it is, onto the clipboard."""
+(``solidseas_app.viewer.app``), and Open's requests run one after another in the window
+(``solidseas_app.viewer.contextactions``). The other entries run without the window
+(``tests/test_viewer_quickjob.py``); one handed over by a launch of an earlier version runs
+here as the same job, its messages and confirmation recorded rather than shown."""
 
 import os
 import shutil
+import subprocess
+import sys
 import time
 
 import pytest
@@ -19,9 +21,10 @@ except ImportError:
 
 from solidseas_app.viewer import app as viewer_app
 from solidseas_app.viewer import handoff as h
-from solidseas_app.viewer.printaction import PrintTarget
+from solidseas_app.viewer import quickjob
 
 PART, ASSEMBLY, DRAWING = "o02_boxA.SLDPRT", "o08_asm_2x_boxA.SLDASM", "o18_drw_boxA.SLDDRW"
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
 
 @pytest.fixture(scope="module")
@@ -42,9 +45,17 @@ def _wait(app, condition, timeout: float = 60.0) -> None:
         time.sleep(0.005)
 
 
+def _shown(window, path: str) -> bool:
+    """Whether the details panel shows the file at ``path`` itself, as a row of the list."""
+    source = window._source
+    if window._entry is None or source is None or window._apart is not None or source.nested:
+        return False
+    return os.path.normcase(os.path.abspath(source.path)) == os.path.normcase(os.path.abspath(path))
+
+
 class Menu:
-    """A window with the right-click menu's queue, its messages and the commands it starts
-    recorded rather than shown or run."""
+    """A window with the right-click menu's queue, its messages recorded rather than shown,
+    and its folder listings counted."""
 
     def __init__(self, app, folder) -> None:
         from solidseas_app.viewer.contextactions import ContextActions
@@ -56,11 +67,6 @@ class Menu:
         self.actions = ContextActions(w)
         self.messages: list[str] = []
         self.actions.message = lambda icon, text: self.messages.append(text)
-        self.called: list[tuple] = []
-        w.printer.print_resolved = lambda resolve: self.called.append(("print", resolve()))
-        w.export_step = lambda: self.called.append(("export-step", w.print_target()))
-        w._export_for_printing = lambda target, fmt=None: self.called.append(("export-stl", target, fmt))
-        w.drawings.draw_resolved = lambda resolve, mode=None: self.called.append(("drawing", resolve(), mode))
         self.listings = 0
         original = w.open_folder
 
@@ -136,42 +142,13 @@ def test_each_right_click_option_takes_one_file_and_goes_alone():
 # -- the requests ----------------------------------------------------------------------------
 
 
-def test_each_request_runs_its_command_s_own_code_on_the_file(menu):
-    menu.run("print", PART)
-    kind, target = menu.called[-1]
-    assert kind == "print" and isinstance(target, PrintTarget)
-    assert os.path.normcase(target.source.path) == os.path.normcase(menu.path(PART))
-    menu.run("export-step", PART)
-    assert menu.called[-1][0] == "export-step" and menu.called[-1][1].name == PART
-    menu.run("export-stl", ASSEMBLY)
-    kind, target, fmt = menu.called[-1]
-    assert kind == "export-stl" and target.doc_type == "assembly" and fmt == "stl"
-    menu.run("drawing", PART)
-    kind, target, mode = menu.called[-1]
-    assert kind == "drawing" and target.name == PART and mode == "express"
-    assert menu.messages == []
-    assert menu.listings == 1  # one folder, listed once for all four
-    assert [a for a, _p in menu.actions.ran] == ["print", "export-step", "export-stl", "drawing"]
-
-
-def test_copy_bom_puts_the_assembly_s_bom_on_the_clipboard_as_a_table(menu, app):
-    app.clipboard().setText("")
-    menu.run("copy-bom", ASSEMBLY)
-    text = app.clipboard().text()
-    lines = text.splitlines()
-    assert lines[0].split("\t")[:4] == ["ITEM NO.", "PART NUMBER", "DESCRIPTION", "QTY."]
-    assert len(lines) >= 2 and all(len(line.split("\t")) == len(lines[0].split("\t")) for line in lines)
-    assert menu.window.act_copy_bom.isEnabled()
-    assert menu.messages == []
-
-
 def test_open_selects_each_file_of_one_folder_without_listing_it_again(menu):
     menu.run("open", PART)
-    _wait(menu.app, lambda: menu.actions._shown(menu.path(PART)))
+    _wait(menu.app, lambda: _shown(menu.window, menu.path(PART)))
     menu.run("open", ASSEMBLY)
-    _wait(menu.app, lambda: menu.actions._shown(menu.path(ASSEMBLY)))
-    assert menu.listings == 1 and menu.called == [] and menu.messages == []
-    assert not menu.window.act_copy_bom.isEnabled() or menu.window.details.bom_shown() is not None
+    _wait(menu.app, lambda: _shown(menu.window, menu.path(ASSEMBLY)))
+    assert menu.listings == 1 and menu.messages == []
+    assert menu.actions.ran == [("open", menu.path(PART)), ("open", menu.path(ASSEMBLY))]
 
 
 def test_a_request_the_file_s_type_does_not_take_is_refused_in_a_plain_message(menu, tmp_path):
@@ -181,45 +158,76 @@ def test_a_request_the_file_s_type_does_not_take_is_refused_in_a_plain_message(m
     assert "Copy BOM is not offered for SLDPRT files" in menu.messages[-1]
     menu.run("open", "gone.sldprt")
     assert "there is no file there now" in menu.messages[-1]
-    assert menu.called == [] and menu.listings == 0  # refused before anything was opened
+    assert menu.listings == 0 and menu.actions.ran == []  # refused before anything was opened
 
 
-def test_drawings_switched_off_say_so_instead_of_drawing(menu):
-    w = menu.window
-    w.apply_settings(w.settings.but(drawings=False), save=False)
-    menu.run("drawing", PART)
-    assert "Drawings are switched off" in menu.messages[-1] and menu.called == []
+def test_open_waits_while_a_dialog_is_open(menu, monkeypatch):
+    from solidseas_app.viewer import contextactions
 
-
-def test_a_second_3d_print_waits_for_the_first_rather_than_cancelling_it(menu):
-    w = menu.window
-    w.printer.busy = True  # a print whose export runs
-    menu.ask("print", PART)
-    _wait(menu.app, lambda: "waits for the 3D Print" in w.statusBar().currentMessage())
+    dialog = [object()]
+    monkeypatch.setattr(contextactions.QApplication, "activeModalWidget", lambda: dialog[0])
+    menu.ask("open", PART)
+    _wait(menu.app, lambda: "waits for the open dialog" in menu.window.statusBar().currentMessage())
     t = time.monotonic()
     while time.monotonic() - t < 0.6:
         menu.app.processEvents()
-    assert menu.called == []
-    w.printer.busy = False
-    _wait(menu.app, lambda: menu.called)
-    assert menu.called[0][0] == "print"
+    assert menu.actions.ran == [] and menu.listings == 0
+    dialog[0] = None
+    _wait(menu.app, lambda: menu.actions.ran)
+    assert menu.actions.ran == [("open", menu.path(PART))]
 
 
-def test_a_request_handed_over_by_another_launch_runs_in_this_window(menu):
+SEND = """
+import sys
+from PySide6.QtCore import QCoreApplication
+from solidseas_app.viewer import handoff
+app = QCoreApplication([])
+name, action, path = sys.argv[1:]
+print(handoff.claim(handoff.Request(action, path), name=name).kind)
+"""
+
+
+def test_another_entry_handed_over_by_an_earlier_version_runs_as_its_job_without_the_window(
+    menu, app, monkeypatch
+):
+    """A launch of an earlier version hands Copy BOM over: it runs as the job a launch of
+    this version runs, and the window lists nothing and shows nothing of it."""
+    notices = []
+    monkeypatch.setattr(quickjob.QuickJob, "message", lambda self, icon, text: menu.messages.append(text))
+
+    def notice(self, text, long=False):
+        notices.append(text)
+        self.end(quickjob.EXIT_DONE)
+
+    monkeypatch.setattr(quickjob.QuickJob, "notice", notice)
+    app.clipboard().setText("")
     name = f"SolidSeasTest-{os.getpid()}-{time.monotonic_ns()}"
     viewer = h.claim(None, name=name)
     assert viewer.kind == h.SERVE
     menu.actions.serve(viewer.server)
     try:
-        assert h.claim(h.Request("print", menu.path(PART)), name=name).kind == h.HANDED
-        _wait(menu.app, lambda: menu.called)
-        assert menu.called[0][0] == "print" and menu.called[0][1].name == PART
+        sender = subprocess.Popen(  # the earlier version's launch: a process of its own
+            [sys.executable, "-c", SEND, name, "copy-bom", menu.path(ASSEMBLY)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": SRC},
+        )
+        _wait(menu.app, lambda: sender.poll() is not None)
+        out, err = sender.communicate()
+        assert out.strip() == h.HANDED, err
+        _wait(menu.app, lambda: notices)
+        _wait(menu.app, lambda: not menu.actions.jobs)
     finally:
         menu.actions.close()
         try:
             os.remove(h.lock_path(name))
         except FileNotFoundError:
             pass
+    assert notices[0].startswith(f"BOM of {ASSEMBLY} copied: ")
+    assert app.clipboard().text().startswith("ITEM NO.\tPART NUMBER\tDESCRIPTION\tQTY.")
+    assert menu.actions.ran == [("copy-bom", menu.path(ASSEMBLY))]
+    assert menu.listings == 0 and menu.window._entry is None and menu.messages == []
 
 
 def test_a_file_opened_from_file_explorer_is_selected_as_soon_as_its_row_is_listed(menu, monkeypatch):
@@ -238,7 +246,7 @@ def test_a_file_opened_from_file_explorer_is_selected_as_soon_as_its_row_is_list
     w.show_file(menu.path(PART))
     _wait(menu.app, lambda: at_finish and not w.busy)
     assert at_finish[0] == (None, True)  # already selected and shown when the listing ended
-    assert menu.actions._shown(menu.path(PART))
+    assert w._entry.get("path") == os.path.basename(menu.path(PART))  # relative to the folder
 
 
 def test_make_drawing_from_file_explorer_starts_as_express_whatever_the_setting(menu):
@@ -249,7 +257,7 @@ def test_make_drawing_from_file_explorer_starts_as_express_whatever_the_setting(
     controller.start_express = lambda target: started.append(target) or {"ok": True}
     controller.choose_mode = lambda name: pytest.fail("the chooser was shown")
     menu.window.open_path(menu.path(PART))
-    _wait(menu.app, lambda: menu.actions._shown(menu.path(PART)) and not menu.window.busy)
+    _wait(menu.app, lambda: _shown(menu.window, menu.path(PART)) and not menu.window.busy)
     target = menu.window.print_target()
     assert controller.start(target, mode="express") == {"ok": True} and started == [target]
 
@@ -287,8 +295,8 @@ def test_a_launch_with_a_viewer_running_hands_its_request_over_and_opens_no_wind
     windows = set(QApplication.topLevelWidgets())
     try:
         path = os.path.join(str(FIXTURES), PART)
-        assert viewer_app.main(["--print", path]) == 0
-        assert viewer.server.take() == [h.Request("print", os.path.abspath(path))]
+        assert viewer_app.main(["--open", path]) == 0
+        assert viewer.server.take() == [h.Request("open", os.path.abspath(path))]
         assert not [w for w in QApplication.topLevelWidgets() if w not in windows and w.isVisible()]
     finally:
         viewer.server.close()
@@ -306,7 +314,7 @@ def test_a_launch_with_no_viewer_running_becomes_the_viewer_and_runs_its_own_req
     def check() -> None:
         for w in QApplication.topLevelWidgets():
             actions = getattr(w, "context_actions", None)
-            if actions is not None and actions.ran and actions._shown(path) and not w.busy:
+            if actions is not None and actions.ran and _shown(w, path) and not w.busy:
                 seen["ran"] = list(actions.ran)
                 seen["serving"] = actions.server is not None and not actions.server.closed
                 seen["other"] = h.exchange(own_server_name, None)  # a later launch finds it
@@ -343,7 +351,7 @@ def test_lite_runs_its_request_in_its_own_window_without_the_handoff(app, monkey
             actions = getattr(w, "context_actions", None)
             if w in earlier or actions is None:
                 continue
-            if actions.ran and actions._shown(path) and not w.busy:
+            if actions.ran and _shown(w, path) and not w.busy:
                 seen["ran"] = list(actions.ran)
                 seen["serving"] = actions.server is not None
                 w.close()

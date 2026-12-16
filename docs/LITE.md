@@ -115,10 +115,12 @@ hands the PDF to your mail program or opens your webmail in the browser.
    covered as well as its window. Pipes, which the viewer's processes use to
    talk to each other, are unaffected. An audit hook cannot be removed once
    added. Qt's network module (QtNetwork) is not carried, and the build stops
-   if it would be. The full edition carries it for the named pipe on which a
-   launch from the right-click menu hands its file to the viewer already
-   running; Lite has no such pipe, so its right-click menu is offered when one
-   file is selected, and each entry starts the viewer for that file.
+   if it would be. The full edition carries it for the named pipe on which
+   Open on the right-click menu hands its file to the viewer already running;
+   Lite has no such pipe, so its right-click menu is offered when one file is
+   selected, and Open starts the viewer for that file. The other entries never
+   use the pipe in either edition: each runs its job in a process of its own,
+   with no viewer window.
 5. **It is tested on every run and every release.** `tests/test_lite.py` runs
    the viewer with every left-out module made impossible to import and the
    socket guard on, and checks the menus, the Settings window, the refused

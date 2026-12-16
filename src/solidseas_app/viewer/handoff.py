@@ -1,10 +1,13 @@
-"""One viewer for many files: a launch from File Explorer's right-click menu hands its
-request to the viewer already running, and exits.
+"""One viewer for many files: a launch of Open from File Explorer's right-click menu hands
+its request to the viewer already running, and exits.
 
 File Explorer starts the program once for each file chosen, so five parts and Open start
 five viewers. The first becomes the one viewer, listening on a local server of Qt's
 (:class:`QLocalServer`: a named pipe on Windows, a socket file elsewhere); each of the
 others connects, hands over its request and exits, so the five files open in one window.
+The menu's other entries never come here: each launch runs its own job with no viewer
+window (:mod:`.quickjob`). A request of another action is still taken, as a launch of an
+earlier version sends one, and the window runs it as that job.
 
 * **One server per person and edition.** :func:`server_name` is made of the edition (the
   full viewer and Lite are separate programs and may both run) and a hash of the user and

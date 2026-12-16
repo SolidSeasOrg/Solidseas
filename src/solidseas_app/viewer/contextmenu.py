@@ -4,9 +4,11 @@ has, what the viewer checks before it runs one, and the installer's registry ent
 The installer adds a submenu, SolidSeas (SolidSeas Lite for SolidSeas Viewer Lite), to the
 classic right-click menu of every file type the viewer reads (on Windows 11 it is under
 Show more options). Each entry starts the viewer with one of the options of
-:data:`ENTRIES` and the file, ``SolidSeasViewer.exe --print "C:\\Parts\\bracket.sldprt"``;
-the viewer that is already running is handed the request (:mod:`.handoff`) and runs it
-through the same code as its own command (:mod:`.contextactions`).
+:data:`ENTRIES` and the file, ``SolidSeasViewer.exe --print "C:\\Parts\\bracket.sldprt"``.
+Open hands the file to the viewer that is already running (:mod:`.handoff`), which lists
+its folder and selects it (:mod:`.contextactions`); each of the others runs its job in a
+process of its own with no viewer window, through the code of the viewer's own command
+(:mod:`.quickjob`).
 
 Which entries a type has is decided here from what the viewer's commands accept, by its
 extension, so the menu and the viewer agree (:func:`actions_for`):
@@ -216,8 +218,8 @@ ISS_HEADER = """\
 """
 
 
-# Lite has no hand-off (it carries no QtNetwork), so a launch for each of several selected
-# files would open a window each: its submenu and entries are offered for one file only.
+# Lite has no hand-off (it carries no QtNetwork), so Open for each of several selected files
+# would open a window each: its submenu and entries are offered for one file only.
 ONE_FILE = "Single"
 
 

@@ -12,7 +12,18 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QByteArray, QDataStream, QIODevice, QObject, QRunnable, Qt, Signal
+from PySide6.QtCore import (
+    QBuffer,
+    QByteArray,
+    QDataStream,
+    QIODevice,
+    QObject,
+    QRunnable,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QImage, QImageReader
 
 from solidseas import model, scan
@@ -58,6 +69,32 @@ class Job(QRunnable):
         except Exception as exc:  # never let an exception end the pool thread
             result = {"ok": False, "error": model.error_info(exc)}
         self.signals.finished.emit(result)
+
+
+def start_job(
+    jobs: set[Job],
+    pool: QThreadPool,
+    job: Job,
+    on_progress: Callable[[Any], None] | None = None,
+    on_finished: Callable[[Any], None] | None = None,
+) -> Job:
+    """Start ``job`` in ``pool``, its progress and its result going to ``on_progress`` and
+    ``on_finished`` on the UI thread. ``jobs`` keeps the Python object until its result has
+    been handled: the window's set of jobs, or a File Explorer job's (:mod:`.quickjob`)."""
+    jobs.add(job)
+    if on_progress is not None:
+        job.signals.progress.connect(on_progress)
+
+    def finished(result: Any) -> None:
+        try:
+            if on_finished is not None:
+                on_finished(result)
+        finally:
+            QTimer.singleShot(0, lambda: jobs.discard(job))
+
+    job.signals.finished.connect(finished)
+    pool.start(job)
+    return job
 
 
 def _decode(image: bytes, width: int, height: int) -> QImage:

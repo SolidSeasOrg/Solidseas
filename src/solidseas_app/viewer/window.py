@@ -187,7 +187,7 @@ from .wording import (
     workers_not_started,
     workers_not_started_text,
 )
-from .workers import Job, listing_work, preview_image
+from .workers import Job, listing_work, preview_image, start_job
 
 TITLE = f"{edition.product_name()} (preview {__version__})"
 READ_ONLY = "Read-only: SolidSeas never changes your files"
@@ -450,6 +450,61 @@ AS_IS_TIP = (
     "saving there replaces it. Off (the default), it is exported to a new file next to the model like any "
     "other file."
 )
+
+
+def printing_export_request(
+    target: PrintTarget, fmt: str, out_dir: str, overwrite: bool, settings: Settings
+) -> dict[str, Any]:
+    """The request of File > Export for 3D Printing of ``target`` as ``fmt`` (``stl`` or
+    ``3mf``) into the folder ``out_dir`` (:func:`.printing.export_in_process`), as the
+    window and File Explorer's Export STL make it."""
+    source = target.source
+    request = {
+        "path": source.path,
+        "folder": target.folder,
+        "fmt": fmt,
+        "out_dir": out_dir,
+        "within": source.within,
+        "nested": list(source.nested),
+        "virtual": list(target.virtual),
+        "configuration": target.configuration,
+        "name": target.name,
+        "overwrite": overwrite,
+    }
+    if settings.references_inside_only:  # an assembly's files: the opened folder's
+        request["outside"] = False
+    return request
+
+
+def printing_export_text(data: dict[str, Any]) -> str:
+    """What Export for 3D Printing says of the file it wrote, from the export's result."""
+    notes = []
+    if not data.get("closed"):
+        notes.append("it is not closed, so the slicer may have to repair it")
+    if data.get("display_mesh_objects"):
+        notes.append("made from the display mesh the file stores, as it has no solid body to use")
+    if data.get("skipped"):
+        notes.append(f"{plural(data['skipped'], 'instance')} left out")
+    text = (
+        f"Wrote {data['file']}\n({plural(data['triangles'], 'triangle')}, "
+        f"{plural(data['objects'], 'object')}, {reading.size_text(data['bytes'])})"
+    )
+    if notes:
+        text += "\n\nNote: " + "; ".join(notes) + "."
+    return text
+
+
+def export_failed_text(result: dict[str, Any], *, out_dir: str = "", path: str | None = None) -> str:
+    """What an export that wrote nothing says: refused by a write guard (with the folder
+    chosen, ``out_dir``), its worker processes not started, or the error of the document
+    at ``path``."""
+    err = result.get("error") or {}
+    if err.get("code") == "output_refused":
+        text = f"Nothing was written.\n\n{refusal_text(err)}"
+        return text + f"\n\nOutput folder: {out_dir}" if out_dir else text
+    if (reason := workers_not_started(err)) is not None:
+        return export_not_started_text(reason)
+    return "The export failed.\n\n" + error_message(err, path=path)
 
 
 class ExportDialog(QDialog):
@@ -1420,20 +1475,7 @@ class MainWindow(QMainWindow):
 
     # -- jobs ----------------------------------------------------------------------------
     def _start(self, pool: QThreadPool, job: Job, on_progress=None, on_finished=None) -> Job:
-        self._jobs.add(job)
-        if on_progress is not None:
-            job.signals.progress.connect(on_progress)
-
-        def finished(result: Any) -> None:
-            try:
-                if on_finished is not None:
-                    on_finished(result)
-            finally:
-                QTimer.singleShot(0, lambda: self._jobs.discard(job))
-
-        job.signals.finished.connect(finished)
-        pool.start(job)
-        return job
+        return start_job(self._jobs, pool, job, on_progress, on_finished)
 
     # -- folders and listing ---------------------------------------------------------
     def pick_folder(self, parent: QWidget, title: str, start: str) -> str:
@@ -3527,16 +3569,7 @@ class MainWindow(QMainWindow):
         self.statusBar().clearMessage()
         warn, info = QMessageBox.Icon.Warning, QMessageBox.Icon.Information
         if not result.get("ok"):
-            err = result.get("error") or {}
-            if err.get("code") == "output_refused":
-                text = f"Nothing was written.\n\n{refusal_text(err)}"
-                if out_dir:
-                    text += f"\n\nOutput folder: {out_dir}"
-                show_message(self, warn, title, text)
-            elif (reason := workers_not_started(err)) is not None:
-                show_message(self, warn, title, export_not_started_text(reason))
-            else:
-                show_message(self, warn, title, "The export failed.\n\n" + error_message(err, path=path))
+            show_message(self, warn, title, export_failed_text(result, out_dir=out_dir, path=path))
             return
         data = result["data"]
         if parasolid:
@@ -3711,20 +3744,9 @@ class MainWindow(QMainWindow):
             return
         self._last_export_dir = out_dir
         source = target.source
-        request = {
-            "path": source.path,
-            "folder": target.folder,
-            "fmt": dialog.format.currentData(),
-            "out_dir": out_dir,
-            "within": source.within,
-            "nested": list(source.nested),
-            "virtual": list(target.virtual),
-            "configuration": target.configuration,
-            "name": target.name,
-            "overwrite": dialog.overwrite.isChecked(),
-        }
-        if self.settings.references_inside_only:  # an assembly's files: the opened folder's
-            request["outside"] = False
+        request = printing_export_request(
+            target, dialog.format.currentData(), out_dir, dialog.overwrite.isChecked(), self.settings
+        )
 
         def work(_emit, cancelled):
             return printing.export_in_process(request, cancelled)
@@ -3751,21 +3773,7 @@ class MainWindow(QMainWindow):
         if not result.get("ok"):
             self._export_done(title, result, False, out_dir=out_dir, path=path)
             return
-        data = result["data"]
-        notes = []
-        if not data.get("closed"):
-            notes.append("it is not closed, so the slicer may have to repair it")
-        if data.get("display_mesh_objects"):
-            notes.append("made from the display mesh the file stores, as it has no solid body to use")
-        if data.get("skipped"):
-            notes.append(f"{plural(data['skipped'], 'instance')} left out")
-        text = (
-            f"Wrote {data['file']}\n({plural(data['triangles'], 'triangle')}, "
-            f"{plural(data['objects'], 'object')}, {reading.size_text(data['bytes'])})"
-        )
-        if notes:
-            text += "\n\nNote: " + "; ".join(notes) + "."
-        show_message(self, QMessageBox.Icon.Information, title, text)
+        show_message(self, QMessageBox.Icon.Information, title, printing_export_text(result["data"]))
 
     def export_parasolid(self) -> None:
         self._export("Export Parasolid", parasolid=True)

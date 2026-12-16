@@ -34,12 +34,37 @@ ASK_PARTIAL = "Write the file without these bodies?"
 ASK_LEFT_OUT = "Write the file without these components?"
 
 
+def save_path(parent, title: str, suggested: str) -> str:
+    """The Export STEP save dialog, at ``suggested``: the path chosen, or "" when
+    cancelled. It adds ``.step`` to a name typed without an extension before it asks
+    whether to replace a file of that name."""
+    dialog = QFileDialog(parent, title, suggested, stepexport.FILTER)
+    dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+    dialog.setDefaultSuffix("step")
+    if not dialog.exec():
+        return ""
+    files = dialog.selectedFiles()
+    return files[0] if files else ""
+
+
+def ask_yes_no(parent, title: str, text: str) -> bool:
+    """A yes or no question in plain text, No the default."""
+    from PySide6.QtCore import Qt
+
+    box = QMessageBox(QMessageBox.Icon.Question, title, text, parent=parent)
+    box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+    box.setDefaultButton(QMessageBox.StandardButton.No)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    return box.exec() == QMessageBox.StandardButton.Yes
+
+
 class StepController(QObject):
     """The Export STEP action's work. ``ask_path`` (the save dialog: a path or ""),
-    ``confirm`` (a yes or no question), ``export`` (None: :func:`.printing.export_in_process`)
-    and ``message`` are attributes so tests can stand in for them. File > Convert's
-    controller (:mod:`.convertaction`) is this one with its own dialog, words and
-    result."""
+    ``confirm`` (a yes or no question), ``export`` (None: :func:`.printing.export_in_process`),
+    ``message`` and ``make_progress`` (the progress window, given its words) are
+    attributes so tests and File Explorer's Export STEP (:mod:`.quickjob`) can stand in
+    for them. File > Convert's controller (:mod:`.convertaction`) is this one with its
+    own dialog, words and result."""
 
     finished = Signal(object)  # what an export did
     title = TITLE
@@ -59,26 +84,21 @@ class StepController(QObject):
         self.ask_path = self._ask_path
         self.confirm = self._confirm
         self.message = self._message
+        self.make_progress = self._make_progress
         self.last_folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
 
     # -- dialogs -------------------------------------------------------------------------
     def _ask_path(self, suggested: str) -> str:
-        dialog = QFileDialog(self.window, self.title, suggested, stepexport.FILTER)
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix("step")  # added before the dialog asks about replacing a file
-        if not dialog.exec():
-            return ""
-        files = dialog.selectedFiles()
-        return files[0] if files else ""
+        return save_path(self.window, self.title, suggested)
 
     def _confirm(self, text: str) -> bool:
-        box = QMessageBox(QMessageBox.Icon.Question, self.title, text, parent=self.window)
-        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        from PySide6.QtCore import Qt
+        return ask_yes_no(self.window, self.title, text)
 
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        return box.exec() == QMessageBox.StandardButton.Yes
+    def _make_progress(self, text: str) -> QProgressDialog:
+        progress = QProgressDialog(text, "Cancel", 0, 0, self.window)
+        progress.setWindowTitle(self.title)
+        progress.setMinimumDuration(400)
+        return progress
 
     def _message(self, icon: QMessageBox.Icon, text: str) -> None:
         from .window import show_message
@@ -155,9 +175,7 @@ class StepController(QObject):
 
         self.busy = True
         self._job = Job(work)
-        progress = QProgressDialog(self.working, "Cancel", 0, 0, self.window)
-        progress.setWindowTitle(self.title)
-        progress.setMinimumDuration(400)
+        progress = self.make_progress(self.working)
         progress.canceled.connect(self.cancel)
         self._progress = progress
         self.window._start(self.pool, self._job, on_finished=lambda r: self._done(request, r))
