@@ -148,6 +148,27 @@ viewer, and compiles `packaging\SolidSeas.iss` into
 packages in that folder, which the viewer adds, switched off, the first time it
 starts (see [EXTENSIONS.md](../EXTENSIONS.md)).
 
+The installer's task "Add SolidSeas to the right-click menu", on by default,
+adds the SolidSeas submenu to File Explorer's right-click menu
+([The right-click menu](viewer.md#the-right-click-menu)). Its registry entries
+are in `packaging\ContextMenu.iss`, which `SolidSeas.iss` includes and which is
+written from the viewer's own code: `src/solidseas_app/viewer/contextmenu.py`
+decides which entries each file type has from what the viewer's commands
+accept. After changing which formats the viewer reads, or what a command
+accepts, write it again and commit it with the change:
+
+```bash
+PYTHONPATH=src python scripts/write-context-menu.py
+```
+
+`tests/test_installer.py` fails while the file and the code disagree. Every key
+is under `HKA` (the current user's `Software\Classes` for a per-user install, the
+machine's for an install for all users), is removed by the uninstaller, and
+names neither a ProgID nor a default verb, so file associations stay as they
+were. An administrator leaves the menu out of a silent install with
+`/MERGETASKS="!contextmenu"`; installing again without the task removes the
+keys an earlier install wrote.
+
 `.github/workflows/release.yml` runs the same script on GitHub's Windows runner
 when a release is published. It first builds the video and SolidCraft extension
 packages from the tagged source with `scripts\build-extensions.ps1`: the video
@@ -159,12 +180,15 @@ release's version is taken from the release instead and checked against that
 line, which is how a package built by hand, such as the CAD Bridge, joins a
 release. It checks that the source archives `licenses/SOURCE.txt` promises are
 attached, and builds the viewer and the installer to accept exactly those
-packages. It then installs the result, runs the self-test below on the installed
-viewer and uninstalls it. It builds the Lite installer from the same
-environment, installs it, checks its edition marker and that it carries no TLS
-library and no extension package, runs the same self-test on the installed Lite
-viewer, checks that it refuses `--cli`, `--mcp` and `--assistant`, and
-uninstalls it. Last it attaches both installers, the single-file viewer,
+packages. It then installs the result, checks the right-click menu's keys under
+`HKCU` with `scripts/check-context-menu.py` (each command naming the installed
+program, nothing under `HKLM`), runs the self-test below on the installed
+viewer, uninstalls it and checks that the keys are gone. It builds the Lite
+installer from the same environment, installs it, checks its edition marker and
+that it carries no TLS library and no extension package, checks Lite's
+right-click menu under `HKLM` in the same way, runs the same self-test on the
+installed Lite viewer, checks that it refuses `--cli`, `--mcp` and
+`--assistant`, uninstalls it and checks that its keys are gone. Last it attaches both installers, the single-file viewer,
 `BUNDLED-FILES.txt`, the packages it built and FFmpeg's source beside the video
 package to the release, with one `SHA256SUMS.txt` for the whole release: it
 names both installers under both their names (`SolidSeas-Setup-<version>.exe`

@@ -104,6 +104,8 @@ LITE_LEFT_OUT = [
     "solidseas_app.viewer.connectorsvc",  # Settings > Connector's local API
     "solidseas_app.viewer.connectorpage",
     "solidseas_app.viewer.extensionsdialog",  # the Extensions page
+    "solidseas_app.viewer.handoff",  # the right-click menu's hand-off pipe, and QtNetwork with it
+    "PySide6.QtNetwork",
     "solidseas_app.extensions.download",  # extension packages from GitHub
     "solidseas_app.extensions.solidcraft",
     "solidseas_app.extensions.video_helper",
@@ -151,11 +153,16 @@ os.makedirs(workpath, exist_ok=True)  # noqa: F821 (workpath is set by PyInstall
 ICON = os.path.join(workpath, "SolidSeasViewer.ico")  # noqa: F821
 write_ico(ICON)
 
+# The full viewer carries QtNetwork for QLocalServer and QLocalSocket alone, the named pipe on
+# which a launch from File Explorer's right-click menu hands its request to the viewer already
+# running (solidseas_app.viewer.handoff). Its TLS backends and network information plugins are
+# not carried (KEEP_PLUGINS), and the build stops if one would be. Lite carries no QtNetwork at
+# all: it has no hand-off, and its menu is offered for one file at a time.
 QT_MODULES_UNUSED = [
     "Qt3DAnimation", "Qt3DCore", "Qt3DExtras", "Qt3DInput", "Qt3DLogic", "Qt3DRender",
     "QtAxContainer", "QtBluetooth", "QtCharts", "QtConcurrent", "QtDataVisualization", "QtDBus",
     "QtDesigner", "QtGraphs", "QtGraphsWidgets", "QtHelp", "QtHttpServer", "QtLocation",
-    "QtMultimedia", "QtMultimediaWidgets", "QtNetwork", "QtNetworkAuth", "QtNfc",
+    "QtMultimedia", "QtMultimediaWidgets", "QtNetworkAuth", "QtNfc",
     "QtPdf", "QtPdfWidgets", "QtPositioning", "QtPrintSupport", "QtQml",
     "QtQuick", "QtQuick3D", "QtQuickControls2", "QtQuickTest", "QtQuickWidgets",
     "QtRemoteObjects", "QtScxml", "QtSensors", "QtSerialBus", "QtSerialPort", "QtSpatialAudio",
@@ -163,6 +170,8 @@ QT_MODULES_UNUSED = [
     "QtWebChannel", "QtWebEngineCore", "QtWebEngineQuick", "QtWebEngineWidgets", "QtWebSockets",
     "QtWebView", "QtXml",
 ]
+if LITE:
+    QT_MODULES_UNUSED.append("QtNetwork")
 EXCLUDES = [f"PySide6.{m}" for m in QT_MODULES_UNUSED] + [
     # Optional extras of the library that the viewer never imports.
     "PIL", "numpy", "cadquery", "httpx", "keyring", "win32com", "pythoncom",
@@ -183,7 +192,7 @@ KEEP_PLUGINS = {
     "styles/qwindowsvistastyle.dll",
 }
 DROP_DLLS = re.compile(
-    r"(opengl32sw|d3dcompiler_\d+|qt6(network|pdf|svg|qml\w*|quick\w*|virtualkeyboard\w*|dbus))\.dll$",
+    r"(opengl32sw|d3dcompiler_\d+|qt6(networkauth|pdf|svg|qml\w*|quick\w*|virtualkeyboard\w*|dbus))\.dll$",
     re.I,
 )
 
@@ -230,6 +239,10 @@ a = Analysis(  # noqa: F821
         *([] if LITE else ["solidseas.swapi.live"]),
         # Drawings: the viewer's modules imported when first wanted, the drawing process and
         # the Email PDF process, and the library, whose pipeline imports its stages by name.
+        # File Explorer's right-click menu: its requests and the pipe they are handed over on.
+        "solidseas_app.viewer.contextmenu",
+        "solidseas_app.viewer.contextactions",
+        *([] if LITE else ["solidseas_app.viewer.handoff", "PySide6.QtNetwork"]),
         "solidseas_app.viewer.drawingaction",
         "solidseas_app.viewer.drawingwizard",
         "solidseas_app.viewer.drawingeditor",
@@ -264,6 +277,11 @@ a = Analysis(  # noqa: F821
 )
 a.binaries = [b for b in a.binaries if wanted(b[0])]
 a.datas = [d for d in a.datas if wanted(d[0])]
+# Of QtNetwork only the local pipe is used: no TLS backend or network information plugin.
+_NETWORK_PLUGINS = re.compile(r"/plugins/(tls|networkinformation)/", re.I)
+_qt_network_plugins = sorted(b[0] for b in a.binaries + a.datas if _NETWORK_PLUGINS.search(b[0].replace("\\", "/")))
+if _qt_network_plugins:
+    raise SystemExit(f"Not built: the viewer would carry {', '.join(_qt_network_plugins)}")
 
 if LITE:
     # What Lite leaves out must not be carried, whatever imports what: the build stops.
@@ -276,6 +294,11 @@ if LITE:
     tls = sorted(b[0] for b in a.binaries if re.match(r"(libssl|_ssl\.)", os.path.basename(b[0]).lower()))
     if tls:
         raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(tls)}")
+    qt_network = sorted(
+        b[0] for b in a.binaries if re.match(r"(qt6network\.dll|qtnetwork\.)", os.path.basename(b[0]).lower())
+    )
+    if qt_network:
+        raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(qt_network)}")
     # The marker solidseas.edition reads: this program is SolidSeas Viewer Lite.
     MARKER = os.path.join(workpath, "EDITION")  # noqa: F821
     with open(MARKER, "w", encoding="ascii", newline="\n") as fh:

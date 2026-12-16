@@ -51,6 +51,14 @@ Options:
   settings for the run, and ``--force`` lets it replace its own earlier
   screenshots, report and settings file.
 
+File Explorer's right-click menu (:mod:`.contextmenu`) starts the viewer with one of
+``--open FILE``, ``--print FILE``, ``--export-to-step FILE``, ``--export-to-stl FILE``,
+``--make-drawing FILE`` and ``--copy-bom FILE``, alone: a viewer already running is
+handed the request and this launch exits (:mod:`.handoff`); otherwise this one becomes
+that viewer. Either way the request runs through the viewer's own command
+(:mod:`.contextactions`), after its file is checked. Every launch but a self-test takes the
+requests of later ones when no viewer is running yet.
+
 Settings come from ``SolidSeas\\Viewer.ini`` in the roaming application-data
 folder (:mod:`.settings`), and each document's looks in the 3D view from
 ``ViewerLooks.json`` beside it (:mod:`.lookstore`). A self-test never touches
@@ -69,7 +77,7 @@ import os
 import sys
 import traceback
 
-from solidseas import __version__
+from solidseas import __version__, edition
 from solidseas.trademarks import DISCLAIMER
 
 from .viewmath import FREE, ROTATION_MODES, parse_region
@@ -239,11 +247,46 @@ class _OpenComponent(argparse.Action):
         setattr(namespace, self.dest, plan)
 
 
+class _Request(argparse.Action):
+    """The right-click menu's options: one of them, with its file, as ``(action, FILE)``;
+    the action is the option's ``const``."""
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        if getattr(namespace, self.dest, None) is not None:
+            raise argparse.ArgumentError(self, "the right-click menu's options take one file, once")
+        if not str(values).strip():
+            raise argparse.ArgumentError(self, "a file is needed")
+        setattr(namespace, self.dest, (self.const, values))
+
+
+REQUEST_HELP = {
+    "open": "open FILE: its folder is listed and the file selected",
+    "print": "3D Print FILE, as the 3D Print button does",
+    "export-step": "export FILE as STEP, as File > Export STEP does, to a file you choose",
+    "export-stl": "export FILE as STL, as File > Export for 3D Printing does, to a folder you choose",
+    "drawing": "make an Express drawing of FILE and open it in the drawing editor",
+    "copy-bom": "copy the BOM of the assembly FILE to the clipboard, as Edit > Copy BOM does",
+}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(
         prog="SolidSeasViewer", description=f"SolidSeas Viewer, preview {__version__}", epilog=DISCLAIMER
     )
     p.add_argument("path", nargs="?", help="a folder to open, or a document to select in its folder")
+    from .contextmenu import ENTRIES
+
+    for entry in ENTRIES:
+        p.add_argument(
+            entry.option,
+            dest="request",
+            metavar="FILE",
+            const=entry.action,
+            action=_Request,
+            help=f"{REQUEST_HELP[entry.action]}; a viewer already running is handed the request (the "
+            "right-click menu's options: one of them, alone)",
+        )
+    p.set_defaults(request=None)
     p.add_argument("--self-test", metavar="FOLDER", help="open FOLDER, capture each details tab and exit")
     p.add_argument(
         "--self-test-formats",
@@ -524,6 +567,11 @@ def _add_packages_beside() -> None:
 def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(sys.argv[1:] if argv is None else argv)
+        if args.request is not None and (args.self_test or args.self_test_formats or args.path):
+            raise UsageError(
+                "--open, --print, --export-to-step, --export-to-stl, --make-drawing and --copy-bom take "
+                "one file and go with no other option"
+            )
         if args.self_test_formats:
             return _formats_self_test(args)
         if args.self_test and not (args.screenshot_dir or args.report):
@@ -659,6 +707,21 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
     app.setApplicationName("SolidSeas Viewer")
     app.setApplicationVersion(__version__)
     app.setWindowIcon(window_icon())
+    request, claim = None, None
+    if args.request is not None and not args.self_test:
+        from .contextmenu import Request
+
+        action, path = args.request
+        request = Request(action, os.path.abspath(path))
+    if not args.self_test and not edition.LITE:
+        # One viewer for many files (.handoff): hand the request to the viewer running, or
+        # become that viewer. The self-test never does either, and Lite, which carries no
+        # QtNetwork, has no hand-off: its menu is offered for one file at a time.
+        from . import handoff
+
+        claim = handoff.claim(request)
+        if claim.kind == handoff.HANDED:
+            return 0, True
     window = MainWindow(store, looks_path=looks_path)
     selftest = None
 
@@ -713,6 +776,13 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
         )
         QTimer.singleShot(0, selftest.start)
     else:
+        from .contextactions import ContextActions
+
+        actions = ContextActions(window)  # the right-click menu's requests, this one's and later ones
+        window.context_actions = actions
+        if claim is not None and claim.server is not None:
+            actions.serve(claim.server)
+        app.aboutToQuit.connect(actions.close)  # a launch after this starts a viewer of its own
         last = window.restore_session()
         if window.settings.view_3d:
             window.details.preview.prepare_view()  # see PreviewPane.prepare_view
@@ -720,7 +790,9 @@ def _show(args, store, looks_path: str | None) -> tuple[int, bool]:
         if window.updates is not None:  # SolidSeas Viewer Lite has neither (solidseas.edition)
             _add_packages_beside()
             window.updates.start_automatic()  # once a day at most, unless turned off (.updates)
-        if args.path:
+        if request is not None:
+            actions.add(request, forward=False)
+        elif args.path:
             window.open_path(os.path.abspath(args.path))
         elif last:
             window.reopen(last)

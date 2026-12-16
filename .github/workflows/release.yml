@@ -282,6 +282,12 @@ jobs:
             $carried = @(Get-ChildItem -LiteralPath (Join-Path $app 'SolidSeas extensions') -Filter '*.zip' -File)
             if ($carried.Count -eq 0) { throw "The installer carries none of the extension packages" }
           }
+          # The right-click menu: every key under HKCU (installed for this user), each command
+          # naming the installed program, and nothing under HKLM.
+          $python = Join-Path $env:RUNNER_TEMP 'venv\Scripts\python.exe'
+          $env:PYTHONPATH = (Resolve-Path src).Path
+          & $python scripts\check-context-menu.py --root HKCU --exe $exe
+          if ($LASTEXITCODE -ne 0) { throw "The installer did not write the right-click menu as it should" }
           # The 3D view is left off: the runner has no display and no OpenGL.
           $out = Join-Path $env:RUNNER_TEMP 'selftest'
           $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
@@ -295,6 +301,8 @@ jobs:
           # The uninstaller finishes from a copy of itself, so give it a moment.
           for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $exe); $i++) { Start-Sleep -Seconds 1 }
           if (Test-Path -LiteralPath $exe) { throw "Uninstall left $exe behind" }
+          & $python scripts\check-context-menu.py --root HKCU --exe $exe --absent
+          if ($LASTEXITCODE -ne 0) { throw "The uninstaller left keys of the right-click menu behind" }
 
       - name: Build the single-file viewer and run its self-test
         env:
@@ -343,6 +351,12 @@ jobs:
           $tls = @(Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object { $_.Name -match '^(libssl|_ssl\.)' })
           if ($tls.Count -ne 0) { throw "Lite carries a TLS library: $($tls.FullName -join ', ')" }
           if (Test-Path -LiteralPath (Join-Path $app 'SolidSeas extensions')) { throw 'Lite installed extension packages' }
+          # Lite's right-click menu, under its own names: every key under HKLM (installed for all
+          # users), each command naming the installed program, and nothing under HKCU.
+          $python = Join-Path $env:RUNNER_TEMP 'venv\Scripts\python.exe'
+          $env:PYTHONPATH = (Resolve-Path src).Path
+          & $python scripts\check-context-menu.py --root HKLM --lite --exe $exe
+          if ($LASTEXITCODE -ne 0) { throw "The Lite installer did not write the right-click menu as it should" }
           $out = Join-Path $env:RUNNER_TEMP 'selftest-lite'
           $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
             '--self-test', (Resolve-Path tests\fixtures).Path, '--screenshot-dir', $out, '--select-all')
@@ -358,6 +372,8 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Lite uninstall failed with exit code $($p.ExitCode)" }
           for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $exe); $i++) { Start-Sleep -Seconds 1 }
           if (Test-Path -LiteralPath $exe) { throw "Uninstall left $exe behind" }
+          & $python scripts\check-context-menu.py --root HKLM --lite --exe $exe --absent
+          if ($LASTEXITCODE -ne 0) { throw "The Lite uninstaller left keys of the right-click menu behind" }
 
       # One list for every file a person downloads to run or add: both installers under both
       # their names, the single-file viewer and the extension packages. The packages' lines are the

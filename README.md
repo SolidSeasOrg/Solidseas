@@ -18,9 +18,9 @@ SolidSeas is a Python toolkit that ships two ways:
   metadata from `.sldprt` and `.sldasm` files. It needs no SOLIDWORKS installation and runs on
   Linux and Windows.
 - **A desktop app** that manages a folder of CAD files: project structure, previews, properties,
-  bills of materials, conversion to Parasolid, STEP, STL and 3MF, a one-click 3D Print button for
-  your slicer, and a modeling assistant that works alongside your own SOLIDWORKS installation. A
-  file's versions are on the command line for now (`solidseas history`, `snapshot` and `diff`).
+  BOMs, conversion to Parasolid, STEP, STL and 3MF, a one-click 3D Print button for your slicer,
+  a right-click menu in File Explorer, and a modeling assistant that works alongside your own
+  SOLIDWORKS. A file's versions are on the command line for now (`solidseas history`, `snapshot` and `diff`).
 
 Website: https://solidseas.app
 

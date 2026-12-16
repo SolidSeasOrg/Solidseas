@@ -810,6 +810,19 @@ it, on the catalog it already indexes.
   3D format the registry lists, never a link, a lock file or another kind of
   file; the window looks the two functions up each time, so a session-wide
   test guard replaces them.
+- **File Explorer's right-click menu** (`viewer.contextmenu`, which imports no
+  Qt, `viewer.handoff` and `viewer.contextactions`). The installer's static
+  verbs (`packaging/ContextMenu.iss`, written from `contextmenu.iss_text`) start
+  the viewer with one option (`--open`, `--print`, `--export-to-step`,
+  `--export-to-stl`, `--make-drawing`, `--copy-bom`) and the file. The launch
+  first hands the request to a viewer already running, over a `QLocalServer`
+  pipe named per user, session and edition and open to the signed-in user
+  alone, and exits; with none running it becomes the viewer, a lock file
+  making one viewer of launches that start together. The window's queue
+  checks each request (`contextmenu.refusal`), shows the file, waits while a
+  command or a modal dialog is busy, and runs the command the window's own menu
+  runs. Which entries a file type gets follows from what those commands accept,
+  so the menu, the refusals and the installer's keys come from one list.
 - **Drawings** (being built, `docs/DRAWINGS.md`). `solidseas.drawing`, a
   library module with no Qt, recognises a part's features from its B-rep, draws
   its hidden-line views, dimensions them on datums and writes the SolidSeas

@@ -318,6 +318,25 @@ def csv_text(data: Mapping[str, Any]) -> str:
     return buf.getvalue()
 
 
+def tsv_text(data: Mapping[str, Any]) -> str:
+    """``bom`` data as tab-separated text for the clipboard, which a spreadsheet pastes as a
+    table: the BOM tab's columns (ITEM NO., PART NUMBER without indentation, DESCRIPTION,
+    QTY., then the property columns) as the first line, then a line per BOM row, with
+    ``\r\n`` line ends. A tab or line break inside a cell becomes a space, and a cell a
+    spreadsheet would run as a formula gets a leading apostrophe, as in :func:`csv_text`."""
+
+    def cell(value: Any) -> str:
+        text = "" if value is None else str(value)
+        text = " ".join(text.replace("\t", " ").splitlines()) if text else text
+        return str(_csv_cell(text))
+
+    lines = ["\t".join(cell(c) for c in data["columns"])]
+    for r in data["rows"]:
+        cells = [r["item"], r["part_number"], r["description"], r["quantity"], *r["values"]]
+        lines.append("\t".join(cell(c) for c in cells))
+    return "\r\n".join(lines) + "\r\n"
+
+
 def csv_bytes(data: Mapping[str, Any]) -> bytes:
     """:func:`csv_text` as a file's bytes: UTF-8 after a byte order mark, which tells
     Excel and most ERP imports the encoding (a name such as ``o17_деталь`` survives)."""

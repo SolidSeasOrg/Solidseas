@@ -487,8 +487,14 @@ The complete set of outbound connections the desktop app makes itself:
 | HTTPS to `api.github.com`, `github.com`, `objects.githubusercontent.com` or `release-assets.githubusercontent.com` (`src/solidseas_app/online.py`) | Help > Check for Updates; the daily check (Settings > General, on until turned off); Install in the Update Available window; Install and Update on the Extensions page. Never under `DisableUpdates`. A redirect elsewhere is refused before it is followed, and a request carries `User-Agent: SolidSeas/<version>` and nothing else (`docs/UPDATES.md`) | Added after this review, not yet reviewed. Tests: `test_only_https_to_github_is_reached_and_plain_http_only_under_the_tests_hook`, `test_a_redirect_is_followed_only_to_where_releases_are`, `test_the_machine_policy_stops_every_request_before_anything_is_reached` (tests/test_updates.py) |
 
 Nothing else: no licence check, no telemetry, no crash reporting, and nothing
-listens. The chat server speaks over standard input and output
-only, and the script child and the bridge over pipes.
+listens on the network. The chat server speaks over standard input and output
+only, and the script child and the bridge over pipes. Added after this review,
+not yet reviewed: the viewer listens on a named pipe of its own
+(`solidseas_app.viewer.handoff`), Qt's `QLocalServer` with `UserAccessOption`,
+so that a launch from File Explorer's right-click menu can hand its file to the
+viewer already running; the pipe's name is per user and session, and only the
+signed-in user may connect (2.5). SolidSeas Viewer Lite has no such pipe and
+carries no QtNetwork.
 
 | Claim | Evidence |
 |---|---|
@@ -615,6 +621,21 @@ the chat's confirmation box; and on Linux `prctl` in libc. No `pickle`,
 - **Part files** are read for the picture of a part in a worker process with
   the viewer's caps (finding 47), as every other read follows the viewer's
   rules.
+- **Requests on the viewer's pipe** (added after this review, not yet
+  reviewed). A request is one JSON line of at most 8 KiB with exactly a version,
+  an action from a fixed list of six and an absolute path without control
+  characters or a device prefix; a connection gets five seconds to send it, and
+  anything else is dropped and logged, and the connection closed
+  (`tests/test_handoff.py`).
+  The window then checks that the path is a file of a type the action is for
+  before it does anything (`solidseas_app.viewer.contextmenu.refusal`), and runs
+  only the viewer's own commands, whose dialogs and write guards apply as when
+  the person chooses them in the window. A program of the same user could
+  already start the viewer with the same options, so the pipe gives it nothing
+  new. Another account cannot connect. On Windows a pipe name can be taken by
+  another program first: one of another account that took the name would
+  receive the paths of the files the person right-clicks, and the launch would
+  then open a window of its own when no viewer of its own answers.
 
 ### 2.6 What it stores
 
@@ -1044,7 +1065,7 @@ left.
 |---|---|---|---|
 | 81 | Lite is not code signed, like the full edition (finding 55). SmartScreen may warn about its installer, Smart App Control blocks it, and AppLocker or WDAC can allow it by path or hash only, with each release allowed again. | Medium | Open: the project is applying to the SignPath Foundation for free code signing of open-source projects (bead SolidSeas-fg2). Until then, allow `SolidSeasViewerLite.exe` by hash or by its administrator-only folder |
 | 82 | Lite does not keep the full edition off the PC. A person who may install programs can install the full edition beside it (the two have different AppIds by design), or run the single-file `SolidSeasViewer.exe` without installing anything, and with it every part Lite leaves out. | Low | Accepted, with condition: where only Lite may run, an allowlist (AppLocker or WDAC) allows Lite by hash or by the path `C:\Program Files\SolidSeas Lite`, and does not allow `SolidSeasViewer.exe` |
-| 83 | The socket guard is a Python audit hook, so it covers sockets and name lookups made through Python. A native library that opened a socket itself would not pass through it. | Low | Accepted. By inspection: the native code Lite carries is Python's own runtime and extension modules and Qt's core, GUI, widgets and OpenGL modules (the kinds `BUNDLED-FILES.txt` lists); none of those opens a socket on its own, and Qt's network module is carried by neither edition |
+| 83 | The socket guard is a Python audit hook, so it covers sockets and name lookups made through Python. A native library that opened a socket itself would not pass through it. | Low | Accepted. By inspection: the native code Lite carries is Python's own runtime and extension modules and Qt's core, GUI, widgets, OpenGL and network modules (the kinds `BUNDLED-FILES.txt` lists); none of those opens a socket on its own. Lite carries no QtNetwork: the spec stops a Lite build that would. The full edition, which this finding does not concern, now carries it for the right-click menu's named pipe alone |
 | 84 | Lite shares the full edition's settings and caches (`%APPDATA%\SolidSeas\Viewer.ini`, `%LOCALAPPDATA%\SolidSeas`), so on a PC with both, what the full edition saved is there when Lite starts. | Low | Accepted: Lite reads only the settings of the parts it has and leaves the rest as they are. No value there can turn on a part Lite leaves out, since the code is not in the program, and the files are the person's own, which they could change in either edition |
 | 85 | Lite still starts other programs on the person's command: the program Windows opens a file with (Open), Explorer (Show in File Explorer), the slicer the person chose (3D Print), F3D, and the mail program or browser (Email PDF). Those programs are outside Lite and keep their own network access; the slicer and F3D are programs the person names in Settings. | Low | Accepted, by design: they are the person's own programs, started from an argument list, never a shell (section 2.2). Where they matter, the allowlist of finding 82 decides which may run |
 | 86 | A folder given to the installer with `/DIR=` keeps that folder's own permissions. The program's files are out of its users' reach only in an administrator-only folder such as the default `C:\Program Files\SolidSeas Lite`. | Low | Condition: deploy with the default folder, or another that only administrators can change |
@@ -1082,7 +1103,7 @@ sections give them.
 | The viewer runs with every left-out module impossible to import, with no Tools menu, no Assistant button, no AI, Extensions or Connector page and no update entry, and imports none of them | Verified: `test_the_lite_viewer_runs_without_any_module_the_build_leaves_out` (needs PySide6); `test_the_full_viewer_still_has_everything_lite_leaves_out` checks the full edition kept them |
 | The installer is a product of its own, for all users, with administrator rights | Verified: `test_the_lite_installer_is_a_product_of_its_own_for_all_users`, and the `PrivilegesRequired` checks of `tests/test_installer.py` |
 | The installed program passes the viewer's self-test and installs no extension package | Verified by the release workflow, on each published release |
-| QtNetwork is not carried | By inspection: the spec excludes it for both editions (`QT_MODULES_UNUSED`) |
+| Of QtNetwork, only the local pipe is used, and no TLS backend or network information plugin is carried | Verified: `test_of_qt_s_network_module_only_the_local_server_and_socket_are_used`; the spec stops a build that would carry one of those plugins. Lite carries no QtNetwork and its viewer never loads it: `test_lite_carries_no_qtnetwork_and_its_viewer_never_loads_it`. Changed after this review, which found QtNetwork excluded from both editions |
 
 This review ran `tests/test_lite.py` on Linux (15 tests, all passing) and read
 the spec, the installer script, the build scripts and the release workflow.

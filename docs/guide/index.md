@@ -18,8 +18,8 @@ https://solidseas.app.
 ## Using the viewer
 
 - [The viewer](viewer.md): the window, opening folders, the file list and its
-  quick filter, the details tabs, the preview, opening a component's file and
-  opening a file in its own program.
+  quick filter, the details tabs, the preview, opening a component's file,
+  opening a file in its own program and File Explorer's right-click menu.
 - [Every 3D format](formats.md): STEP, Parasolid, Alibre Design, 3MF, STL and
   the other formats the viewer lists, and what it reads from each.
 - [Where Used and bills of materials](where-used-and-bom.md): the folder index,

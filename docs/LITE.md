@@ -50,6 +50,7 @@ has the review.
 | The History tab (a file's versions) | Yes |
 | The PDM menu: Check In, Changes, Check Project, Restore Version | Yes |
 | Open, Show in File Explorer and Open in F3D | Yes |
+| The right-click menu in File Explorer: Open, 3D Print, Export STEP, Export STL, Make Drawing and Copy BOM | Yes, as a SolidSeas Lite submenu, for every format Lite reads (not IGES or BREP), when one file is selected |
 | Help > Licences and Help > About | Yes |
 
 ## What Lite leaves out
@@ -113,28 +114,39 @@ hands the PDF to your mail program or opens your webmail in the browser.
    or IPv6 socket and to resolve a name. The viewer's worker processes are
    covered as well as its window. Pipes, which the viewer's processes use to
    talk to each other, are unaffected. An audit hook cannot be removed once
-   added. Qt's network module (QtNetwork) is not carried by either edition.
+   added. Qt's network module (QtNetwork) is not carried, and the build stops
+   if it would be. The full edition carries it for the named pipe on which a
+   launch from the right-click menu hands its file to the viewer already
+   running; Lite has no such pipe, so its right-click menu is offered when one
+   file is selected, and each entry starts the viewer for that file.
 5. **It is tested on every run and every release.** `tests/test_lite.py` runs
    the viewer with every left-out module made impossible to import and the
    socket guard on, and checks the menus, the Settings window, the refused
    flags and the closed policy. The release workflow builds the Lite
    installer on GitHub's Windows runner, installs it, checks the edition
-   marker, that no TLS library and no extension package was installed, runs
-   the installed viewer's self-test, checks that `--cli`, `--mcp` and
-   `--assistant` are refused with exit code 2, and uninstalls it.
+   marker, that no TLS library and no extension package was installed, that
+   the right-click menu's keys are under `HKLM` and name the installed
+   program, runs the installed viewer's self-test, checks that `--cli`,
+   `--mcp` and `--assistant` are refused with exit code 2, uninstalls it and
+   checks that the keys are gone.
 
 ## Deploying it
 
 The installer is an Inno Setup installer. It needs administrator rights and
 installs for all users, in `C:\Program Files\SolidSeas Lite`, where its users
 cannot change the program's files. It adds a Start menu entry, "SolidSeas
-Viewer Lite", and, if asked in the wizard, a desktop shortcut. It adds no file
-associations, services, firewall rules or scheduled tasks.
+Viewer Lite", and, if asked in the wizard, a desktop shortcut. It adds a
+SolidSeas Lite submenu to File Explorer's right-click menu of the 3D files Lite
+reads, under `HKLM\SOFTWARE\Classes`, unless the task is left out (below). It
+changes no file association, default program or default verb, so a
+double-click opens a file as before, and it adds no services, firewall rules
+or scheduled tasks.
 
 | To | Run, as administrator |
 |---|---|
 | Install silently (an Intune Win32 app, SCCM, a script) | `SolidSeas-Lite-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` |
 | Install somewhere else | add `/DIR="D:\Apps\SolidSeas Lite"` |
+| Install without the right-click menu | add `/MERGETASKS="!contextmenu"`; installing again without it removes the menu an earlier install added |
 | Keep a log of the install | add `/LOG="C:\Windows\Temp\SolidSeas-Lite-Setup.log"` |
 | Uninstall silently | `"C:\Program Files\SolidSeas Lite\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` |
 
@@ -173,7 +185,10 @@ when it is deployed.
 Lite has its own AppId, so its installer never upgrades or removes the full
 edition, and the full edition's installer and updater never touch Lite. Both
 can be installed on one PC, each in its own folder and with its own Start
-menu entry.
+menu entry. Their right-click menus have registry keys of their own
+(`SolidSeasLite` and `SolidSeasLite.Menu.*` for Lite), so a PC with both shows a
+SolidSeas submenu and a SolidSeas Lite submenu, each starting its own program,
+and each uninstaller removes only its own.
 
 ### Settings and caches
 
@@ -220,9 +235,10 @@ to compare with the list.
   only administrators can change.
 - **The socket guard covers Python code.** It refuses every socket Python
   makes. A native library that opened a socket itself would not pass through
-  it. None of the libraries Lite carries does that: they are Qt's core, GUI,
-  widgets and OpenGL modules, and Python's own (the build's
-  `BUNDLED-FILES.txt` lists each file and its kind).
+  it. Of the libraries Lite carries (Qt's core, GUI, widgets, OpenGL and
+  network modules, and Python's own; the build's `BUNDLED-FILES.txt` lists each
+  file and its kind) only Qt's network module could, and Lite uses it for its
+  local pipe alone, which reaches no other machine.
 - **Other programs are outside it.** The programs Lite starts on your command
   (a file's own program, Explorer, your slicer, F3D, your mail program or
   browser) run as they always do, with their own network access.

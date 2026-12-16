@@ -1094,6 +1094,13 @@ class MainWindow(QMainWindow):
             "Ctrl+Shift+C",
             "Copy the document summary JSON, as the command line prints it",
         )
+        self.act_copy_bom = act(
+            "Copy &BOM",
+            None,
+            self.copy_bom,
+            None,
+            "Copy the BOM the BOM tab shows as tab-separated text, to paste into a spreadsheet",
+        )
         self.act_back = act(
             "&Back",
             SP.SP_ArrowBack,
@@ -1271,7 +1278,9 @@ class MainWindow(QMainWindow):
         fm.addAction(self.act_print)
         fm.addSeparator()
         fm.addAction(self.act_quit)
-        m.addMenu("&Edit").addAction(self.act_copy)
+        em = m.addMenu("&Edit")
+        em.addAction(self.act_copy)
+        em.addAction(self.act_copy_bom)
         vm = m.addMenu("&View")
         vm.addAction(self.act_back)
         vm.addSeparator()
@@ -1479,6 +1488,26 @@ class MainWindow(QMainWindow):
             self.open_folder(os.path.dirname(path), select=os.path.basename(path))
         else:
             self.open_folder(path)
+
+    def show_file(self, path: str) -> None:
+        """Show the file at ``path`` as :meth:`open_path` does, without listing its folder
+        again when it is the folder open and the file is listed, or is being listed: the
+        right-click menu's requests for several files of one folder each select their
+        file (:mod:`.contextactions`)."""
+        path = os.path.abspath(path)
+        folder = self.folder
+        if folder is not None and os.path.normcase(os.path.dirname(path)) == os.path.normcase(folder):
+            rel = os.path.basename(path)
+            if self.model.find_path(rel) is not None and self._select_listed(rel):
+                return
+            from solidseas.formats import registry
+
+            spec = registry.by_extension(path)
+            shown = spec is not None and (spec.id == registry.SOLIDWORKS or self.settings.show_all_formats)
+            if self.busy_listing and shown:
+                self._pending_select = rel  # selected once the listing is done
+                return
+        self.open_path(path)
 
     def reload(self) -> None:
         """Reload: read the folder again (re-index it), the list staying until the new one
@@ -3336,6 +3365,7 @@ class MainWindow(QMainWindow):
         self.act_export_print.setEnabled(self._export_job is None and self.print_target() is not None)
         self.act_bom.setEnabled(readable and self.details.bom_shown() is not None)
         self.act_copy.setEnabled(readable and self.details.summary_json is not None)
+        self.act_copy_bom.setEnabled(readable and self.details.bom_shown() is not None)
         self.act_print.setEnabled(self.printer.busy or self.print_target() is not None)  # busy: Cancel
         shown = self.shown_file()
         openable = shown is not None and opening.open_problem(shown, look=False) is None
@@ -3394,6 +3424,24 @@ class MainWindow(QMainWindow):
         if self.details.summary_json:
             QApplication.clipboard().setText(self.details.summary_json)
             self.statusBar().showMessage("Summary JSON copied to the clipboard", 4000)
+
+    def copy_bom(self) -> bool:
+        """Edit > Copy BOM: the BOM the BOM tab shows (its configuration and type) on the
+        clipboard as tab-separated text, which a spreadsheet pastes as a table
+        (:func:`solidseas.bom.tsv_text`). False when the tab shows none."""
+        from solidseas.bom import tsv_text
+
+        data = self.details.bom_shown()
+        if self._entry is None or data is None:
+            return False
+        QApplication.clipboard().setText(tsv_text(data))
+        rows = plural(len(data["rows"]), "row")
+        self.statusBar().showMessage(
+            f"Copied the {BOM_TYPE_NAMES[data['type']]} BOM of configuration {data['configuration']} "
+            f"({rows}) to the clipboard",
+            6000,
+        )
+        return True
 
     def _export(self, title: str, *, parasolid: bool, source: reading.Source | None = None) -> None:
         """Export Parasolid or Export Preview Image of what the details panel shows, or with

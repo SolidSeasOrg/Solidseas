@@ -570,14 +570,17 @@ class DrawingController(QObject):
         _put(menu, action, before)
         return action
 
-    def draw_resolved(self, resolve: Callable[[], "PrintTarget | str | None"]) -> dict[str, Any] | None:
-        """Draw what ``resolve`` gives (see :meth:`add_action`)."""
+    def draw_resolved(
+        self, resolve: Callable[[], "PrintTarget | str | None"], *, mode: str | None = None
+    ) -> dict[str, Any] | None:
+        """Draw what ``resolve`` gives (see :meth:`add_action`), starting as ``mode`` says
+        (see :meth:`start`)."""
         got = resolve()
         if isinstance(got, str):
             return self._cannot(said_of_drawing(got))
         if got is None:
             return None
-        return self.start(got)
+        return self.start(got, mode=mode)
 
     # -- New Drawing ---------------------------------------------------------------------
     def new_drawing(self) -> dict[str, Any] | None:
@@ -591,12 +594,14 @@ class DrawingController(QObject):
             return self._cannot(why[1]) if why is not None else None
         return self.start(target)
 
-    def start(self, target: PrintTarget) -> dict[str, Any]:
+    def start(self, target: PrintTarget, *, mode: str | None = None) -> dict[str, Any]:
         """Start a drawing of ``target``'s part: the one way every drawing starts, from
-        the menu, the button, a right-click menu or the dry run. The mode is chosen first
-        (:meth:`mode_for`): Express makes the drawing and opens it in the editor, Guided
-        opens the Guided wizard, Expert the New Drawing wizard. Drawing Settings opens
-        first on first use. What it did is :attr:`last`."""
+        the menu, the button, a right-click menu, File Explorer's Make Drawing or the dry
+        run. The mode is chosen first (:meth:`mode_for`), unless ``mode`` (one of
+        :data:`STARTS`) gives it, as File Explorer's Make Drawing gives Express: Express
+        makes the drawing and opens it in the editor, Guided opens the Guided wizard,
+        Expert the New Drawing wizard. Drawing Settings opens first on first use. What it
+        did is :attr:`last`."""
         why = refusal(target)
         if why is not None:
             return self._cannot(why[1])
@@ -612,7 +617,7 @@ class DrawingController(QObject):
 
             self._status(EXPRESS_BUSY, 8000)
             return self._done({"ok": False, "busy": True, "note": EXPRESS_BUSY})
-        mode = self.mode_for(target)
+        mode = mode if mode in STARTS and not self.dry_run else self.mode_for(target)
         if mode is None:
             return self._done({"ok": False, "cancelled": True})
         if mode == "express":

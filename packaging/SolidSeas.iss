@@ -14,9 +14,12 @@
 ;
 ; What it does: installs the folder for the current user, with no administrator rights, in
 ; %LOCALAPPDATA%\Programs\SolidSeas (an administrator can choose to install for all users,
-; in Program Files), adds a Start menu entry and, if asked, a desktop shortcut, and registers
-; an uninstaller in Settings > Apps (Programs and Features). It adds no file associations,
-; services, firewall rules or anything else that needs an administrator.
+; in Program Files), adds a Start menu entry and, if asked, a desktop shortcut, adds the
+; SolidSeas submenu to File Explorer's right-click menu of the file types the viewer reads
+; (the contextmenu task, on by default; ContextMenu.iss), and registers an uninstaller in
+; Settings > Apps (Programs and Features). It changes no file association, so a
+; double-click opens a file as before, and adds no services, firewall rules or anything else
+; that needs an administrator.
 ;
 ; Extension packages given at build time go into {app}\SolidSeas extensions, one of the
 ; folders the viewer reads beside itself (solidseas_app.extensions.BESIDE_FOLDERS): it adds
@@ -51,11 +54,18 @@
   #define AppProcess "SolidSeasViewerLite"
   #define AppDir "SolidSeas Lite"
   #define SetupName "SolidSeas-Lite-Setup"
+  ; The right-click menu's names (ContextMenu.iss), Lite's own so both editions can be installed
+  #define MenuVerb "SolidSeasLite"
+  #define MenuName "SolidSeas Lite"
+  #define MenuKey "SolidSeasLite.Menu"
 #else
   #define AppName "SolidSeas Viewer"
   #define AppProcess "SolidSeasViewer"
   #define AppDir "SolidSeas"
   #define SetupName "SolidSeas-Setup"
+  #define MenuVerb "SolidSeas"
+  #define MenuName "SolidSeas"
+  #define MenuKey "SolidSeas.Menu"
 #endif
 #define AppExe AppProcess + ".exe"
 #define AppUrl "https://github.com/SolidSeasOrg/Solidseas"
@@ -110,6 +120,8 @@ WizardStyle=modern
 CloseApplications=yes
 CloseApplicationsFilter=*.exe,*.dll,*.pyd
 RestartApplications=no
+; The right-click menu's static verbs are read by File Explorer each time it builds a menu, so
+; no association-changed notice is needed for them to show: no file association changes.
 ChangesAssociations=no
 ChangesEnvironment=no
 SetupLogging=yes
@@ -119,6 +131,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; On by default; an administrator leaves it out with /MERGETASKS="!contextmenu".
+Name: "contextmenu"; Description: "Add SolidSeas to the right-click menu"; GroupDescription: "File Explorer:"
 
 [InstallDelete]
 ; The program's own libraries from the version before, so a library the new version no
@@ -137,6 +151,10 @@ Source: "{#ExtensionsDir}\*.zip"; DestDir: "{app}\SolidSeas extensions"; Flags: 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+; The SolidSeas submenu of the right-click menu: its [Registry] entries, written from the
+; viewer's code by scripts\write-context-menu.py.
+#include "ContextMenu.iss"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

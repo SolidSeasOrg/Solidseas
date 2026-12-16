@@ -69,15 +69,21 @@ published, so use another PC, or ask whoever looks after that PC.
   rights. An administrator can choose to install it for every user of the PC
   instead.
 - It adds a Start menu entry and, if you ask, a desktop shortcut.
-- It adds no file associations, services or firewall rules.
+- It adds a SolidSeas submenu to File Explorer's right-click menu of the 3D
+  files the viewer reads (see [The right-click menu](viewer.md#the-right-click-menu)),
+  unless you untick "Add SolidSeas to the right-click menu". It changes no file
+  association: a double-click still opens a file in the program it opened in
+  before, SOLIDWORKS for a SOLIDWORKS document. An administrator installing
+  silently leaves the menu out with `/MERGETASKS="!contextmenu"`.
+- It adds no services or firewall rules.
 - Installing a newer version over an older one closes the viewer if it is
   running and keeps your settings. Help > Check for Updates finds a newer
   version and installs it for you (see
   [Check for Updates](viewer.md#check-for-updates)).
 
 To remove it, use Settings > Apps in Windows. Uninstalling removes the
-program's files and leaves your settings (`%APPDATA%\SolidSeas`) and caches
-alone.
+program's files and the right-click menu, and leaves your settings
+(`%APPDATA%\SolidSeas`) and caches alone.
 
 The single-file `SolidSeasViewer.exe` (about 25 MB, no console window) unpacks
 itself into a temporary folder each time it starts. The installed one-folder
@@ -110,7 +116,8 @@ SmartScreen and Smart App Control notes above apply to it too.
 
 The Lite installer needs administrator rights. It installs for every user of
 the PC, in `C:\Program Files\SolidSeas Lite`, where its users cannot change the
-program, and adds a Start menu entry, SolidSeas Viewer Lite. There is no
+program, and adds a Start menu entry, SolidSeas Viewer Lite, and a SolidSeas
+Lite submenu to File Explorer's right-click menu. There is no
 single-file Lite program. Lite has no Check for Updates: a newer version is
 installed by running the newer installer, which upgrades it in place. It has
 its own place in Settings > Apps and never upgrades or removes the full

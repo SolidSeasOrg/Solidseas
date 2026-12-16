@@ -272,6 +272,40 @@ Open is offered only for a file that is there, of a 3D format SolidSeas lists,
 and never for a link or a SOLIDWORKS lock file. A component stored inside its
 assembly, or one that was not found, has it greyed with the reason.
 
+## The right-click menu
+
+The installer adds a **SolidSeas** submenu to File Explorer's right-click menu
+of the 3D files the viewer reads. On Windows 11 it is under **Show more
+options**. Each entry opens the viewer, or uses the one already open, and runs
+the viewer's own command on the file:
+
+| Entry | Does | For |
+|---|---|---|
+| Open | lists the file's folder and selects the file | every format the viewer reads |
+| 3D Print | sends the file to your slicer, as the 3D Print button does | parts and assemblies, not drawings |
+| Export STEP... | File > Export STEP, with its save dialog | SOLIDWORKS parts and assemblies, Parasolid files and mesh files |
+| Export STL... | File > Export for 3D Printing, with STL chosen | parts and assemblies, not drawings |
+| Make Drawing | makes an Express drawing and opens it in the drawing editor | parts and assemblies SolidSeas makes drawings of (see [Drawings](drawings.md)) |
+| Copy BOM | copies the BOM to the clipboard, as Edit > Copy BOM does | SOLIDWORKS assemblies |
+
+Choosing an entry for several files at once (up to 15, File Explorer's limit)
+gives one window: the viewer takes the files one after another. A second 3D
+Print waits for the first to finish rather than stopping it, and an export
+waits while a dialog is open. When the viewer cannot run an entry on a file
+(the file has gone, or the entry is not for that type), it says why.
+
+The menu does not change which program opens a file on a double-click:
+SOLIDWORKS documents still open in SOLIDWORKS. To leave the menu out, untick
+"Add SolidSeas to the right-click menu" when installing. SolidSeas Viewer Lite
+has its own submenu, **SolidSeas Lite**, so a PC with both editions shows both.
+Lite's submenu shows when one file is selected, and each entry opens a window
+of its own.
+
+**Edit > Copy BOM**, in the viewer itself, copies the BOM the BOM tab shows (its
+configuration and type) as a table with a tab between columns, which Excel and
+other spreadsheets paste into cells. A cell that a spreadsheet would read as a
+formula, starting with `=`, `+`, `-` or `@`, starts with an apostrophe.
+
 ## Converting a file
 
 Right-click a part or an assembly in the list and choose **Convert To** for the

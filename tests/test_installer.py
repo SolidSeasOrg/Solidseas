@@ -248,16 +248,31 @@ def test_build_viewer_passes_one_folder_to_the_spec():
 # -- the Inno Setup script ------------------------------------------------------------------
 
 
+CONTEXT_MENU = ROOT / "packaging" / "ContextMenu.iss"
+SUBSTITUTED = ("AppDir", "SetupName", "MenuVerb", "MenuName", "MenuKey")
+
+
+def iss_lines(path: Path = ISS) -> list[str]:
+    """The script's lines with each ``#include "file"`` replaced by that file's, as ISPP
+    reads them (from the folder of the script that includes it)."""
+    out: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        include = re.fullmatch(r'\s*#include\s+"([^"]+)"\s*', raw)
+        out += iss_lines(path.parent / include.group(1)) if include else [raw]
+    return out
+
+
 def iss_sections(*, lite: bool = False) -> dict[str, list[str]]:
-    """The script's sections as ISPP leaves them for one edition: the lines of the
-    ``#ifdef``/``#ifndef`` branches not taken are dropped, and so are the directives
-    themselves; ``{#Name}`` is replaced by each ``#define Name "text"`` it meets."""
+    """The script's sections as ISPP leaves them for one edition, its includes read: the
+    lines of the ``#ifdef``/``#ifndef`` branches not taken are dropped, and so are the
+    directives themselves; ``{#Name}`` is replaced, for the names of :data:`SUBSTITUTED`, by
+    each ``#define Name "text"`` it meets."""
     defined = {"Lite"} if lite else set()
     values: dict[str, str] = {}
     sections: dict[str, list[str]] = {}
     current = ""
     stack: list[bool] = []  # whether each open branch is taken
-    for raw in ISS.read_text(encoding="utf-8").splitlines():
+    for raw in iss_lines():
         line = raw.strip()
         if not line or line.startswith(";"):
             continue
@@ -278,7 +293,8 @@ def iss_sections(*, lite: bool = False) -> dict[str, list[str]]:
         define = re.fullmatch(r'#define\s+(\w+)\s+"([^"]*)"', line)
         if define:
             values[define.group(1)] = define.group(2)
-        line = re.sub(r"\{#(AppDir|SetupName)\}", lambda m: values.get(m.group(1), m.group(0)), line)
+        names = "|".join(SUBSTITUTED)
+        line = re.sub(rf"\{{#({names})\}}", lambda m: values.get(m.group(1), m.group(0)), line)
         heading = re.fullmatch(r"\[(\w+)\]", line)
         if heading:
             current = heading.group(1)
@@ -335,8 +351,10 @@ def test_the_installer_needs_no_administrator_and_keeps_user_data():
     sections = iss_sections()
     # Nothing an administrator would have to allow, nothing outside the program's folder. The
     # one [Code] section only closes the viewer it installed (see the test below).
-    for section in ("Registry", "UninstallDelete", "UninstallRun", "Dirs", "INI"):
+    for section in ("UninstallDelete", "UninstallRun", "Dirs", "INI"):
         assert section not in sections, f"[{section}] is not wanted"
+    # The registry: the right-click menu's keys alone, under HKA (the test below)
+    assert all(line.startswith(("Root: HKA;", "#")) for line in sections["Registry"])
     # The full edition: no administrator. Only SolidSeas Viewer Lite's installer needs one
     # (tests/test_lite.py), in its own branch of the script.
     assert iss_setup()["PrivilegesRequired"] == "lowest"
@@ -1004,3 +1022,138 @@ def test_the_installer_starts_the_viewer_again_only_after_the_viewer_s_own_updat
     assert "/SILENT" in command and "/RestartViewer=1" in command
     # the updater finds the copy's uninstall entry by the installer's AppId
     assert update.APP_ID == iss_setup()["AppId"].replace("{{", "{")
+
+
+# -- the right-click menu (packaging/ContextMenu.iss) ----------------------------------------
+_PARAM = re.compile(r'(\w+): ("(?:[^"]|"")*"|[^;]*)(?:;\s*|$)')
+
+
+def _params(line: str) -> dict[str, str]:
+    """An Inno Setup entry's parameters, each quoted value unquoted."""
+    out = {}
+    for name, value in _PARAM.findall(line):
+        value = value.strip()
+        if value.startswith('"'):
+            value = value[1:-1].replace('""', '"')
+        out[name] = value
+    return out
+
+
+def _registry(*, lite: bool = False) -> list[dict[str, str]]:
+    return [_params(line) for line in iss_sections(lite=lite)["Registry"] if not line.startswith("#")]
+
+
+def test_the_context_menu_include_is_what_the_code_writes():
+    """packaging/ContextMenu.iss is written by scripts/write-context-menu.py from the code
+    that decides each file type's entries; run it after changing that code."""
+    from solidseas_app.viewer import contextmenu
+
+    assert CONTEXT_MENU.read_text(encoding="ascii").replace("\r\n", "\n") == contextmenu.iss_text(), (
+        "run: PYTHONPATH=src python scripts/write-context-menu.py"
+    )
+    assert '#include "ContextMenu.iss"' in ISS.read_text(encoding="utf-8")
+
+
+def test_the_right_click_menu_is_a_task_on_by_default_that_an_administrator_can_leave_out():
+    for lite in (False, True):
+        tasks = [t for t in iss_sections(lite=lite)["Tasks"] if t.startswith('Name: "contextmenu"')]
+        assert len(tasks) == 1 and "unchecked" not in tasks[0], lite
+        assert 'Description: "Add SolidSeas to the right-click menu"' in tasks[0]
+        for entry in _registry(lite=lite):
+            deletes = "deletekey" in entry["Flags"].split()
+            assert entry["Tasks"] == ("not contextmenu" if deletes else "contextmenu"), entry
+    for doc in ("docs/guide/building.md", "docs/LITE.md", "docs/guide/installing.md"):
+        assert '/MERGETASKS="!contextmenu"' in (ROOT / doc).read_text(encoding="utf-8"), doc
+
+
+def test_every_right_click_command_starts_the_installed_viewer_with_one_of_its_options_and_the_file():
+    from solidseas_app.viewer import contextmenu
+    from solidseas_app.viewer.app import build_parser
+
+    options = {o for a in build_parser()._actions for o in a.option_strings}
+    for lite in (False, True):
+        commands = [e["ValueData"] for e in _registry(lite=lite) if e["Subkey"].endswith("\\command")]
+        assert commands
+        for command in commands:
+            m = re.fullmatch(r'"\{app\}\\\{#AppExe\}" (--[a-z-]+) "%1"', command)
+            assert m, command
+            assert m.group(1) in options and m.group(1) in {e.option for e in contextmenu.ENTRIES}
+
+
+def test_the_right_click_menu_writes_its_own_keys_under_hka_and_its_uninstaller_removes_them():
+    containers = re.compile(r"Software\\Classes\\SystemFileAssociations\\\.\w+(\\shell)?")
+    ours = re.compile(
+        r"Software\\Classes\\(SystemFileAssociations\\\.\w+\\shell\\(SolidSeas|SolidSeasLite)"
+        r"|(SolidSeas|SolidSeasLite)\.Menu\.[A-Z]\w+(\\shell\\\d\d\w+(\\command)?)?)"
+    )
+    for lite in (False, True):
+        for entry in _registry(lite=lite):
+            assert entry["Root"] == "HKA", entry
+            flags = entry["Flags"].split()
+            if containers.fullmatch(entry["Subkey"]):
+                # the two keys above a submenu, which may hold another program's entries
+                assert entry["ValueType"] == "none" and flags == ["uninsdeletekeyifempty"], entry
+            else:
+                assert ours.fullmatch(entry["Subkey"]), entry
+                assert flags in (["uninsdeletekey"], ["deletekey"]), entry
+                if flags == ["deletekey"]:
+                    assert entry["ValueType"] == "none", entry
+
+
+def test_the_right_click_menu_changes_no_association_or_default_verb():
+    for lite in (False, True):
+        for entry in _registry(lite=lite):
+            subkey = entry["Subkey"]
+            assert not re.match(r"Software\\Classes\\\.", subkey), subkey  # a type's own key: its ProgID
+            assert "OpenWithProgids" not in subkey and "OpenWithList" not in subkey
+            if entry["ValueType"] != "none":
+                # the default value of a shell key is the default verb; of a type's key, its ProgID
+                assert not (entry["ValueName"] == "" and not subkey.endswith("\\command")), entry
+                assert not subkey.endswith("\\shell"), entry
+    assert iss_setup()["ChangesAssociations"] == "no"
+
+
+def test_lite_s_right_click_menu_has_names_of_its_own():
+    def keys(lite: bool) -> set[str]:
+        out = set()
+        for e in _registry(lite=lite):
+            if "uninsdeletekeyifempty" not in e["Flags"]:
+                out.add(e["Subkey"])
+        return out
+
+    full, lite = keys(False), keys(True)
+    assert full and lite and not full & lite
+    assert all("SolidSeasLite" in k for k in lite) and not any("SolidSeasLite" in k for k in full)
+    menus = {e["ValueData"] for e in _registry(lite=True) if e.get("ValueName") == "MUIVerb"}
+    assert "SolidSeas Lite" in menus and "SolidSeas" not in menus
+
+
+def test_the_release_workflow_s_registry_check_passes_on_what_the_installer_writes():
+    """scripts/check-context-menu.py's check (contextmenu.registry_problems) on the keys the
+    [Registry] entries write, read as Inno Setup writes them: none missing, and every key
+    gone once they are removed."""
+    from solidseas_app.viewer import contextmenu
+
+    for lite in (False, True):
+        app = r"C:\Program Files\SolidSeas Lite" if lite else r"C:\Program Files\SolidSeas"
+        exe = f"{app}\\{contextmenu.EXE[lite]}"
+        store: dict[tuple[str, str], str] = {}
+        for e in _registry(lite=lite):
+            if e["ValueType"] == "string":
+                data = e["ValueData"].replace("{app}", app).replace("{#AppExe}", contextmenu.EXE[lite])
+                store[(e["Subkey"].removeprefix("Software\\Classes\\").casefold(), e["ValueName"])] = data
+
+        def read(subkey: str, value: str, store=store):
+            return store.get((subkey.casefold(), value))
+
+        assert contextmenu.registry_problems(read, exe=exe, lite=lite) == [], lite
+        assert contextmenu.registry_problems(lambda s, v: None, exe=exe, lite=lite, installed=False) == []
+        assert contextmenu.registry_problems(read, exe=exe, lite=lite, installed=False)  # still there
+        assert contextmenu.registry_problems(read, exe=exe.replace("Program", "Other"), lite=lite)
+        missing = dict(store)
+        missing.pop(next(k for k in missing if k[0].endswith("\\command")))
+
+        def read_missing(subkey: str, value: str, missing=missing):
+            return missing.get((subkey.casefold(), value))
+
+        assert len(contextmenu.registry_problems(read_missing, exe=exe, lite=lite)) == 1
