@@ -191,8 +191,13 @@ KEEP_PLUGINS = {
     "styles/qmodernwindowsstyle.dll",
     "styles/qwindowsvistastyle.dll",
 }
+# Qt6Network.dll comes in as a dependency of the Qt modules the viewer carries even where
+# QtNetwork itself is not; Lite, which carries no QtNetwork, drops it as both editions did
+# before the right-click menu's pipe.
 DROP_DLLS = re.compile(
-    r"(opengl32sw|d3dcompiler_\d+|qt6(networkauth|pdf|svg|qml\w*|quick\w*|virtualkeyboard\w*|dbus))\.dll$",
+    r"(opengl32sw|d3dcompiler_\d+|qt6("
+    + ("network\\w*" if LITE else "networkauth")
+    + r"|pdf|svg|qml\w*|quick\w*|virtualkeyboard\w*|dbus))\.dll$",
     re.I,
 )
 
@@ -295,7 +300,7 @@ if LITE:
     if tls:
         raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(tls)}")
     qt_network = sorted(
-        b[0] for b in a.binaries if re.match(r"(qt6network\.dll|qtnetwork\.)", os.path.basename(b[0]).lower())
+        b[0] for b in a.binaries if re.match(r"(qt6network\w*\.dll|qtnetwork\.)", os.path.basename(b[0]).lower())
     )
     if qt_network:
         raise SystemExit(f"Not built: SolidSeas Viewer Lite would carry {', '.join(qt_network)}")
